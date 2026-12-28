@@ -2676,6 +2676,7 @@ class OStimLauncherApp:
         # Pack state
         self.pack_vars: Dict[str, tk.BooleanVar] = {}
         self.local_archives: Dict[str, str] = {}   # pack_id -> custom .zip/.7z path
+        self.session_local_overrides: Set[str] = set()  # packs manually overridden via Browse this session
         self.pack_row_widgets: Dict[str, Dict[str, tk.Widget]] = {}
         self.imported: Set[str] = {p.pack_id for p in PACK_CATALOG if p.required or p.generic}
         self.import_var = tk.StringVar(value="")
@@ -3648,6 +3649,7 @@ class OStimLauncherApp:
         convert_ostim.PACK_ORDER[:] = [l for l in convert_ostim.PACK_ORDER if l != pid]
         self.imported.discard(pid)
         self.local_archives.pop(pid, None)
+        self.session_local_overrides.discard(pid)
         self.pack_vars.pop(pid, None)
 
         # 3. Remove installed scene folder & installed_packs.json entry
@@ -4397,6 +4399,7 @@ class OStimLauncherApp:
         )
         if chosen:
             self.local_archives[pack_id] = os.path.abspath(chosen)
+            self.session_local_overrides.add(pack_id)
             self.pack_vars[pack_id].set(True)
             self._refresh_pack_statuses()
             self._update_summary()
@@ -4487,7 +4490,7 @@ class OStimLauncherApp:
         legacy_packs = stale_packs_present(mods_dir)
         will_skip_packs = (
             not reconvert
-            and not self.local_archives
+            and not (set(selected_ids) & self.session_local_overrides)
             and len(installed_known) > 0
             and set(selected_ids).issubset(installed_known)
         )
@@ -4510,6 +4513,7 @@ class OStimLauncherApp:
                 mods_dir,
                 selected_ids,
                 dict(self.local_archives),
+                set(self.session_local_overrides),
                 bool(self.install_asi_var.get()),
                 bool(self.reconvert_var.get()),
             ),
@@ -4543,13 +4547,32 @@ class OStimLauncherApp:
             self._emit("progress", (p_end, f"Cached: {display_name}"))
             return
 
+        local_stat: Optional[os.stat_result] = None
         if override_archive is not None:
             if not os.path.isfile(override_archive):
                 if os.path.isdir(dest_dir) and any(os.scandir(dest_dir)):
                     self._emit("log", f"[Cache] Original archive moved/deleted ({os.path.basename(override_archive)}); reusing cached folder.")
                     self._emit("progress", (p_end, f"Cached: {display_name}"))
                     return
-                raise FileNotFoundError(f"Local archive not found: {override_archive}")
+                raise FileNotFoundError(
+                    f"Local archive not found for '{display_name}': {override_archive}\n"
+                    f"Uncheck or remove '{display_name}' from the pack list, or re-import it."
+                )
+            local_stat = os.stat(override_archive)
+            if os.path.isfile(marker_path) and os.path.isdir(dest_dir):
+                try:
+                    with open(marker_path, "r", encoding="utf-8") as mf:
+                        mdata = json.load(mf)
+                    if (
+                        mdata.get("src_size") == local_stat.st_size
+                        and mdata.get("src_mtime_ns") == local_stat.st_mtime_ns
+                        and any(e.name != os.path.basename(marker_path) for e in os.scandir(dest_dir))
+                    ):
+                        self._emit("log", f"[Cache] {display_name} ({item.key}) already unpacked — skipping extract.")
+                        self._emit("progress", (p_end, f"Cached: {display_name}"))
+                        return
+                except Exception:
+                    pass
             archive_path = override_archive
             self._emit("log", f"[Local] Using archive: {archive_path}")
         else:
@@ -4586,9 +4609,18 @@ class OStimLauncherApp:
 
         extract_archive(archive_path, extract_target, on_ext, self.cancel_event)
 
-        if override_archive is None:
-            with open(marker_path, "w", encoding="utf-8") as mf:
-                json.dump({"key": item.key, "ts": time.time()}, mf)
+        os.makedirs(dest_dir, exist_ok=True)
+        marker_payload: Dict[str, object] = {"key": item.key, "ts": time.time()}
+        if local_stat is not None:
+            marker_payload["src_size"] = local_stat.st_size
+            marker_payload["src_mtime_ns"] = local_stat.st_mtime_ns
+        with open(marker_path, "w", encoding="utf-8") as mf:
+            json.dump(marker_payload, mf)
+        if override_archive is None and os.path.isfile(archive_path):
+            try:
+                os.remove(archive_path)
+            except OSError:
+                pass
         self._emit("progress", (p_end, f"Ready: {display_name}"))
 
     def _install_or_update_asi(self, mods_dir: str) -> bool:
@@ -4702,6 +4734,7 @@ class OStimLauncherApp:
         mods_dir: str,
         selected_ids: List[str],
         local_archives: Dict[str, str],
+        session_local_overrides: Set[str],
         install_asi: bool,
         reconvert: bool,
     ) -> None:
@@ -4721,7 +4754,7 @@ class OStimLauncherApp:
             legacy_packs = stale_packs_present(mods_dir)
             if (
                 not reconvert
-                and not local_archives
+                and not (selected_set & session_local_overrides)
                 and len(installed_packs) > 0
                 and selected_set.issubset(installed_packs)
             ):
@@ -4839,6 +4872,7 @@ class OStimLauncherApp:
                     self._refresh_cache_button()
                 elif kind == "done":
                     out_dir, result = payload  # type: ignore
+                    self.session_local_overrides.clear()
                     self.progress_var.set(100.0)
                     scenes = int(result.get("total_playable", 0))
                     sec = float(result.get("elapsed", 0.0))
