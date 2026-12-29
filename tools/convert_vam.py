@@ -494,8 +494,13 @@ def solve_vam_controllers_to_ostim(
         return rt.qrot(wrot_o[cname], v)
 
     # 1. Core pelvis & head anchor positions
-    # Prefer whichever pelvis/hip anchor actually moves when thighs/pelvis carry static keyframes
-    # (e.g. real VaM scenes where `hipControl` thrusts 0.6m while `lThighControl`/`rThighControl` stay constant).
+    # Prefer `thigh_mid` whenever both thighs are present and moving. When thighs stay static
+    # while `pelvisControl` or `hipControl` moves, ONLY carry `pelvis` from that anchor if its
+    # motion stays anatomically coupled to `thigh_mid` (<= 0.22m excursion). In real VaM scenes,
+    # authors often keyframe `hipControl` as an aggressive soft-spring thrust target (e.g. 0.75m
+    # downward in `PornPlayer.PPIntimateMissionary.6.var`) while pinning `pelvisControl` and
+    # `l/rThighControl` (`positionState=On`); blindly following that spring target tears the FK
+    # skeleton apart and slams the upper body underground through the partner.
     has_thighs = _has("lThighControl") and _has("rThighControl")
     thigh_mid = 0.5 * (wpos_o["lThighControl"] + wpos_o["rThighControl"]) if has_thighs else None
     thigh_motion = _pos_motion(thigh_mid) if thigh_mid is not None else 0.0
@@ -503,13 +508,38 @@ def solve_vam_controllers_to_ostim(
     pelvis_motion = _pos_motion(wpos_o["pelvisControl"]) if _has("pelvisControl") else 0.0
     used_hip_carry = False
 
-    if _has("hipControl") and hip_motion > 5e-3 and (not has_thighs or thigh_motion < 1e-3):
-        rest_off = (thigh_mid[0] - wpos_o["hipControl"][0]) if has_thighs else np.zeros(3, dtype=np.float64)
-        p_pelvis = wpos_o["hipControl"] + rest_off[None, :]
-        used_hip_carry = True
-    elif _has("pelvisControl") and pelvis_motion > 5e-3 and (not has_thighs or thigh_motion < 1e-3):
-        rest_off = (thigh_mid[0] - wpos_o["pelvisControl"][0]) if has_thighs else np.zeros(3, dtype=np.float64)
+    def _is_anatomical_carry(anchor_arr: np.ndarray) -> bool:
+        if anchor_arr is None or len(anchor_arr) < 2 or not np.all(np.isfinite(anchor_arr)):
+            return False
+        if float(np.max(np.linalg.norm(anchor_arr - anchor_arr[0:1], axis=-1))) > 0.22:
+            return False
+        if has_thighs and thigh_mid is not None:
+            if float(np.max(np.linalg.norm(anchor_arr - thigh_mid, axis=-1))) > 0.28:
+                return False
+        if _has("pelvisControl") and anchor_arr is not wpos_o["pelvisControl"]:
+            if pelvis_motion < 1e-3 and float(np.max(np.linalg.norm(anchor_arr - wpos_o["pelvisControl"], axis=-1))) > 0.25:
+                return False
+        return True
+
+    if (
+        has_thighs
+        and thigh_motion < 1e-3
+        and _has("pelvisControl")
+        and pelvis_motion > 5e-3
+        and _is_anatomical_carry(wpos_o["pelvisControl"])
+    ):
+        rest_off = thigh_mid[0] - wpos_o["pelvisControl"][0]
         p_pelvis = wpos_o["pelvisControl"] + rest_off[None, :]
+        used_hip_carry = True
+    elif (
+        has_thighs
+        and thigh_motion < 1e-3
+        and _has("hipControl")
+        and hip_motion > 5e-3
+        and _is_anatomical_carry(wpos_o["hipControl"])
+    ):
+        rest_off = thigh_mid[0] - wpos_o["hipControl"][0]
+        p_pelvis = wpos_o["hipControl"] + rest_off[None, :]
         used_hip_carry = True
     elif has_thighs:
         p_pelvis = thigh_mid.copy()

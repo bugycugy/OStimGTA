@@ -151,7 +151,7 @@ class TestConvertVaM(unittest.TestCase):
             self.assertGreater(float(np.linalg.norm(np.ptp(arr["rootPos"], axis=0))), 0.25)
             self.assertGreater(float(arr["rootPos"][:, 2].min()), 0.8)
 
-    def test_3_real_pornplayer_missionary_loop_has_pelvis_motion(self):
+    def test_3_real_pornplayer_missionary_loop_stays_anatomically_valid(self):
         var_path = os.path.join(REAL_VAM_DIR, "PornPlayer.PPIntimateMissionary.6.var")
         if not os.path.isfile(var_path):
             self.skipTest("Real PornPlayer .var fixture not present")
@@ -165,11 +165,32 @@ class TestConvertVaM(unittest.TestCase):
                     arr, _, _ = _read_oanim_frames(os.path.join(anim_dir, fn))
                     self.assertTrue(np.all(np.isfinite(arr["rootPos"])))
                     self.assertTrue(np.all(np.isfinite(arr["rootRotDelta"])))
-            # Male actor (slot 0) in MissionaryLoop MUST now carry real hip thrusting motion (> 0.20m)
+            # Male actor (slot 0) in MissionaryLoop has an extreme 0.75m soft-spring `hipControl`
+            # keyframe fighting pinned `pelvisControl`/`lThighControl`/`rThighControl`. It MUST NOT
+            # rip the pelvis underground or snap bones (> 35 deg/frame).
             ml_path = os.path.join(anim_dir, "testpp_missionaryloop_0.oanim")
             arr_m, _, _ = _read_oanim_frames(ml_path)
             ptp_m = float(np.linalg.norm(np.ptp(arr_m["rootPos"], axis=0)))
-            self.assertGreater(ptp_m, 0.20, f"Expected real pelvis thrust motion, got {ptp_m:.4f}m")
+            self.assertLessEqual(ptp_m, 0.25, f"Unsafe pelvis excursion leaked into FK rootPos: {ptp_m:.4f}m")
+            q = arr_m["qDelta"].astype(np.float64) / 32767.0
+            for sid in range(22):
+                qn = q[:, sid, :]
+                qn /= np.maximum(np.linalg.norm(qn, axis=-1, keepdims=True), 1e-8)
+                dots = np.abs(np.sum(qn[:-1] * qn[1:], axis=-1))
+                max_deg = float(np.degrees(2.0 * np.arccos(np.clip(dots.min(), 0.0, 1.0))))
+                self.assertLess(max_deg, 35.0, f"Bone slot {sid} snapped {max_deg:.1f} deg in one frame")
+            # Verify moderate anatomical hip thrust (0.12m) with static thighs IS still carried cleanly
+            ts = np.linspace(0.0, 1.0, 11)
+            wp = {
+                "lThighControl": np.broadcast_to([-0.1, 0.0, 0.9], (11, 3)).copy(),
+                "rThighControl": np.broadcast_to([0.1, 0.0, 0.9], (11, 3)).copy(),
+                "hipControl": np.stack([np.zeros(11), 0.12 * np.sin(np.pi * ts), np.full(11, 0.95)], axis=-1),
+                "chestControl": np.broadcast_to([0.0, 0.0, 1.3], (11, 3)).copy(),
+                "neckControl": np.broadcast_to([0.0, 0.0, 1.48], (11, 3)).copy(),
+                "headControl": np.broadcast_to([0.0, 0.0, 1.65], (11, 3)).copy(),
+            }
+            ev_mod = cv.solve_vam_controllers_to_ostim(wp, {}, 11)
+            self.assertGreater(float(np.linalg.norm(np.ptp(ev_mod["pelvis_pos"], axis=0))), 0.10)
 
     def test_4_cross_atom_parent_resolution(self):
         sample_times = np.linspace(0.0, 1.0, 5)
