@@ -16,12 +16,6 @@
 #define NOMINMAX
 #include <windows.h>
 #include <tlhelp32.h>
-#ifndef OSTIM_PENGVIN
-#ifndef DIRECTINPUT_VERSION
-#define DIRECTINPUT_VERSION 0x0800
-#endif
-#include <dinput.h>
-#endif
 
 #include <algorithm>
 #include <atomic>
@@ -1311,253 +1305,32 @@ inline std::atomic<ULONGLONG> g_lastLlWheelMs{0};
 inline std::atomic<uint32_t>  g_llWheelCount{0};
 
 // Diagnostic / test switch: when true, primary IAT raw-mouse and wheel hooks are
-// bypassed so the independent fallback path (DirectInput8 wheel + gameplay-cam look)
+// bypassed so the independent fallback path (game-window WndProc wheel + gameplay-cam look)
 // is exercised exclusively (simulating another mod like vi-emotes-pose overwriting IAT).
 inline std::atomic<bool>      g_forceInputFallback{false};
 
-// Independent DirectInput8 mouse-wheel fallback (no global WH_MOUSE_LL hook or worker thread).
-// Captures relative wheel delta (DIMOUSESTATE::lZ) cleanly even if another mod (e.g.
-// vi-emotes-pose universal input gate) overwrites/bypasses game.exe & SDL3.dll IAT entries
-// for GetRawInputData / PeekMessageW, without triggering AV/EDR global-hook heuristics.
-// Persisted on the process heap across ViceHook Insert hot-reloads via __OSTIMGTA_DIMOUSE_V1
-// so DllMain(DLL_PROCESS_DETACH) NEVER touches COM Release() or FreeLibrary() under Loader Lock.
-struct PersistentDiMouseCtx {
-    uint64_t              magic;
-    HMODULE               mod;
-    IDirectInput8W*       di8;
-    IDirectInputDevice8W* dev;
-    GUID                  guids[5];
-    DIOBJECTDATAFORMAT    objs[7];
-    DIDATAFORMAT          fmt;
-};
-static constexpr uint64_t    kDiMagic  = 0x314D49444D54534FULL;  // "OSTMDIM1"
-static constexpr const char* kDiEnvVar = "__OSTIMGTA_DIMOUSE_V1";
+// Independent game-window WndProc mouse-wheel fallback (no global WH_MOUSE_LL hook, no
+// worker thread, and NO DirectInput8 — DirectInput8 Acquire() calls RegisterRawInputDevices
+// internally on Windows 10/11 and steals WM_INPUT mouse deltas from truekeys / larp / suspect!).
+// Reuses a persistent StubPage/StubSlot trampoline so DllMain(DLL_PROCESS_DETACH) NEVER calls
+// SetWindowLongPtrW under Loader Lock; unloading simply nulls activeHook and drains inFlight.
+static constexpr uint32_t kWndProcTag = 0x300u;
 
-inline std::atomic<bool>     g_llMouseInstalled{false};
-inline std::atomic<bool>     g_diShuttingDown{false};
-inline std::atomic_flag      g_diLock = ATOMIC_FLAG_INIT;
-inline PersistentDiMouseCtx* g_diCtx  = nullptr;
-inline bool                  g_diFailed = false;
-inline ULONGLONG             g_diLastInitTryMs = 0;
+inline std::atomic<void*>     g_origWndProc{nullptr};
+inline std::atomic<HWND>      g_hookedHwnd{nullptr};
+inline std::atomic<bool>      g_llMouseInstalled{false};
+inline std::atomic<bool>      g_wndShuttingDown{false};
+inline std::atomic_flag       g_wndLock = ATOMIC_FLAG_INIT;
+inline ULONGLONG              g_wndLastInitTryMs = 0;
+inline std::atomic<ULONGLONG> g_lastWndWheelMs{0};
 
-using DirectInput8CreateFn = HRESULT(WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
-
-inline PersistentDiMouseCtx* findExistingDiCtx() {
-    if (g_diCtx && g_diCtx->magic == kDiMagic && g_diCtx->dev) return g_diCtx;
-    char buf[64] = {};
-    const DWORD n = GetEnvironmentVariableA(kDiEnvVar, buf, static_cast<DWORD>(sizeof(buf)));
-    if (n > 0 && n < sizeof(buf)) {
-        const uint64_t addr = std::strtoull(buf, nullptr, 16);
-        if (addr >= 0x10000ULL) {
-            MEMORY_BASIC_INFORMATION mbi{};
-            if (VirtualQuery(reinterpret_cast<void*>(addr), &mbi, sizeof(mbi)) &&
-                mbi.State == MEM_COMMIT) {
-                auto* ctx = reinterpret_cast<PersistentDiMouseCtx*>(addr);
-                if (ctx->magic == kDiMagic && ctx->dev) {
-                    g_diCtx = ctx;
-                    return ctx;
-                }
-            }
-        }
-    }
-    return nullptr;
-}
-
-inline HWND findOwnTopWindowForDi() {
-    const DWORD selfPid = GetCurrentProcessId();
-    HWND fg = GetForegroundWindow();
-    if (fg) {
-        DWORD fgPid = 0;
-        GetWindowThreadProcessId(fg, &fgPid);
-        if (fgPid == selfPid) return fg;
-    }
-    struct Ctx {
-        DWORD pid;
-        HWND  visible;
-        HWND  any;
-    } ctx{selfPid, nullptr, nullptr};
-    EnumWindows(
-        [](HWND h, LPARAM lp) -> BOOL {
-            auto* c = reinterpret_cast<Ctx*>(lp);
-            DWORD pid = 0;
-            GetWindowThreadProcessId(h, &pid);
-            if (pid != c->pid) return TRUE;
-            if (!c->any) c->any = h;
-            if (IsWindowVisible(h)) {
-                c->visible = h;
-                return FALSE;
-            }
-            return TRUE;
-        },
-        reinterpret_cast<LPARAM>(&ctx));
-    return ctx.visible ? ctx.visible : ctx.any;
-}
-
-inline bool initDiMouseLocked() {
-    if (findExistingDiCtx()) {
-        g_diCtx->dev->Acquire();
-        DIMOUSESTATE drain{};
-        g_diCtx->dev->GetDeviceState(sizeof(drain), &drain);
-        g_llMouseInstalled.store(true, std::memory_order_release);
-        return true;
-    }
-    if (g_diFailed || g_diShuttingDown.load(std::memory_order_acquire)) return false;
-
-    const HWND hwnd = findOwnTopWindowForDi();
-    if (!hwnd) {
-        // Window may not exist yet at earliest script init; retry lazily later.
-        return false;
-    }
-
-    static constexpr GUID kIidIDirectInput8W = {
-        0xBF798031, 0x483A, 0x4DA2, {0xAA, 0x99, 0x5D, 0x64, 0xED, 0x36, 0x97, 0x00}};
-    static constexpr GUID kGuidSysMouse = {
-        0x6F1D2B60, 0xD5A0, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
-    static constexpr GUID kGuidXAxis = {
-        0xA36D02E0, 0xC9F3, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
-    static constexpr GUID kGuidYAxis = {
-        0xA36D02E1, 0xC9F3, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
-    static constexpr GUID kGuidZAxis = {
-        0xA36D02E2, 0xC9F3, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
-    static constexpr GUID kGuidButton = {
-        0xA36D02F0, 0xC9F3, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
-    static constexpr DWORD kDidftOptional = 0x80000000u;  // DIDFT_OPTIONAL from dinputd.h (standard c_dfDIMouse)
-
-    HMODULE mod = LoadLibraryW(L"dinput8.dll");
-    if (!mod) {
-        g_diFailed = true;
-        return false;
-    }
-    const auto pfnCreate = reinterpret_cast<DirectInput8CreateFn>(
-        GetProcAddress(mod, "DirectInput8Create"));
-    if (!pfnCreate) {
-        FreeLibrary(mod);
-        g_diFailed = true;
-        return false;
-    }
-
-    IDirectInput8W* di = nullptr;
-    if (FAILED(pfnCreate(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION, kIidIDirectInput8W,
-                         reinterpret_cast<void**>(&di), nullptr)) || !di) {
-        FreeLibrary(mod);
-        g_diFailed = true;
-        return false;
-    }
-
-    IDirectInputDevice8W* dev = nullptr;
-    if (FAILED(di->CreateDevice(kGuidSysMouse, &dev, nullptr)) || !dev) {
-        di->Release();
-        FreeLibrary(mod);
-        g_diFailed = true;
-        return false;
-    }
-
-    auto* ctx = static_cast<PersistentDiMouseCtx*>(
-        HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(PersistentDiMouseCtx)));
-    if (!ctx) {
-        dev->Release();
-        di->Release();
-        FreeLibrary(mod);
-        return false;
-    }
-    // Keep DIDATAFORMAT / DIOBJECTDATAFORMAT / GUIDs on the process heap so dinput8.dll
-    // never holds any pointer into OStimGTA.asi's image across hot-reloads.
-    ctx->guids[0] = kGuidXAxis;
-    ctx->guids[1] = kGuidYAxis;
-    ctx->guids[2] = kGuidZAxis;
-    ctx->guids[3] = kGuidButton;
-    ctx->guids[4] = kGuidSysMouse;
-    ctx->objs[0]  = {&ctx->guids[0], FIELD_OFFSET(DIMOUSESTATE, lX),             DIDFT_AXIS   | DIDFT_ANYINSTANCE, 0};
-    ctx->objs[1]  = {&ctx->guids[1], FIELD_OFFSET(DIMOUSESTATE, lY),             DIDFT_AXIS   | DIDFT_ANYINSTANCE, 0};
-    ctx->objs[2]  = {&ctx->guids[2], FIELD_OFFSET(DIMOUSESTATE, lZ),             DIDFT_AXIS   | DIDFT_ANYINSTANCE | kDidftOptional, 0};
-    ctx->objs[3]  = {&ctx->guids[3], FIELD_OFFSET(DIMOUSESTATE, rgbButtons) + 0, DIDFT_BUTTON | DIDFT_ANYINSTANCE, 0};
-    ctx->objs[4]  = {&ctx->guids[3], FIELD_OFFSET(DIMOUSESTATE, rgbButtons) + 1, DIDFT_BUTTON | DIDFT_ANYINSTANCE, 0};
-    ctx->objs[5]  = {&ctx->guids[3], FIELD_OFFSET(DIMOUSESTATE, rgbButtons) + 2, DIDFT_BUTTON | DIDFT_ANYINSTANCE | kDidftOptional, 0};
-    ctx->objs[6]  = {&ctx->guids[3], FIELD_OFFSET(DIMOUSESTATE, rgbButtons) + 3, DIDFT_BUTTON | DIDFT_ANYINSTANCE | kDidftOptional, 0};
-    ctx->fmt      = {sizeof(DIDATAFORMAT), sizeof(DIOBJECTDATAFORMAT), DIDF_RELAXIS, sizeof(DIMOUSESTATE), 7, ctx->objs};
-
-    if (FAILED(dev->SetDataFormat(&ctx->fmt)) ||
-        FAILED(dev->SetCooperativeLevel(hwnd, DISCL_NONEXCLUSIVE | DISCL_BACKGROUND))) {
-        HeapFree(GetProcessHeap(), 0, ctx);
-        dev->Release();
-        di->Release();
-        FreeLibrary(mod);
-        return false;
-    }
-
-    // Pin dinput8.dll for process lifetime so it never unloads underneath PersistentDiMouseCtx
-    HMODULE pinnedMod = nullptr;
-    GetModuleHandleExW(
-        GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-        reinterpret_cast<LPCWSTR>(pfnCreate),
-        &pinnedMod);
-
-    ctx->magic = kDiMagic;
-    ctx->mod   = pinnedMod ? pinnedMod : mod;
-    ctx->di8   = di;
-    ctx->dev   = dev;
-
-    char buf[64] = {};
-    std::snprintf(buf, sizeof(buf), "%llX", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(ctx)));
-    SetEnvironmentVariableA(kDiEnvVar, buf);
-
-    g_diCtx = ctx;
-    g_diCtx->dev->Acquire();
-    DIMOUSESTATE drain{};
-    g_diCtx->dev->GetDeviceState(sizeof(drain), &drain);
-    g_llMouseInstalled.store(true, std::memory_order_release);
-    return true;
-}
-
-inline void pollDiMouseWheel() {
-    if (g_diShuttingDown.load(std::memory_order_acquire)) return;
-    if (g_diLock.test_and_set(std::memory_order_acquire)) return;
-
-    if (!g_diCtx && !g_diFailed) {
-        const ULONGLONG nowMs = GetTickCount64();
-        if (g_diLastInitTryMs == 0 || (nowMs - g_diLastInitTryMs) >= 1000ULL) {
-            g_diLastInitTryMs = nowMs;
-            initDiMouseLocked();
-        }
-    }
-
-    if (g_diCtx && g_diCtx->dev) {
-        DIMOUSESTATE st{};
-        HRESULT hr = g_diCtx->dev->GetDeviceState(sizeof(st), &st);
-        if (hr == DIERR_INPUTLOST || hr == DIERR_NOTACQUIRED) {
-            if (SUCCEEDED(g_diCtx->dev->Acquire())) {
-                hr = g_diCtx->dev->GetDeviceState(sizeof(st), &st);
-            }
-        }
-        if (SUCCEEDED(hr) && st.lZ != 0 && g_captureWheel.load(std::memory_order_relaxed)) {
-            HWND fg = GetForegroundWindow();
-            DWORD fgPid = 0;
-            if (fg) GetWindowThreadProcessId(fg, &fgPid);
-            if (fgPid == GetCurrentProcessId()) {
-                const bool forceFb = g_forceInputFallback.load(std::memory_order_relaxed);
-                const ULONGLONG nowMs  = GetTickCount64();
-                const ULONGLONG rawMs  = g_lastRawWheelMs.load(std::memory_order_relaxed);
-                const ULONGLONG peekMs = g_lastPeekWheelMs.load(std::memory_order_relaxed);
-                const bool primaryRecent = !forceFb &&
-                                           ((rawMs != 0 && nowMs >= rawMs && (nowMs - rawMs) <= 120ULL) ||
-                                            (peekMs != 0 && nowMs >= peekMs && (nowMs - peekMs) <= 120ULL));
-                if (!primaryRecent) {
-                    g_wheelDelta.fetch_add(static_cast<int>(st.lZ), std::memory_order_relaxed);
-                    g_lastLlWheelMs.store(nowMs, std::memory_order_relaxed);
-                    g_llWheelCount.fetch_add(1u, std::memory_order_relaxed);
-                }
-            }
-        }
-    }
-
-    g_diLock.clear(std::memory_order_release);
-}
+inline void ensureWndProcFallback();
 
 inline void setWheelCapture(bool enable) {
     g_captureWheel.store(enable, std::memory_order_relaxed);
 }
 inline int consumeWheelDelta() {
-    pollDiMouseWheel();
+    ensureWndProcFallback();
     return g_wheelDelta.exchange(0, std::memory_order_relaxed);
 }
 // Relative mouse motion straight from Raw Input (the game keeps the cursor centred, and its gameplay camera stops at
@@ -1568,27 +1341,6 @@ inline std::atomic<ULONGLONG> g_lastRawMoveMs{0};
 inline void consumeRawMouse(int& dx, int& dy) {
     dx = g_rawMouseDx.exchange(0, std::memory_order_relaxed);
     dy = g_rawMouseDy.exchange(0, std::memory_order_relaxed);
-}
-
-inline bool startLlMouseHook() {
-    g_diShuttingDown.store(false, std::memory_order_release);
-    while (g_diLock.test_and_set(std::memory_order_acquire)) {
-        SwitchToThread();
-    }
-    g_diFailed = false;
-    g_diLastInitTryMs = GetTickCount64();
-    const bool ok = initDiMouseLocked();
-    g_diLock.clear(std::memory_order_release);
-    return ok;
-}
-
-inline void stopLlMouseHook(bool /*waitForDrain*/) {
-    // Called during DllMain(DLL_PROCESS_DETACH) under Loader Lock:
-    // never call COM Release() or FreeLibrary() here! PersistentDiMouseCtx stays live
-    // in process heap and is rediscovered cleanly across ViceHook Insert hot-reloads.
-    g_diShuttingDown.store(true, std::memory_order_release);
-    g_llMouseInstalled.store(false, std::memory_order_release);
-    g_diCtx = nullptr;
 }
 
 inline bool isLlMouseInstalled() {
@@ -1971,11 +1723,224 @@ inline void guardedUninstallImpl(bool waitForDrain) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
+inline bool isExecutableCodePtr(void* p) {
+    const uintptr_t addr = reinterpret_cast<uintptr_t>(p);
+    if (!addr || addr < 0x10000ULL) return false;
+    // Reject Win32 WNDPROC magic handle thunks (0xFFFFxxxx) because StubSlot tail-jumps directly
+    if ((addr >> 16) == 0xFFFFULL) return false;
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (!VirtualQuery(p, &mbi, sizeof(mbi))) return false;
+    if (mbi.State != MEM_COMMIT) return false;
+    constexpr DWORD kExecMask = PAGE_EXECUTE | PAGE_EXECUTE_READ |
+                                PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    return (mbi.Protect & kExecMask) != 0;
+}
+
+inline bool isEligibleGameWindow(HWND h, DWORD selfPid, LONG& outArea) {
+    outArea = 0;
+    if (!h || !IsWindowVisible(h)) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != selfPid) return false;
+    const LONG_PTR exStyle = GetWindowLongPtrW(h, GWL_EXSTYLE);
+    if ((exStyle & WS_EX_TRANSPARENT) != 0) return false;  // Skip click-through overlays (e.g. ViceHookOverlay)
+    wchar_t cls[128] = {};
+    if (GetClassNameW(h, cls, static_cast<int>(sizeof(cls) / sizeof(cls[0]))) > 0) {
+        if (_wcsicmp(cls, L"ConsoleWindowClass") == 0) return false;
+    }
+    RECT rc{};
+    if (!GetClientRect(h, &rc)) return false;
+    const LONG w = rc.right - rc.left;
+    const LONG hgt = rc.bottom - rc.top;
+    if (w < 320 || hgt < 200) return false;
+    outArea = w * hgt;
+    return true;
+}
+
+inline HWND findGameWindowForWndProc() {
+    const DWORD selfPid = GetCurrentProcessId();
+    HWND fg = GetForegroundWindow();
+    LONG fgArea = 0;
+    if (isEligibleGameWindow(fg, selfPid, fgArea)) return fg;
+
+    struct Ctx {
+        DWORD pid;
+        HWND  best;
+        LONG  bestArea;
+    } ctx{selfPid, nullptr, 0};
+
+    EnumWindows(
+        [](HWND h, LPARAM lp) -> BOOL {
+            auto* c = reinterpret_cast<Ctx*>(lp);
+            LONG area = 0;
+            if (isEligibleGameWindow(h, c->pid, area) && area > c->bestArea) {
+                c->best = h;
+                c->bestArea = area;
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&ctx));
+    return ctx.best;
+}
+
+inline void recordFallbackWheelDelta(SHORT delta) {
+    if (delta == 0) return;
+    const bool forceFb = g_forceInputFallback.load(std::memory_order_relaxed);
+    const ULONGLONG nowMs  = GetTickCount64();
+    const ULONGLONG rawMs  = g_lastRawWheelMs.load(std::memory_order_relaxed);
+    const ULONGLONG peekMs = g_lastPeekWheelMs.load(std::memory_order_relaxed);
+    const ULONGLONG wndMs  = g_lastWndWheelMs.load(std::memory_order_relaxed);
+    const bool primaryRecent = !forceFb &&
+                               ((rawMs != 0 && nowMs >= rawMs && (nowMs - rawMs) <= 80ULL) ||
+                                (peekMs != 0 && nowMs >= peekMs && (nowMs - peekMs) <= 80ULL));
+    const bool wndRecent = (wndMs != 0 && nowMs >= wndMs && (nowMs - wndMs) <= 20ULL);
+    if (!primaryRecent && !wndRecent) {
+        g_wheelDelta.fetch_add(static_cast<int>(delta), std::memory_order_relaxed);
+        g_lastLlWheelMs.store(nowMs, std::memory_order_relaxed);
+        g_lastWndWheelMs.store(nowMs, std::memory_order_relaxed);
+        g_llWheelCount.fetch_add(1u, std::memory_order_relaxed);
+    }
+}
+
+inline LRESULT CALLBACK hkGameWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    auto callOrig = [&]() -> LRESULT {
+        const auto orig = reinterpret_cast<WNDPROC>(g_origWndProc.load(std::memory_order_acquire));
+        return orig ? CallWindowProcW(orig, hwnd, msg, wParam, lParam)
+                    : DefWindowProcW(hwnd, msg, wParam, lParam);
+    };
+
+    // Zero-overhead pass-through whenever scene wheel zoom capture is inactive.
+    if (!g_captureWheel.load(std::memory_order_relaxed)) {
+        return callOrig();
+    }
+
+    if (msg == WM_MOUSEWHEEL) {
+        recordFallbackWheelDelta(static_cast<SHORT>(HIWORD(wParam)));
+        return 0;  // Suppress weapon-wheel scroll while zooming an active scene
+    }
+
+    if (msg == WM_INPUT && lParam != 0) {
+        // Read-only peek via original GetRawInputData so WM_INPUT stays completely untouched
+        // for the game and sibling mods (truekeys / larp-more-better / suspect).
+        RAWINPUT ri{};
+        UINT sz = static_cast<UINT>(sizeof(ri));
+        RawInputFn origRaw = reinterpret_cast<RawInputFn>(g_origRaw[0].load(std::memory_order_acquire));
+        if (!origRaw) origRaw = &::GetRawInputData;
+        const UINT r = origRaw(reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT, &ri, &sz, sizeof(RAWINPUTHEADER));
+        if (r != static_cast<UINT>(-1) && r >= sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE) &&
+            ri.header.dwType == RIM_TYPEMOUSE &&
+            (ri.data.mouse.usButtonFlags & RI_MOUSE_WHEEL) != 0) {
+            recordFallbackWheelDelta(static_cast<SHORT>(ri.data.mouse.usButtonData));
+        }
+    }
+
+    return callOrig();
+}
+
+inline bool installWndProcHookLocked() {
+    if (g_wndShuttingDown.load(std::memory_order_acquire)) return false;
+    StubPage* page = findOrCreateStubPage();
+    if (!page) return false;
+
+    const uint32_t existingCount = (page->count < 16u) ? page->count : 16u;
+    for (uint32_t i = 0; i < existingCount; ++i) {
+        StubSlot& s = page->slots[i];
+        if (s.tag == kWndProcTag && s.origFn != nullptr) {
+            HWND savedHwnd = reinterpret_cast<HWND>(s.iatSlot);
+            if (savedHwnd && IsWindow(savedHwnd)) {
+                g_origWndProc.store(s.origFn, std::memory_order_release);
+                g_hookedHwnd.store(savedHwnd, std::memory_order_release);
+                InterlockedExchangePointer(&s.activeHook, reinterpret_cast<void*>(&hkGameWndProc));
+                g_llMouseInstalled.store(true, std::memory_order_release);
+                return true;
+            }
+        }
+    }
+
+    HWND hwnd = findGameWindowForWndProc();
+    if (!hwnd) return false;
+    if (page->count >= 16u) return false;
+
+    void* cur = reinterpret_cast<void*>(GetWindowLongPtrW(hwnd, GWLP_WNDPROC));
+    StubSlot& s = page->slots[page->count];
+    if (!isExecutableCodePtr(cur) || cur == s.code) return false;
+
+    s.origFn     = cur;
+    s.activeHook = nullptr;
+    s.inFlight   = 0;
+    s.tag        = kWndProcTag;
+    s.iatSlot    = reinterpret_cast<void**>(hwnd);
+    emitSlotStub(&s);
+
+    g_origWndProc.store(cur, std::memory_order_release);
+    g_hookedHwnd.store(hwnd, std::memory_order_release);
+    InterlockedExchangePointer(&s.activeHook, reinterpret_cast<void*>(&hkGameWndProc));
+    ++page->count;
+
+    SetLastError(0);
+    void* prev = reinterpret_cast<void*>(
+        SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(s.code)));
+    if (!prev) {
+        InterlockedExchangePointer(&s.activeHook, nullptr);
+        s.origFn = nullptr;
+        s.tag = 0;
+        s.iatSlot = nullptr;
+        --page->count;
+        g_origWndProc.store(nullptr, std::memory_order_release);
+        g_hookedHwnd.store(nullptr, std::memory_order_release);
+        return false;
+    }
+    if (prev != cur) {
+        s.origFn = prev;
+        g_origWndProc.store(prev, std::memory_order_release);
+    }
+    g_llMouseInstalled.store(true, std::memory_order_release);
+    return true;
+}
+
+inline bool startLlMouseHook() {
+    g_wndShuttingDown.store(false, std::memory_order_release);
+    while (g_wndLock.test_and_set(std::memory_order_acquire)) {
+        SwitchToThread();
+    }
+    g_wndLastInitTryMs = GetTickCount64();
+    const bool ok = installWndProcHookLocked();
+    g_wndLock.clear(std::memory_order_release);
+    return ok;
+}
+
+inline void ensureWndProcFallback() {
+    if (g_llMouseInstalled.load(std::memory_order_acquire) ||
+        g_wndShuttingDown.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (g_wndLock.test_and_set(std::memory_order_acquire)) return;
+    if (!g_llMouseInstalled.load(std::memory_order_acquire) &&
+        !g_wndShuttingDown.load(std::memory_order_acquire)) {
+        const ULONGLONG nowMs = GetTickCount64();
+        if (g_wndLastInitTryMs == 0 || (nowMs - g_wndLastInitTryMs) >= 1000ULL) {
+            g_wndLastInitTryMs = nowMs;
+            installWndProcHookLocked();
+        }
+    }
+    g_wndLock.clear(std::memory_order_release);
+}
+
+inline void stopLlMouseHook(bool /*waitForDrain*/) {
+    // Called during DllMain(DLL_PROCESS_DETACH) under Loader Lock:
+    // never call SetWindowLongPtrW here! guardedUninstallImpl() clears activeHook
+    // and drains inFlight on the persistent StubPage trampoline safely.
+    g_wndShuttingDown.store(true, std::memory_order_release);
+    g_llMouseInstalled.store(false, std::memory_order_release);
+    g_hookedHwnd.store(nullptr, std::memory_order_release);
+}
+
 inline int install(DWORD toggleVk = 0) {
     setToggleVk(toggleVk);
+    if (g_hookedCount == 0) {
+        g_hookedCount = guardedInstallImpl();
+    }
     startLlMouseHook();
-    if (g_hookedCount > 0) return g_hookedCount;
-    g_hookedCount = guardedInstallImpl();
     return g_hookedCount;
 }
 
@@ -1984,10 +1949,11 @@ inline void uninstall(bool waitForDrain = true) {
     setWheelCapture(false);
     stopLlMouseHook(waitForDrain);
     // Do NOT call consumeWheelDelta() here — uninstall() runs in DllMain(DLL_PROCESS_DETACH)
-    // under Loader Lock, so we must only zero the atomic accumulator without polling DirectInput8.
+    // under Loader Lock, so we must only zero the atomic accumulator without touching Win32 hooks.
     g_wheelDelta.exchange(0, std::memory_order_relaxed);
     setCustomPredicate(nullptr);
     guardedUninstallImpl(waitForDrain);
+    g_origWndProc.store(nullptr, std::memory_order_release);
     g_hookedCount = 0;
 }
 
