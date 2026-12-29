@@ -184,30 +184,172 @@ def eval_timeline_curve(keyframes: Sequence[Dict[str, Any]], sample_times: np.nd
     return out
 
 
+def _is_enabled_flag(val: Any, default: bool = True) -> bool:
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    s = str(val).strip().lower()
+    if s in ("0", "false", "off", "no"):
+        return False
+    if s in ("1", "true", "on", "yes"):
+        return True
+    return default
+
+
+def _parse_vec3_dict(d: Any) -> Optional[np.ndarray]:
+    if not isinstance(d, dict):
+        return None
+    if not any(k in d for k in ("x", "y", "z")):
+        return None
+    return np.array([_parse_f(d.get("x")), _parse_f(d.get("y")), _parse_f(d.get("z"))], dtype=np.float64)
+
+
+def _pos_motion(arr: np.ndarray) -> float:
+    if arr is None or len(arr) < 2:
+        return 0.0
+    if not np.all(np.isfinite(arr)):
+        return 0.0
+    return float(np.linalg.norm(np.ptp(arr, axis=0)))
+
+
+def _sanitize_vec3(arr: np.ndarray, fallback: Optional[np.ndarray] = None) -> np.ndarray:
+    if np.all(np.isfinite(arr)):
+        return arr
+    out = np.array(arr, dtype=np.float64, copy=True)
+    fb = fallback if fallback is not None else np.zeros(3, dtype=np.float64)
+    bad = ~np.isfinite(out)
+    if np.ndim(fb) == 1:
+        out = np.where(bad, fb[None, :], out)
+    else:
+        out = np.where(bad, fb, out)
+    return out
+
+
+def _sanitize_quat(q: np.ndarray) -> np.ndarray:
+    if np.all(np.isfinite(q)):
+        return ow.normalize_quats(q)
+    out = np.array(q, dtype=np.float64, copy=True)
+    bad = ~np.all(np.isfinite(out), axis=-1)
+    out[bad] = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+    return ow.normalize_quats(out)
+
+
+def _merge_timeline_clips(clips: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Merge multi-layer VamTimeline clips sharing the same AnimationName (case-insensitive)."""
+    merged_order: List[str] = []
+    merged_map: Dict[str, Dict[str, Any]] = {}
+    for cl in clips:
+        if not isinstance(cl, dict):
+            continue
+        ctrls = cl.get("Controllers") or []
+        if not isinstance(ctrls, list) or not ctrls:
+            continue
+        cname = str(cl.get("AnimationName") or "Clip").strip() or "Clip"
+        ck = cname.lower()
+        dur = _parse_f(cl.get("AnimationLength"), 0.0)
+        is_loop = _is_enabled_flag(cl.get("Loop"), True)
+        nxt_name = str(cl.get("NextAnimationName") or "").strip()
+        if ck not in merged_map:
+            merged_order.append(ck)
+            merged_map[ck] = {
+                "AnimationName": cname,
+                "AnimationLength": dur if dur > 0.0 else 2.0,
+                "Loop": "1" if is_loop else "0",
+                "NextAnimationName": nxt_name,
+                "Controllers": list(ctrls),
+                "_seen_ctrls": {str(c.get("Controller") or "") for c in ctrls if isinstance(c, dict)},
+            }
+        else:
+            dst = merged_map[ck]
+            if dur > _parse_f(dst.get("AnimationLength"), 0.0):
+                dst["AnimationLength"] = dur
+            if is_loop:
+                dst["Loop"] = "1"
+            if nxt_name and not dst.get("NextAnimationName"):
+                dst["NextAnimationName"] = nxt_name
+            seen = dst["_seen_ctrls"]
+            for c in ctrls:
+                if not isinstance(c, dict):
+                    continue
+                cn = str(c.get("Controller") or "")
+                if cn and cn not in seen:
+                    dst["Controllers"].append(c)
+                    seen.add(cn)
+                elif cn in seen:
+                    # Merge curves into existing controller entry if existing lacks them
+                    for ex in dst["Controllers"]:
+                        if isinstance(ex, dict) and str(ex.get("Controller") or "") == cn:
+                            for key in ("X", "Y", "Z", "RotX", "RotY", "RotZ", "RotW"):
+                                if not ex.get(key) and c.get(key):
+                                    ex[key] = c[key]
+                            if not ex.get("Parent") and c.get("Parent"):
+                                ex["Parent"] = c["Parent"]
+                            if c.get("ControlPosition") is not None and not _is_enabled_flag(ex.get("ControlPosition"), True) and _is_enabled_flag(c.get("ControlPosition"), True):
+                                ex["ControlPosition"] = c["ControlPosition"]
+                            if c.get("ControlRotation") is not None and not _is_enabled_flag(ex.get("ControlRotation"), True) and _is_enabled_flag(c.get("ControlRotation"), True):
+                                ex["ControlRotation"] = c["ControlRotation"]
+                            break
+    out: List[Dict[str, Any]] = []
+    for ck in merged_order:
+        item = merged_map[ck]
+        item.pop("_seen_ctrls", None)
+        out.append(item)
+    return out
+
+
 def eval_timeline_controller_world(
     ctrl_map: Dict[str, Dict[str, Any]],
     root_pos_default: np.ndarray,
     root_rot_default: np.ndarray,
     sample_times: np.ndarray,
+    *,
+    storable_rest: Optional[Dict[str, Dict[str, Any]]] = None,
+    external_atoms: Optional[Dict[str, Tuple[np.ndarray, np.ndarray]]] = None,
+    external_person_ctrls: Optional[Dict[str, Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray]]]] = None,
+    return_unity: bool = False,
 ) -> Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray]]:
-    """Evaluate all controllers in a VamTimeline clip into OStimGTA world-space (pos, quat)."""
-    F = len(sample_times)
+    """Evaluate all controllers in a VamTimeline clip into OStimGTA world-space (pos, quat).
 
-    def _eval_local(ct: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
-        px = eval_timeline_curve(ct.get("X") or [], sample_times, 0.0)
-        py = eval_timeline_curve(ct.get("Y") or [], sample_times, 0.0)
-        pz = eval_timeline_curve(ct.get("Z") or [], sample_times, 0.0)
-        rx = eval_timeline_curve(ct.get("RotX") or [], sample_times, 0.0)
-        ry = eval_timeline_curve(ct.get("RotY") or [], sample_times, 0.0)
-        rz = eval_timeline_curve(ct.get("RotZ") or [], sample_times, 0.0)
-        rw = eval_timeline_curve(ct.get("RotW") or [], sample_times, 1.0)
-        pos_u = np.stack([px, py, pz], axis=-1)
-        q_u = ow.normalize_quats(np.stack([rx, ry, rz, rw], axis=-1))
+    Never fabricates `(0, 0, 0)` for rotation-only or missing-curve controllers: falls back
+    to the Person atom's world-space storable rest pose when available, or omits from `wpos_o`
+    so the downstream IK solver reconstructs the joint cleanly.
+    """
+    F = len(sample_times)
+    rest_map = storable_rest or {}
+    ext_atoms = external_atoms or {}
+    ext_persons = external_person_ctrls or {}
+
+    def _has_curve(ct: Dict[str, Any], keys: Sequence[str]) -> bool:
+        return any(bool(ct.get(k)) for k in keys)
+
+    def _eval_local_flags(ct: Dict[str, Any]) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+        ctrl_pos = _is_enabled_flag(ct.get("ControlPosition"), True)
+        ctrl_rot = _is_enabled_flag(ct.get("ControlRotation"), True)
+        has_pos_curve = _has_curve(ct, ("X", "Y", "Z"))
+        has_rot_curve = _has_curve(ct, ("RotX", "RotY", "RotZ", "RotW"))
+
+        pos_u: Optional[np.ndarray] = None
+        if ctrl_pos and has_pos_curve:
+            px = eval_timeline_curve(ct.get("X") or [], sample_times, 0.0)
+            py = eval_timeline_curve(ct.get("Y") or [], sample_times, 0.0)
+            pz = eval_timeline_curve(ct.get("Z") or [], sample_times, 0.0)
+            pos_u = np.stack([px, py, pz], axis=-1)
+
+        q_u: Optional[np.ndarray] = None
+        if ctrl_rot and has_rot_curve:
+            rx = eval_timeline_curve(ct.get("RotX") or [], sample_times, 0.0)
+            ry = eval_timeline_curve(ct.get("RotY") or [], sample_times, 0.0)
+            rz = eval_timeline_curve(ct.get("RotZ") or [], sample_times, 0.0)
+            rw = eval_timeline_curve(ct.get("RotW") or [], sample_times, 1.0)
+            q_u = _sanitize_quat(np.stack([rx, ry, rz, rw], axis=-1))
         return pos_u, q_u
 
     # Root atom `control` transform in Unity world space
     if "control" in ctrl_map:
-        root_p_u, root_q_u = _eval_local(ctrl_map["control"])
+        rp_loc, rq_loc = _eval_local_flags(ctrl_map["control"])
+        root_p_u = rp_loc if rp_loc is not None else np.broadcast_to(root_pos_default, (F, 3)).copy()
+        root_q_u = rq_loc if rq_loc is not None else np.broadcast_to(root_rot_default, (F, 4)).copy()
     else:
         root_p_u = np.broadcast_to(root_pos_default, (F, 3)).copy()
         root_q_u = np.broadcast_to(root_rot_default, (F, 4)).copy()
@@ -215,33 +357,109 @@ def eval_timeline_controller_world(
     wpos_u: Dict[str, np.ndarray] = {"control": root_p_u}
     wrot_u: Dict[str, np.ndarray] = {"control": root_q_u}
 
-    # First pass: evaluate controllers parented to atom root `control`
+    # Seed un-animated `*Control` storables that carry explicit Unity world-space rest poses.
+    # VaM storable positions/rotations are already in world space (do NOT transform by root_p/root_q).
+    for sname, sinfo in rest_map.items():
+        if sname == "control" or sname in ctrl_map:
+            continue
+        if sinfo.get("pos_active", True) and sinfo.get("pos") is not None:
+            wpos_u[sname] = np.broadcast_to(sinfo["pos"], (F, 3)).copy()
+        if sinfo.get("rot_active", True) and sinfo.get("rot") is not None:
+            wrot_u[sname] = np.broadcast_to(sinfo["rot"], (F, 4)).copy()
+
+    def _apply_rest_fallback(cname: str, has_pos: bool, has_rot: bool) -> None:
+        sinfo = rest_map.get(cname)
+        if not sinfo:
+            return
+        if not has_pos and cname not in wpos_u and sinfo.get("pos_active", True) and sinfo.get("pos") is not None:
+            wpos_u[cname] = np.broadcast_to(sinfo["pos"], (F, 3)).copy()
+        if not has_rot and cname not in wrot_u and sinfo.get("rot_active", True) and sinfo.get("rot") is not None:
+            wrot_u[cname] = np.broadcast_to(sinfo["rot"], (F, 4)).copy()
+
+    def _lookup_parent(par_obj: Dict[str, Any]) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+        patom = str(par_obj.get("Atom") or "").strip()
+        rb = str(par_obj.get("Rigidbody") or "").strip()
+        cand_names = [rb, f"{rb}Control"] if rb else ["control"]
+        if patom:
+            # Cross-atom parent: check other evaluated Person atoms first, then static scene atoms
+            if patom in ext_persons:
+                ep_pos, ep_rot = ext_persons[patom]
+                for cn in cand_names:
+                    if cn in ep_pos and cn in ep_rot:
+                        return ep_pos[cn], ep_rot[cn]
+                if "control" in ep_pos and "control" in ep_rot:
+                    return ep_pos["control"], ep_rot["control"]
+            if patom in ext_atoms:
+                ap, aq = ext_atoms[patom]
+                return np.broadcast_to(ap, (F, 3)).copy(), np.broadcast_to(aq, (F, 4)).copy()
+            # Parent atom may refer to self
+            if patom == "self":
+                for cn in cand_names:
+                    if cn in wpos_u and cn in wrot_u:
+                        return wpos_u[cn], wrot_u[cn]
+            return None, None
+        # Same-atom parent rigidbody
+        for cn in cand_names:
+            if cn in wpos_u and cn in wrot_u:
+                return wpos_u[cn], wrot_u[cn]
+        return None, None
+
+    # Pass 1: controllers without Parent (parented to atom root `control`)
     deferred: List[Tuple[str, Dict[str, Any]]] = []
     for cname, ct in ctrl_map.items():
         if cname == "control":
             continue
         par_obj = ct.get("Parent")
-        if isinstance(par_obj, dict) and par_obj.get("Rigidbody"):
+        if isinstance(par_obj, dict) and (par_obj.get("Rigidbody") or par_obj.get("Atom")):
             deferred.append((cname, ct))
             continue
-        lp, lq = _eval_local(ct)
-        wpos_u[cname] = root_p_u + rt.qrot(root_q_u, lp)
-        wrot_u[cname] = ow.normalize_quats(rt.qmul(root_q_u, lq))
+        lp, lq = _eval_local_flags(ct)
+        if lp is not None:
+            wpos_u[cname] = root_p_u + rt.qrot(root_q_u, lp)
+        if lq is not None:
+            wrot_u[cname] = _sanitize_quat(rt.qmul(root_q_u, lq))
+        _apply_rest_fallback(cname, lp is not None, lq is not None)
 
-    # Second pass: resolve controllers with a same-atom `Parent` rigidbody if available
-    for cname, ct in deferred:
-        lp, lq = _eval_local(ct)
-        rb = str(ct["Parent"].get("Rigidbody") or "")
-        # Map common rigidbody names (e.g. "hip" -> "hipControl")
-        par_ctrl = rb if rb in wpos_u else (f"{rb}Control" if f"{rb}Control" in wpos_u else "control")
-        pp = wpos_u[par_ctrl]
-        pq = wrot_u[par_ctrl]
-        wpos_u[cname] = pp + rt.qrot(pq, lp)
-        wrot_u[cname] = ow.normalize_quats(rt.qmul(pq, lq))
+    # Pass 2: iterative parent resolution (up to depth 8) for same-atom and cross-atom hierarchies
+    pending = deferred
+    for _depth in range(8):
+        if not pending:
+            break
+        still_pending: List[Tuple[str, Dict[str, Any]]] = []
+        progressed = False
+        for cname, ct in pending:
+            pp, pq = _lookup_parent(ct["Parent"])
+            if pp is None or pq is None:
+                still_pending.append((cname, ct))
+                continue
+            lp, lq = _eval_local_flags(ct)
+            if lp is not None:
+                wpos_u[cname] = pp + rt.qrot(pq, lp)
+            if lq is not None:
+                wrot_u[cname] = _sanitize_quat(rt.qmul(pq, lq))
+            _apply_rest_fallback(cname, lp is not None, lq is not None)
+            progressed = True
+        pending = still_pending
+        if not progressed:
+            break
+
+    # Final fallback for any unresolved parented controllers: fall back to rest pose if available,
+    # otherwise root transform ONLY if Timeline curve actually carries non-zero local data.
+    for cname, ct in pending:
+        lp, lq = _eval_local_flags(ct)
+        patom = str((ct.get("Parent") or {}).get("Atom") or "").strip()
+        if lp is not None and not patom:
+            wpos_u[cname] = root_p_u + rt.qrot(root_q_u, lp)
+        if lq is not None:
+            wrot_u[cname] = _sanitize_quat(rt.qmul(root_q_u, lq))
+        _apply_rest_fallback(cname, cname in wpos_u, cname in wrot_u)
+
+    if return_unity:
+        return wpos_u, wrot_u
 
     # Convert Unity LH -> OStimGTA RH (+X Right, +Y Forward, +Z Up)
-    wpos_o = {k: unity_pos_to_ostim(v) for k, v in wpos_u.items()}
-    wrot_o = {k: unity_quat_to_ostim(v) for k, v in wrot_u.items()}
+    wpos_o = {k: _sanitize_vec3(unity_pos_to_ostim(v)) for k, v in wpos_u.items()}
+    wrot_o = {k: _sanitize_quat(unity_quat_to_ostim(v)) for k, v in wrot_u.items()}
     return wpos_o, wrot_o
 
 
@@ -266,13 +484,35 @@ def solve_vam_controllers_to_ostim(
     def _has(k: str) -> bool:
         return k in wpos_o
 
+    def _has_rot(k: str) -> bool:
+        return k in wrot_o
+
     def _q_axis(cname: str, axis: Tuple[float, float, float]) -> np.ndarray:
         v = np.broadcast_to(np.asarray(axis, dtype=np.float64), (F, 3))
+        if cname not in wrot_o:
+            return v.copy()
         return rt.qrot(wrot_o[cname], v)
 
     # 1. Core pelvis & head anchor positions
-    if _has("lThighControl") and _has("rThighControl"):
-        p_pelvis = 0.5 * (wpos_o["lThighControl"] + wpos_o["rThighControl"])
+    # Prefer whichever pelvis/hip anchor actually moves when thighs/pelvis carry static keyframes
+    # (e.g. real VaM scenes where `hipControl` thrusts 0.6m while `lThighControl`/`rThighControl` stay constant).
+    has_thighs = _has("lThighControl") and _has("rThighControl")
+    thigh_mid = 0.5 * (wpos_o["lThighControl"] + wpos_o["rThighControl"]) if has_thighs else None
+    thigh_motion = _pos_motion(thigh_mid) if thigh_mid is not None else 0.0
+    hip_motion = _pos_motion(wpos_o["hipControl"]) if _has("hipControl") else 0.0
+    pelvis_motion = _pos_motion(wpos_o["pelvisControl"]) if _has("pelvisControl") else 0.0
+    used_hip_carry = False
+
+    if _has("hipControl") and hip_motion > 5e-3 and (not has_thighs or thigh_motion < 1e-3):
+        rest_off = (thigh_mid[0] - wpos_o["hipControl"][0]) if has_thighs else np.zeros(3, dtype=np.float64)
+        p_pelvis = wpos_o["hipControl"] + rest_off[None, :]
+        used_hip_carry = True
+    elif _has("pelvisControl") and pelvis_motion > 5e-3 and (not has_thighs or thigh_motion < 1e-3):
+        rest_off = (thigh_mid[0] - wpos_o["pelvisControl"][0]) if has_thighs else np.zeros(3, dtype=np.float64)
+        p_pelvis = wpos_o["pelvisControl"] + rest_off[None, :]
+        used_hip_carry = True
+    elif has_thighs:
+        p_pelvis = thigh_mid.copy()
     elif _has("pelvisControl"):
         p_pelvis = wpos_o["pelvisControl"].copy()
     elif _has("hipControl"):
@@ -280,6 +520,10 @@ def solve_vam_controllers_to_ostim(
     else:
         p_pelvis = np.zeros((F, 3), dtype=np.float64)
         p_pelvis[:, 2] = VAM_STANDING_HIP_HEIGHT_M
+
+    p_pelvis = _sanitize_vec3(p_pelvis, np.array([0.0, 0.0, VAM_STANDING_HIP_HEIGHT_M]))
+    pelvis_delta = p_pelvis - p_pelvis[0:1]
+    pelvis_moved = _pos_motion(p_pelvis) > 5e-3
 
     if _has("headControl"):
         p_head = wpos_o["headControl"].copy()
@@ -289,16 +533,35 @@ def solve_vam_controllers_to_ostim(
         p_head = p_pelvis + np.array([0.0, 0.0, 0.62])[None, :]
         head_up = np.broadcast_to(np.array([0.0, 0.0, 1.0]), (F, 3)).copy()
         head_fwd = np.broadcast_to(np.array([0.0, 1.0, 0.0]), (F, 3)).copy()
+    if _has_rot("headControl") and not _has("headControl"):
+        head_up = _q_axis("headControl", (0.0, 0.0, 1.0))
+        head_fwd = _q_axis("headControl", (0.0, 1.0, 0.0))
 
     # 2. Spine chain positions (pelvis -> spine0 -> spine1 -> spine2 -> neck -> head)
     if _has("abdomenControl") and _has("chestControl") and _has("neckControl"):
-        p_sp0 = wpos_o["abdomenControl"].copy()
-        p_sp1 = wpos_o["abdomen2Control"].copy() if _has("abdomen2Control") else 0.5 * (p_sp0 + wpos_o["chestControl"])
         p_sp2 = wpos_o["chestControl"].copy()
         p_neck = wpos_o["neckControl"].copy()
+        sp2_moved = _pos_motion(p_sp2) > 5e-3
+        ab_raw = wpos_o["abdomenControl"]
+        if (pelvis_moved or sp2_moved) and _pos_motion(ab_raw) < 1e-3:
+            lin0 = p_pelvis[0] + (p_sp2[0] - p_pelvis[0]) * 0.35
+            off_ab = ab_raw[0] - lin0
+            p_sp0 = p_pelvis + (p_sp2 - p_pelvis) * 0.35 + off_ab[None, :]
+        else:
+            p_sp0 = ab_raw.copy()
+        if _has("abdomen2Control"):
+            ab2_raw = wpos_o["abdomen2Control"]
+            if (pelvis_moved or sp2_moved) and _pos_motion(ab2_raw) < 1e-3:
+                lin0 = p_sp0[0] + (p_sp2[0] - p_sp0[0]) * 0.5
+                off_ab2 = ab2_raw[0] - lin0
+                p_sp1 = p_sp0 + (p_sp2 - p_sp0) * 0.5 + off_ab2[None, :]
+            else:
+                p_sp1 = ab2_raw.copy()
+        else:
+            p_sp1 = 0.5 * (p_sp0 + p_sp2)
     else:
         # Sparse-IK mode: interpolate smooth spine from pelvis to head
-        hip_q = wrot_o["hipControl"] if _has("hipControl") else (wrot_o["pelvisControl"] if _has("pelvisControl") else None)
+        hip_q = wrot_o["hipControl"] if _has_rot("hipControl") else (wrot_o["pelvisControl"] if _has_rot("pelvisControl") else None)
         p_neck = p_head - head_up * 0.105
         p_sp0 = p_pelvis + (p_neck - p_pelvis) * 0.14
         p_sp1 = p_pelvis + (p_neck - p_pelvis) * 0.38
@@ -308,15 +571,18 @@ def solve_vam_controllers_to_ostim(
             hip_up = rt.qrot(hip_q, np.broadcast_to(np.array([0.0, 0.0, 1.0]), (F, 3)))
             p_sp0 = p_pelvis + hip_up * 0.10
 
+    chest_delta = p_sp2 - p_sp2[0:1]
+    chest_moved = _pos_motion(p_sp2) > 5e-3
+
     # 3. Torso Right & Forward vectors (geometrically immune to off/stale VaM rotations!)
     torso_up = rt.unit_vec(p_sp2 - p_pelvis, (0.0, 0.0, 1.0))
-    if _has("lThighControl") and _has("rThighControl"):
+    if has_thighs:
         hip_right = rt.unit_vec(wpos_o["rThighControl"] - wpos_o["lThighControl"], (1.0, 0.0, 0.0))
         pelvis_fwd = rt.unit_vec(np.cross(torso_up, hip_right), (0.0, 1.0, 0.0))
-    elif _has("pelvisControl"):
+    elif _has_rot("pelvisControl"):
         hip_right = _q_axis("pelvisControl", (1.0, 0.0, 0.0))
         pelvis_fwd = _q_axis("pelvisControl", (0.0, 1.0, 0.0))
-    elif _has("hipControl"):
+    elif _has_rot("hipControl"):
         hip_right = _q_axis("hipControl", (1.0, 0.0, 0.0))
         pelvis_fwd = _q_axis("hipControl", (0.0, 1.0, 0.0))
     else:
@@ -335,17 +601,22 @@ def solve_vam_controllers_to_ostim(
     def _solve_leg(side: str) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         sign = -1.0 if side == "l" else 1.0
         k_th, k_kn, k_ft, k_to = f"{side}ThighControl", f"{side}KneeControl", f"{side}FootControl", f"{side}ToeControl"
-        p_th = wpos_o[k_th].copy() if _has(k_th) else (p_pelvis + hip_right * (sign * 0.095))
+        if _has(k_th):
+            th_raw = wpos_o[k_th]
+            p_th = (th_raw + pelvis_delta) if (used_hip_carry and _pos_motion(th_raw) < 1e-3) else th_raw.copy()
+        else:
+            p_th = p_pelvis + hip_right * (sign * 0.095)
         if _has(k_ft):
             p_ft = wpos_o[k_ft].copy()
-            ft_fwd = _q_axis(k_ft, (0.0, 1.0, 0.0))
-            ft_up = _q_axis(k_ft, (0.0, 0.0, 1.0))
+            ft_fwd = _q_axis(k_ft, (0.0, 1.0, 0.0)) if _has_rot(k_ft) else pelvis_fwd.copy()
+            ft_up = _q_axis(k_ft, (0.0, 0.0, 1.0)) if _has_rot(k_ft) else np.broadcast_to(np.array([0.0, 0.0, 1.0]), (F, 3)).copy()
         else:
             p_ft = p_th - np.array([0.0, 0.0, 0.88])[None, :]
             ft_fwd = pelvis_fwd.copy()
             ft_up = np.broadcast_to(np.array([0.0, 0.0, 1.0]), (F, 3)).copy()
 
-        if _has(k_kn) and _has(k_th):
+        kn_static = _has(k_kn) and _pos_motion(wpos_o[k_kn]) < 1e-3
+        if _has(k_kn) and _has(k_th) and not (pelvis_moved and kn_static):
             p_kn = wpos_o[k_kn].copy()
         else:
             # Analytical 2-bone IK using kneeControl as pole target if present!
@@ -369,20 +640,29 @@ def solve_vam_controllers_to_ostim(
     def _solve_arm(side: str) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         sign = -1.0 if side == "l" else 1.0
         k_sh, k_ar, k_el, k_ha = f"{side}ShoulderControl", f"{side}ArmControl", f"{side}ElbowControl", f"{side}HandControl"
-        p_sh = wpos_o[k_sh].copy() if _has(k_sh) else (p_neck - torso_up * 0.06 + chest_right * (sign * 0.04))
-        p_ar = wpos_o[k_ar].copy() if _has(k_ar) else (p_neck - torso_up * 0.07 + chest_right * (sign * 0.165))
+        if _has(k_sh):
+            sh_raw = wpos_o[k_sh]
+            p_sh = (sh_raw + chest_delta) if (chest_moved and _pos_motion(sh_raw) < 1e-3) else sh_raw.copy()
+        else:
+            p_sh = p_neck - torso_up * 0.06 + chest_right * (sign * 0.04)
+        if _has(k_ar):
+            ar_raw = wpos_o[k_ar]
+            p_ar = (ar_raw + chest_delta) if (chest_moved and _pos_motion(ar_raw) < 1e-3) else ar_raw.copy()
+        else:
+            p_ar = p_neck - torso_up * 0.07 + chest_right * (sign * 0.165)
         if _has(k_ha):
             p_ha = wpos_o[k_ha].copy()
             # In VaM Unity->OStim: L hand points along -X, R hand points along +X;
             # +Y is palm spread (Pinky->Index), -Z is inward palm normal!
-            ha_dir = _q_axis(k_ha, (-1.0 if side == "l" else 1.0, 0.0, 0.0))
-            ha_palm_in = _q_axis(k_ha, (0.0, 0.0, -1.0))
+            ha_dir = _q_axis(k_ha, (-1.0 if side == "l" else 1.0, 0.0, 0.0)) if _has_rot(k_ha) else (-torso_up)
+            ha_palm_in = _q_axis(k_ha, (0.0, 0.0, -1.0)) if _has_rot(k_ha) else (-sign * chest_right)
         else:
             p_ha = p_ar - torso_up * 0.54 + chest_right * (sign * 0.08)
             ha_dir = -torso_up
             ha_palm_in = -sign * chest_right
 
-        if _has(k_el) and _has(k_ar):
+        el_static = _has(k_el) and _pos_motion(wpos_o[k_el]) < 1e-3
+        if _has(k_el) and _has(k_ar) and not (chest_moved and el_static):
             p_el = wpos_o[k_el].copy()
         else:
             pole = (-chest_fwd * 0.75) + (chest_right * (sign * 0.55)) - (torso_up * 0.30)
@@ -480,7 +760,7 @@ def solve_vam_controllers_to_ostim(
     q_deltas = np.empty((F, 52, 4), dtype=np.float64)
     for sid in range(22):
         R_d = np.einsum("fij,jk->fik", M_pose[sid], rt.M_SKY_BIND_T[sid])
-        q_deltas[:, sid, :] = ow.enforce_hemisphere_continuity(rt.rotmats_to_quats(R_d))
+        q_deltas[:, sid, :] = ow.enforce_hemisphere_continuity(_sanitize_quat(rt.rotmats_to_quats(R_d)))
 
     # Fingers (22..36 follow L_HAND naturally; 37..51 follow R_HAND naturally)
     for sid in range(22, 37):
@@ -488,15 +768,17 @@ def solve_vam_controllers_to_ostim(
     for sid in range(37, 52):
         q_deltas[:, sid, :] = q_deltas[:, rt.SLOT_R_HAND, :]
 
-    support_list = [p_l_ft, p_r_ft, p_l_kn, p_r_kn, p_l_ha, p_r_ha, p_pelvis]
+    support_list = [
+        _sanitize_vec3(p) for p in (p_l_ft, p_r_ft, p_l_kn, p_r_kn, p_l_ha, p_r_ha, p_pelvis)
+    ]
     if _has("lToeControl"):
-        support_list.append(p_l_to)
+        support_list.append(_sanitize_vec3(p_l_to))
     if _has("rToeControl"):
-        support_list.append(p_r_to)
+        support_list.append(_sanitize_vec3(p_r_to))
     support_pts = np.stack(support_list, axis=1)
 
     return {
-        "pelvis_pos": p_pelvis,
+        "pelvis_pos": _sanitize_vec3(p_pelvis),
         "support_pts": support_pts,
         "q_deltas": q_deltas,
         "slot_ids": slot_ids,
@@ -878,36 +1160,176 @@ def _infer_vam_actions(clip_name: str, scene_title: str, actor_sexes: List[str],
     return out
 
 
-def _extract_person_timelines(scene_json: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Extract all Person atoms that have VamTimeline clips from a VaM scene JSON."""
-    persons: List[Dict[str, Any]] = []
+_UNSUPPORTED_ANIM_HINTS = (
+    "autothruster",
+    "poseme",
+    "vmdplay",
+    "animationpattern",
+    "timeline_unused",
+)
+
+
+def _extract_scene_atom_transforms(scene_json: Dict[str, Any]) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
+    """Record Unity world-space `(pos, quat)` for every atom's `control` storable in a scene."""
+    out: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
     for atom in scene_json.get("atoms") or []:
-        if atom.get("type") != "Person":
+        if not isinstance(atom, dict):
+            continue
+        aid = str(atom.get("id") or "").strip()
+        if not aid:
+            continue
+        pos = np.zeros(3, dtype=np.float64)
+        rot = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+        for st in atom.get("storables") or []:
+            if not isinstance(st, dict):
+                continue
+            if str(st.get("id") or "") == "control":
+                p = _parse_vec3_dict(st.get("position"))
+                if p is not None:
+                    pos = p
+                rr = st.get("rotation") or {}
+                if isinstance(rr, dict) and any(k in rr for k in ("x", "y", "z")):
+                    rot = unity_euler_to_quat_lh(_parse_f(rr.get("x")), _parse_f(rr.get("y")), _parse_f(rr.get("z")))
+                break
+        out[aid] = (pos, rot)
+    return out
+
+
+def _extract_motion_anim_clip(atom: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Synthesize a Timeline-compatible clip from native VaM MotionAnimationControl `steps[]`."""
+    controllers: List[Dict[str, Any]] = []
+    max_t = 0.0
+    is_loop = True
+    for st in atom.get("storables") or []:
+        if not isinstance(st, dict):
+            continue
+        sid = str(st.get("id") or "")
+        if not sid.endswith("Animation") and not sid.endswith("MotionAnimation"):
+            continue
+        anim = st.get("animation") if isinstance(st.get("animation"), dict) else st
+        steps = anim.get("steps")
+        if not isinstance(steps, list) or len(steps) < 2:
+            continue
+        cname = sid[:-len("MotionAnimation")] if sid.endswith("MotionAnimation") else sid[:-len("Animation")]
+        if not cname:
+            continue
+        if not cname.endswith("Control"):
+            cname = f"{cname}Control"
+        if _is_enabled_flag(anim.get("loop"), True) is False:
+            is_loop = False
+        xs: List[Dict[str, Any]] = []
+        ys: List[Dict[str, Any]] = []
+        zs: List[Dict[str, Any]] = []
+        rxs: List[Dict[str, Any]] = []
+        rys: List[Dict[str, Any]] = []
+        rzs: List[Dict[str, Any]] = []
+        rws: List[Dict[str, Any]] = []
+        for idx, step in enumerate(steps):
+            if not isinstance(step, dict):
+                continue
+            t = _parse_f(step.get("timeStep"), float(idx))
+            max_t = max(max_t, t)
+            pv = _parse_vec3_dict(step.get("position"))
+            if pv is not None:
+                xs.append({"t": t, "v": float(pv[0]), "c": _CURVE_LINEAR})
+                ys.append({"t": t, "v": float(pv[1]), "c": _CURVE_LINEAR})
+                zs.append({"t": t, "v": float(pv[2]), "c": _CURVE_LINEAR})
+            rv = step.get("rotation")
+            if isinstance(rv, dict) and any(k in rv for k in ("x", "y", "z")):
+                q = unity_euler_to_quat_lh(_parse_f(rv.get("x")), _parse_f(rv.get("y")), _parse_f(rv.get("z")))
+                rxs.append({"t": t, "v": float(q[0]), "c": _CURVE_LINEAR})
+                rys.append({"t": t, "v": float(q[1]), "c": _CURVE_LINEAR})
+                rzs.append({"t": t, "v": float(q[2]), "c": _CURVE_LINEAR})
+                rws.append({"t": t, "v": float(q[3]), "c": _CURVE_LINEAR})
+        if len(xs) >= 2 or len(rxs) >= 2:
+            ctrl_entry: Dict[str, Any] = {
+                "Controller": cname,
+                "ControlPosition": "1" if len(xs) >= 2 else "0",
+                "ControlRotation": "1" if len(rxs) >= 2 else "0",
+            }
+            if len(xs) >= 2:
+                ctrl_entry["X"], ctrl_entry["Y"], ctrl_entry["Z"] = xs, ys, zs
+            if len(rxs) >= 2:
+                ctrl_entry["RotX"], ctrl_entry["RotY"], ctrl_entry["RotZ"], ctrl_entry["RotW"] = rxs, rys, rzs, rws
+            controllers.append(ctrl_entry)
+    if not controllers:
+        return None
+    return {
+        "AnimationName": "MotionAnimation",
+        "AnimationLength": max(0.2, max_t),
+        "Loop": "1" if is_loop else "0",
+        "NextAnimationName": "",
+        "Controllers": controllers,
+    }
+
+
+def _extract_person_timelines(scene_json: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[str]]:
+    """Extract all Person atoms that have VamTimeline or MotionAnimationControl clips."""
+    persons: List[Dict[str, Any]] = []
+    unsupported_seen: set[str] = set()
+    for atom in scene_json.get("atoms") or []:
+        if not isinstance(atom, dict):
+            continue
+        atype = str(atom.get("type") or "")
+        if "animationpattern" in atype.lower():
+            unsupported_seen.add("AnimationPattern")
+        if atype != "Person":
             continue
         root_p = np.zeros(3, dtype=np.float64)
         root_q = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
-        clips: List[Dict[str, Any]] = []
+        storable_rest: Dict[str, Dict[str, Any]] = {}
+        raw_clips: List[Dict[str, Any]] = []
         for st in atom.get("storables") or []:
+            if not isinstance(st, dict):
+                continue
             sid = str(st.get("id") or "")
+            sid_low = sid.lower()
+            for hint in _UNSUPPORTED_ANIM_HINTS:
+                if hint in sid_low and "timeline" not in sid_low:
+                    unsupported_seen.add(sid.split("_")[-1] if "_" in sid else sid)
             if sid == "control":
-                rp = st.get("position") or {}
+                rp = _parse_vec3_dict(st.get("position"))
+                if rp is not None:
+                    root_p = rp
                 rr = st.get("rotation") or {}
-                root_p = np.array([_parse_f(rp.get("x")), _parse_f(rp.get("y")), _parse_f(rp.get("z"))], dtype=np.float64)
-                root_q = unity_euler_to_quat_lh(_parse_f(rr.get("x")), _parse_f(rr.get("y")), _parse_f(rr.get("z")))
-            elif "timeline" in sid.lower() or "Clips" in (st.get("Animation") or {}):
+                if isinstance(rr, dict) and any(k in rr for k in ("x", "y", "z")):
+                    root_q = unity_euler_to_quat_lh(_parse_f(rr.get("x")), _parse_f(rr.get("y")), _parse_f(rr.get("z")))
+            elif sid.endswith("Control"):
+                rp = _parse_vec3_dict(st.get("position"))
+                rr = st.get("rotation") or {}
+                rq = (
+                    unity_euler_to_quat_lh(_parse_f(rr.get("x")), _parse_f(rr.get("y")), _parse_f(rr.get("z")))
+                    if (isinstance(rr, dict) and any(k in rr for k in ("x", "y", "z")))
+                    else None
+                )
+                pos_state = str(st.get("positionState") or "On").strip().lower()
+                rot_state = str(st.get("rotationState") or "On").strip().lower()
+                storable_rest[sid] = {
+                    "pos": rp,
+                    "rot": rq,
+                    "pos_active": pos_state != "off",
+                    "rot_active": rot_state != "off",
+                }
+            if "timeline" in sid_low or (isinstance(st.get("Animation"), dict) and "Clips" in st["Animation"]) or isinstance(st.get("Clips"), list):
                 anim = st.get("Animation") if isinstance(st.get("Animation"), dict) else st
                 for cl in anim.get("Clips") or []:
                     if isinstance(cl, dict) and cl.get("Controllers"):
-                        clips.append(cl)
+                        raw_clips.append(cl)
+        clips = _merge_timeline_clips(raw_clips)
+        if not clips:
+            ma_clip = _extract_motion_anim_clip(atom)
+            if ma_clip is not None:
+                clips = [ma_clip]
         if clips:
             persons.append({
                 "id": str(atom.get("id") or f"Person_{len(persons)}"),
                 "sex": _infer_vam_sex(atom, len(persons)),
                 "root_p": root_p,
                 "root_q": root_q,
+                "storable_rest": storable_rest,
                 "clips": clips,
             })
-    return persons
+    return persons, sorted(unsupported_seen)
 
 
 def convert_vam_inputs(
@@ -957,13 +1379,41 @@ def convert_vam_inputs(
     # where actors_spec = List[(sex, eval_dict)] + duration
     scene_jobs: List[Dict[str, Any]] = []
     licenses_seen: List[str] = []
+    unsupported_plugins_seen: set[str] = set()
+
+    def _enqueue_standalone_clips(jname: str, raw_clips: Sequence[Dict[str, Any]], meta_title: str) -> None:
+        merged_clips = _merge_timeline_clips(raw_clips)
+        for cl in merged_clips:
+            cname = str(cl.get("AnimationName") or "Clip").strip()
+            dur = max(0.2, _parse_f(cl.get("AnimationLength"), 2.0))
+            is_loop = _is_enabled_flag(cl.get("Loop"), True)
+            nxt_name = str(cl.get("NextAnimationName") or "").strip()
+            dummy_person = {
+                "id": "Person",
+                "sex": "female",
+                "root_p": np.zeros(3, dtype=np.float64),
+                "root_q": np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64),
+                "storable_rest": {},
+            }
+            scene_jobs.append({
+                "kind": "timeline",
+                "title": meta_title or os.path.splitext(os.path.basename(jname))[0],
+                "clip_name": cname,
+                "duration": dur,
+                "loop": is_loop,
+                "next_name": nxt_name,
+                "actors": [(dummy_person, cl)],
+                "atom_transforms": {},
+            })
 
     def _ingest_json(jname: str, data: Dict[str, Any], meta_title: str) -> None:
         if not isinstance(data, dict):
             return
         # Case A: Full VaM Scene JSON (`atoms[]`)
         if "atoms" in data:
-            persons = _extract_person_timelines(data)
+            atom_transforms = _extract_scene_atom_transforms(data)
+            persons, unsup = _extract_person_timelines(data)
+            unsupported_plugins_seen.update(unsup)
             if not persons:
                 return
             # Order male first (slot 0), female second (slot 1) to match OStim MF convention
@@ -990,7 +1440,7 @@ def convert_vam_inputs(
                 if not active_actors:
                     continue
                 dur = max(0.2, min(_parse_f(cl.get("AnimationLength"), 2.0) for _, cl in active_actors))
-                is_loop = any(str(cl.get("Loop", "1")) in ("1", "true", "True") for _, cl in active_actors)
+                is_loop = any(_is_enabled_flag(cl.get("Loop"), True) for _, cl in active_actors)
                 nxt_name = next((str(cl.get("NextAnimationName") or "").strip() for _, cl in active_actors if cl.get("NextAnimationName")), "")
                 scene_jobs.append({
                     "kind": "timeline",
@@ -1000,37 +1450,33 @@ def convert_vam_inputs(
                     "loop": is_loop,
                     "next_name": nxt_name,
                     "actors": active_actors,
+                    "atom_transforms": atom_transforms,
                 })
             return
 
         # Case B: Standalone VamTimeline JSON (`Clips[]`)
         if "Clips" in data and isinstance(data["Clips"], list):
-            seen_names: set[str] = set()
-            for cl in data["Clips"]:
-                if not isinstance(cl, dict) or not cl.get("Controllers"):
+            _enqueue_standalone_clips(jname, data["Clips"], meta_title)
+            return
+
+        # Case C: Top-level `{"Animation": {"Clips": [...]}}` export
+        anim_top = data.get("Animation")
+        if isinstance(anim_top, dict) and isinstance(anim_top.get("Clips"), list):
+            _enqueue_standalone_clips(jname, anim_top["Clips"], meta_title)
+            return
+
+        # Case D: `.vap` plugin preset (`storables[]` containing Timeline `Animation.Clips` or `Clips`)
+        if isinstance(data.get("storables"), list):
+            found_clips: List[Dict[str, Any]] = []
+            for st in data["storables"]:
+                if not isinstance(st, dict):
                     continue
-                cname = str(cl.get("AnimationName") or f"Clip_{len(seen_names)}").strip()
-                if cname.lower() in seen_names:
-                    continue
-                seen_names.add(cname.lower())
-                dur = max(0.2, _parse_f(cl.get("AnimationLength"), 2.0))
-                is_loop = str(cl.get("Loop", "1")) in ("1", "true", "True")
-                nxt_name = str(cl.get("NextAnimationName") or "").strip()
-                dummy_person = {
-                    "id": "Person",
-                    "sex": "female",
-                    "root_p": np.zeros(3, dtype=np.float64),
-                    "root_q": np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64),
-                }
-                scene_jobs.append({
-                    "kind": "timeline",
-                    "title": meta_title or os.path.splitext(os.path.basename(jname))[0],
-                    "clip_name": cname,
-                    "duration": dur,
-                    "loop": is_loop,
-                    "next_name": nxt_name,
-                    "actors": [(dummy_person, cl)],
-                })
+                if isinstance(st.get("Animation"), dict) and isinstance(st["Animation"].get("Clips"), list):
+                    found_clips.extend(st["Animation"]["Clips"])
+                elif isinstance(st.get("Clips"), list):
+                    found_clips.extend(st["Clips"])
+            if found_clips:
+                _enqueue_standalone_clips(jname, found_clips, meta_title)
 
     for sf in source_files:
         low = sf.lower()
@@ -1085,6 +1531,15 @@ def convert_vam_inputs(
         f"[VaM] Pack '{pack_name}': {len(source_files)} file(s), {len(scene_jobs)} animation clip(s)"
         + (f", license={sorted(set(licenses_seen))}" if licenses_seen else "")
     )
+    if not scene_jobs:
+        hint = (
+            f" (found procedural/unsupported plugins: {', '.join(sorted(unsupported_plugins_seen))})"
+            if unsupported_plugins_seen
+            else ""
+        )
+        log(
+            f"[VaM] WARNING: No convertible keyframe clips (VamTimeline / MotionAnimationControl / BVH) found in '{pack_name}'{hint}."
+        )
 
     new_manifest_clips: Dict[str, Dict[str, Any]] = {}
     generated_scenes: List[Tuple[str, Dict[str, Any]]] = []
@@ -1117,9 +1572,35 @@ def convert_vam_inputs(
 
             evals = []
             actor_sexes = []
+            atom_transforms = job.get("atom_transforms") or {}
+            # Two-pass evaluation so cross-atom `Parent` references between Person atoms resolve cleanly
+            unity_by_person: Dict[str, Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray]]] = {}
+            actor_cmaps: List[Tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]] = []
             for p_info, cl in job["actors"]:
                 cmap = {ct["Controller"]: ct for ct in cl.get("Controllers") or [] if isinstance(ct, dict) and ct.get("Controller")}
-                wpos_o, wrot_o = eval_timeline_controller_world(cmap, p_info["root_p"], p_info["root_q"], sample_times)
+                actor_cmaps.append((p_info, cmap))
+                wp_u, wr_u = eval_timeline_controller_world(
+                    cmap,
+                    p_info["root_p"],
+                    p_info["root_q"],
+                    sample_times,
+                    storable_rest=p_info.get("storable_rest"),
+                    external_atoms=atom_transforms,
+                    return_unity=True,
+                )
+                unity_by_person[p_info["id"]] = (wp_u, wr_u)
+
+            for p_info, cmap in actor_cmaps:
+                other_persons = {pid: tr for pid, tr in unity_by_person.items() if pid != p_info["id"]}
+                wpos_o, wrot_o = eval_timeline_controller_world(
+                    cmap,
+                    p_info["root_p"],
+                    p_info["root_q"],
+                    sample_times,
+                    storable_rest=p_info.get("storable_rest"),
+                    external_atoms=atom_transforms,
+                    external_person_ctrls=other_persons,
+                )
                 ev = solve_vam_controllers_to_ostim(wpos_o, wrot_o, num_frames)
                 evals.append(ev)
                 actor_sexes.append(p_info["sex"])
