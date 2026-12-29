@@ -125,8 +125,9 @@ struct PpaInput {
     float     excitement01     = 0.0f;   // 0..1
     bool      isClimaxing      = false;
     bool      isAfterglow      = false;
-    bool      isEngaged        = false;  // true if oral/vaginal/anal/handjob active
+    bool      isEngaged        = false;  // true if oral/vaginal/anal/handjob/boobjob active
     bool      isPenetrating    = false;  // true if vaginal/anal/oral contact depth valid
+    bool      hardWallClamped  = false;  // true when chin-floor or belly-wall clamp active (suppress outward arch/twitch!)
     int8_t    erectionOverride = 0;      // 0 = Auto (PPA arousal), 1 = Force Erect, 2 = Force Flaccid
     int       partnerActorIdx  = -1;     // receiver actor index for thrust-impact coupling
     float     partnerDist      = 1.0f;   // base-to-opening distance (m) when isPenetrating
@@ -377,9 +378,9 @@ inline PpaOutput stepActor(PpaActorState& st,
         const float relDownX  = forceLoc[0] - 9.81f;
         const float relRightZ = forceLoc[2];
 
-        // Stiffen spring smoothly when engaged/penetrating so shaft never clips outside partner opening
+        // Stiffen spring smoothly when engaged/penetrating so shaft never clips outside partner opening/hands
         const float engageLock = std::clamp(
-            (in.isPenetrating ? (0.55f + 0.45f * st.depthSmooth) : (in.isEngaged ? 0.50f : 0.0f)),
+            (in.isPenetrating ? (0.65f + 0.35f * st.depthSmooth) : (in.isEngaged ? 0.88f : 0.0f)),
             0.0f, 1.0f);
         const float freeGain   = (1.0f - 0.72f * engageLock) * strength;
         const float stiffness  = 140.0f + 190.0f * engageLock;
@@ -412,23 +413,26 @@ inline PpaOutput stepActor(PpaActorState& st,
     }
 
     // 5. Assemble multi-segment progressive bend + climax throb + thrust flex
-    const float climaxTwitchDeg = 4.8f * climaxPulse;
+    //    When hardWallClamped (chin floor or anterior belly wall clamp active), suppress outward arch/twitch/whip
+    //    so PPA NEVER pushes the glans past the chin or abdomen skin!
+    const float wallFree        = in.hardWallClamped ? 0.0f : 1.0f;
+    const float climaxTwitchDeg = 4.8f * climaxPulse * wallFree;
     // Arousal/erection droop: partial erection droops smoothly downward toward flaccid hang
     const float erectDroopDeg   = (1.0f - st.erectCur) * -42.0f;
     const float totalPitchDeg   = std::clamp(
-        in.basePitchDeg + in.aimPitchDeltaDeg + st.pitchOffDeg * 0.65f + climaxTwitchDeg + erectDroopDeg,
-        -80.0f, 90.0f);
+        in.basePitchDeg + in.aimPitchDeltaDeg + st.pitchOffDeg * 0.65f * wallFree + climaxTwitchDeg + erectDroopDeg,
+        -86.0f, 96.0f);
 
     // Thrust axial drag adds subtle organic curve along mid-shaft during fast strokes
-    const float thrustFlexDeg   = ppaEnabled
+    const float thrustFlexDeg   = (ppaEnabled && !in.hardWallClamped)
                                       ? std::clamp(st.thrustVelSmooth * 1.15f * strength * (1.0f - 0.5f * st.depthSmooth),
                                                    -4.5f, 4.5f)
                                       : 0.0f;
     // Dynamic spring flex distributes extra whip/lag progressively into mid/tip segments
-    const float dynamicTipDeg   = ppaEnabled ? (st.pitchOffDeg * 0.35f + thrustFlexDeg) : 0.0f;
+    const float dynamicTipDeg   = (ppaEnabled && !in.hardWallClamped) ? (st.pitchOffDeg * 0.35f + thrustFlexDeg) : 0.0f;
 
-    // Natural anatomical upward curvature along shaft (stronger when fully erect)
-    const float naturalArchDeg  = ppaEnabled ? (2.8f * st.erectCur * std::min(strength, 1.3f)) : 0.0f;
+    // Natural anatomical upward curvature along shaft (suppressed when clamped against chin/belly wall)
+    const float naturalArchDeg  = (ppaEnabled && !in.hardWallClamped) ? (2.8f * st.erectCur * std::min(strength, 1.3f)) : 0.0f;
 
     out.segPitchRad[0] = (90.0f + kBaseBendFrac[0] * totalPitchDeg) * kDegToRad;
     out.segPitchRad[1] = (kBaseBendFrac[1] * totalPitchDeg + 0.30f * dynamicTipDeg + 0.35f * naturalArchDeg) * kDegToRad;
@@ -451,8 +455,9 @@ inline PpaOutput stepActor(PpaActorState& st,
         for (int k = 1; k < kBoneCount; ++k) out.segYawRad[k] = 0.0f;
     }
 
-    // 6. Length & Girth scaling (erection ramp + climax traveling arterial wave + subtle thrust elasticity)
-    const float baseLenMult = (1.0f + (kErectLenMult - 1.0f) * st.erectCur) * std::clamp(in.aimLenBoost, 1.0f, 1.12f);
+    // 6. Length & Girth scaling (erection ramp + climax traveling arterial wave + subtle thrust elasticity +
+    //    soft-tissue deepthroat/belly wall compression down to 0.56 when hard-wall clamped at extreme angles!)
+    const float baseLenMult = (1.0f + (kErectLenMult - 1.0f) * st.erectCur) * std::clamp(in.aimLenBoost, 0.56f, 1.12f);
     const float thrustElastic = ppaEnabled
                                     ? std::clamp(-st.thrustVelSmooth * 0.0055f * strength * st.depthSmooth, -0.025f, 0.025f)
                                     : 0.0f;

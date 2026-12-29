@@ -33,6 +33,12 @@ OANIM_FLAG_LOOPING = 1 << 1
 OANIM_TARGET_FPS = 30.0
 DEFAULT_SKY_PELVIS_HEIGHT_M = 0.981864
 
+# Source rig identifiers stored in OAnimHeader::reserved[0]
+OANIM_RIG_SKYRIM = 0
+OANIM_RIG_SIMS4_WW = 1
+OANIM_RIG_VAM = 2
+OANIM_RIG_SLAL = 3
+
 _FRAME_DTYPES: Dict[int, np.dtype] = {
     nb: np.dtype(
         [
@@ -124,6 +130,7 @@ def write_oanim_v2(
     fps: float = OANIM_TARGET_FPS,
     is_looping: bool = True,
     sky_pelvis_height_m: float = DEFAULT_SKY_PELVIS_HEIGHT_M,
+    source_rig: int = OANIM_RIG_SKYRIM,
     annotations: Iterable[Tuple[float, str]] = (),
     src_tracks: Optional[int] = None,
 ) -> Dict:
@@ -193,7 +200,7 @@ def write_oanim_v2(
         num_bones,
         num_annotations,
         float(sky_pelvis_height_m),
-        0,
+        int(source_rig) & 0xFFFFFFFF,
         0,
         0,
         0,
@@ -268,7 +275,7 @@ def verify_oanim_file(path: str) -> Tuple[int, int, int, float]:
     assert ver == OANIM_VERSION, f"Bad version {ver}"
     assert nframes >= 1, f"Bad numFrames {nframes}"
     assert nbones in (52, 56), f"Unexpected numBones {nbones}"
-    assert (r0, r1, r2, r3) == (0, 0, 0, 0), "Non-zero reserved fields"
+    assert r0 <= OANIM_RIG_SLAL and (r1, r2, r3) == (0, 0, 0), f"Invalid reserved fields: {(r0, r1, r2, r3)}"
     assert np.isfinite(dur) and dur >= 0.0, f"Bad duration {dur}"
     assert np.isfinite(fps) and fps > 0.0, f"Bad fps {fps}"
     assert np.isfinite(pelv_h) and pelv_h > 0.0, f"Bad skyPelvisHeight {pelv_h}"

@@ -194,6 +194,55 @@ def _resolve_slal_clip(
     return None
 
 
+def _infer_slal_actions(tags: List[str], anim_name: str, actors_ostim: List[Dict]) -> List[Dict]:
+    """Infer canonical OStim actions from SLAL tags + animation name so PPA, oral aim, and contact baking work."""
+    tset = set(tags)
+    txt = f"{anim_name} {' '.join(tags)}".lower()
+    n = len(actors_ostim)
+    if n <= 0:
+        return []
+    males = [i for i, a in enumerate(actors_ostim) if a.get("intendedSex") == "male"]
+    fems  = [i for i, a in enumerate(actors_ostim) if a.get("intendedSex") == "female"]
+    p_m = males[0] if males else 0
+    p_f = fems[0] if fems else (1 if n >= 2 and p_m == 0 else 0)
+    out: List[Dict] = []
+    seen: Set[Tuple[str, int, int]] = set()
+
+    def add(atype: str, a: int, t: int) -> None:
+        if 0 <= a < n and 0 <= t < n and (atype, a, t) not in seen:
+            seen.add((atype, a, t))
+            out.append({"type": atype, "actor": a, "target": t})
+
+    if n == 1:
+        if tset & {"masturbation", "solo", "dildo", "fingering"} or "masturb" in txt:
+            add("malemasturbation" if actors_ostim[0].get("intendedSex") == "male" else "femalemasturbation", 0, 0)
+        return out
+
+    if tset & {"anal", "analsex"} or "anal" in txt:
+        add("analsex", p_m, p_f)
+    if tset & {"vaginal", "vaginalsex", "missionary", "doggy", "cowgirl", "reversecowgirl", "sex"}:
+        if not any(x["type"] == "analsex" for x in out):
+            add("vaginalsex", p_m, p_f)
+    if tset & {"blowjob", "oral", "fellatio", "deepthroat", "facefuck", "bj"} or "blowjob" in txt:
+        if males and fems:
+            add("blowjob", p_f, p_m)
+        elif len(fems) >= 2:
+            add("vulvaleating", fems[0], fems[1])
+        else:
+            add("blowjob", p_f, p_m)
+    if tset & {"cunnilingus", "licking", "69"} or "cunnilingus" in txt:
+        add("vulvaleating", p_m if males else p_f, p_f)
+    if tset & {"handjob", "hj", "jerking", "stroking"} or "handjob" in txt:
+        add("handjob", p_f, p_m)
+    if tset & {"boobjob", "titfuck", "titjob", "paizuri"} or "boobjob" in txt or "titfuck" in txt:
+        add("boobjob", p_f, p_m)
+    if tset & {"footjob", "fj"} or "footjob" in txt:
+        add("footjob", p_f, p_m)
+    if tset & {"kissing", "kiss"} and not out:
+        add("kissing", p_m, p_f)
+    return out
+
+
 def build_slal_scenes(
     pack_label: str,
     pack_root: str,
@@ -296,10 +345,53 @@ def build_slal_scenes(
                 stage_sids.append(sid)
 
             role = _role_bucket(actors_ostim)
+            inferred_actions = _infer_slal_actions(tags, anim_name, actors_ostim)
             for idx, (stage_num, resolved_clips) in enumerate(valid_stages):
                 sid = stage_sids[idx]
-                for a_idx, target_stem in enumerate(resolved_clips):
-                    aliases_out.append((f"{sid}_{a_idx}", target_stem, pack_label, True))
+                s_idx = stage_num - 1
+                # Preserve per-stage SLAL actor offsets (forward/side/up/rotate in Skyrim units -> meters),
+                # sosBend, scale, timer, and acyclic (-a) looping flag!
+                stage_actors: List[Dict] = []
+                stage_len = 2.0
+                for a_idx, a_obj in enumerate(actors_raw):
+                    ae = dict(actors_ostim[a_idx])
+                    st_list = a_obj.get("stages") or []
+                    st_obj = st_list[s_idx] if s_idx < len(st_list) and isinstance(st_list[s_idx], dict) else {}
+                    # Combine actor-level defaults with per-stage overrides
+                    def _fget(key: str, default: float = 0.0) -> float:
+                        v = st_obj.get(key, a_obj.get(key, default))
+                        try:
+                            return float(v)
+                        except (TypeError, ValueError):
+                            return default
+                    fwd_u  = _fget("forward", 0.0)
+                    side_u = _fget("side", 0.0)
+                    up_u   = _fget("up", 0.0)
+                    rot_d  = _fget("rotate", 0.0)
+                    if abs(fwd_u) > 1e-4 or abs(side_u) > 1e-4 or abs(up_u) > 1e-4 or abs(rot_d) > 1e-4:
+                        # Skyrim units (1 unit = 0.0142875 m): side->+X, forward->+Y, up->+Z
+                        u2m = 0.0142875
+                        off_d: Dict[str, float] = {}
+                        if abs(side_u) > 1e-4: off_d["x"] = round(side_u * u2m, 4)
+                        if abs(fwd_u)  > 1e-4: off_d["y"] = round(fwd_u * u2m, 4)
+                        if abs(up_u)   > 1e-4: off_d["z"] = round(up_u * u2m, 4)
+                        if abs(rot_d)  > 1e-4: off_d["r"] = round(rot_d, 2)
+                        ae["offset"] = off_d
+                    sos_val = st_obj.get("sos", a_obj.get("sos"))
+                    if sos_val is not None:
+                        try:
+                            ae["sosBend"] = int(round(float(sos_val)))
+                        except (TypeError, ValueError):
+                            pass
+                    sc_val = _fget("scale", 1.0)
+                    if 0.5 <= sc_val <= 1.5 and abs(sc_val - 1.0) > 1e-3:
+                        ae["scale"] = round(sc_val, 3)
+                    tmr = _fget("timer", 0.0)
+                    if tmr > 0.2:
+                        stage_len = max(stage_len, tmr)
+                    is_loop = not bool(st_obj.get("acyclic", a_obj.get("acyclic", False)))
+                    aliases_out.append((f"{sid}_{a_idx}", resolved_clips[a_idx], pack_label, is_loop))
+                    stage_actors.append(ae)
 
                 navs: List[Dict] = []
                 if idx + 1 < len(stage_sids):
@@ -318,12 +410,14 @@ def build_slal_scenes(
                 scene_dict: Dict = {
                     "name": f"{anim_name} (S{stage_num})" if len(valid_stages) > 1 else anim_name,
                     "modpack": pack_label,
-                    "length": 2.0,
+                    "length": round(stage_len, 2),
                     "speeds": [{"animation": sid, "displaySpeed": 1.0}],
-                    "actors": actors_ostim,
+                    "actors": stage_actors,
                     "navigations": navs,
                     "tags": [t for t in tags if t],
                 }
+                if inferred_actions:
+                    scene_dict["actions"] = inferred_actions
                 if furn:
                     scene_dict["furniture"] = furn
 
@@ -347,10 +441,23 @@ def build_slal_scenes(
         role_label = "" if role in ("mf", "solo_f") else f" {role.upper()}"
         hub_title = f"{pack_label}{role_label} ({furn})" if furn else f"{pack_label}{role_label}"
 
+        _ROLE_SEXES: Dict[str, Tuple[str, ...]] = {
+            "solo_f": ("female",),
+            "solo_m": ("male",),
+            "mf":     ("male", "female"),
+            "ff":     ("female", "female"),
+            "mm":     ("male", "male"),
+            "mff":    ("male", "female", "female"),
+            "mmf":    ("male", "male", "female"),
+            "fff":    ("female", "female", "female"),
+            "mmm":    ("male", "male", "male"),
+            "4p":     ("male", "male", "male", "female"),
+        }
+        sex_seq = _ROLE_SEXES.get(role)
         hub_actors = [
             {
                 "type": "human",
-                "intendedSex": "female" if (role in ("solo_f", "ff", "fff") or (role == "mf" and i == 1)) else "male",
+                "intendedSex": sex_seq[i] if (sex_seq and i < len(sex_seq)) else ("female" if i == 1 else "male"),
                 "animationIndex": i,
             }
             for i in range(need_actors)

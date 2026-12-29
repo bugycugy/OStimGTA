@@ -7,7 +7,7 @@
 #include <cstdint>
 #include "types.h"
 
-#if defined(OSTIM_PENGVIN)
+#if defined(OSTIM_PENGVIN) || defined(OSTIM_HEADLESS_SIM)
 #define VH_API extern "C"
 #elif defined(VICEHOOK_BUILDING)
 #define VH_API extern "C" __declspec(dllexport)

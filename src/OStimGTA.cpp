@@ -1503,6 +1503,10 @@ static ThreadCallbacks makeThreadCallbacks() {
                               ? actors[static_cast<size_t>(act->penisTargetSlot)].ped
                               : Ped{};
         g_skelMgr.setActorPenisTarget(ped, ptPed);
+        const Ped otPed = (act && act->oralTargetSlot >= 0 && act->oralTargetSlot < static_cast<int>(actors.size()))
+                              ? actors[static_cast<size_t>(act->oralTargetSlot)].ped
+                              : Ped{};
+        g_skelMgr.setActorOralTarget(ped, otPed);
         const FacialPoseOut fp = g_facial.updateActor(
             ped, 0.05f, overrideExpr, "", 0.0f,
             effExcitement, effNormSpeed, effLookPitch, effLookYaw, g_cfg.useNativeMood, wantFaceEngine,
@@ -1678,6 +1682,10 @@ static ThreadCallbacks makeThreadCallbacks() {
 
     cb.onQuerySceneMinBodyZ = [](float& outMinZ) -> bool {
         return skel::querySceneMinBodyZ(outMinZ);
+    };
+
+    cb.onComputeCoreClearance = [](const Ped* peds, int count, float outOff[8][3]) {
+        g_skelMgr.computeCoreClearanceOffsets(peds, count, outOff);
     };
 
     cb.onUpdateHairFloors = [](const ActorFloorDef* floors, int count) {
@@ -5045,6 +5053,7 @@ static void publishUiViewState() {
                 readBodyMorphs(g_thread.actors()[i].ped, hv.bodyMorphs);
                 skel::setActorBreastLift(static_cast<int>(i), hv.bodyMorphs[kBreastLiftChannelIdx]);
                 queryPedSlotMasks(g_thread.actors()[i].ped, hv.wornSlotMask, hv.strippedSlotMask);
+                skel::setActorMorphInputs(static_cast<int>(i), hv.bodyMorphs, hv.wornSlotMask);
             }
             v.actors.push_back(std::move(hv));
 

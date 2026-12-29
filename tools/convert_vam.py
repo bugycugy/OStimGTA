@@ -249,10 +249,107 @@ def eval_timeline_controller_world(
 # Unified VaM Joint-Chain & Sparse-IK Solver -> Canonical 52-Slot OStimGTA
 # ---------------------------------------------------------------------------
 
+def _apply_vam_finger_float_params(
+    q_deltas: np.ndarray,
+    M_pose: Dict[int, np.ndarray],
+    float_params: Sequence[Dict[str, Any]],
+    sample_times: np.ndarray,
+) -> None:
+    """Apply VaM LeftHandFingerControl / RightHandFingerControl FloatParams onto finger slots 22..51."""
+    if not float_params:
+        return
+    F = q_deltas.shape[0]
+    # Collect bend/spread degrees per (side, finger_idx 0..4, joint_idx 0..2)
+    # VaM finger bend values are in degrees (positive = curl inward toward palm).
+    finger_map = {"thumb": 0, "index": 1, "middle": 2, "ring": 3, "pinky": 4}
+    joint_map = {"proximal": 0, "middle": 1, "distal": 2}
+    bend = np.zeros((2, 5, 3, F), dtype=np.float64)
+    spread = np.zeros((2, 5, F), dtype=np.float64)
+    any_found = False
+
+    for fp in float_params:
+        if not isinstance(fp, dict):
+            continue
+        st = str(fp.get("Storable") or "").lower()
+        nm = str(fp.get("Name") or "").lower()
+        if "lefthandfingercontrol" in st or "lhand" in st:
+            side = 0
+        elif "righthandfingercontrol" in st or "rhand" in st:
+            side = 1
+        else:
+            continue
+        kfs = fp.get("Value")
+        if not isinstance(kfs, list) or not kfs:
+            continue
+        vals = eval_timeline_curve(kfs, sample_times, 0.0)
+        if "fist" in nm or "grasp" in nm:
+            # Global curl morph (0..1 or degrees)
+            deg = vals * 75.0 if np.max(np.abs(vals)) <= 1.5 else vals
+            for fi in range(1, 5):
+                bend[side, fi, 0] += deg * 0.85
+                bend[side, fi, 1] += deg * 1.00
+                bend[side, fi, 2] += deg * 0.70
+            bend[side, 0, 0] += deg * 0.35
+            bend[side, 0, 1] += deg * 0.55
+            any_found = True
+            continue
+        for fname, fi in finger_map.items():
+            if not nm.startswith(fname):
+                continue
+            rest = nm[len(fname):]
+            if "spread" in rest:
+                spread[side, fi] += vals
+                any_found = True
+                break
+            if "bend" in rest:
+                for jname, ji in joint_map.items():
+                    if jname in rest:
+                        bend[side, fi, ji] += vals
+                        any_found = True
+                        break
+                break
+
+    if not any_found:
+        return
+
+    # Compose cumulative flexion around palm spread axis (col2 of M_pose[hand]) and splay around palm normal (col1)
+    for side in range(2):
+        h_slot = rt.SLOT_L_HAND if side == 0 else rt.SLOT_R_HAND
+        base_slot = 22 if side == 0 else 37
+        Mh = M_pose[h_slot]  # (F, 3, 3): col0=fingers, col1=palm_in, col2=cross(fingers, palm_in)
+        flex_ax = Mh[:, :, 2] * (1.0 if side == 0 else -1.0)
+        splay_ax = Mh[:, :, 1]
+        for fi in range(5):
+            # Clamp extreme morph values safely
+            cum_rad = np.zeros(F, dtype=np.float64)
+            sp_rad = np.radians(np.clip(spread[side, fi], -30.0, 30.0))
+            for ji in range(3):
+                b_deg = np.clip(bend[side, fi, ji], -25.0, 100.0)
+                cum_rad = cum_rad + np.radians(b_deg)
+                # Build axis-angle quaternion in OStim char space: q_flex * q_splay * q_hand
+                half_f = 0.5 * cum_rad
+                sf = np.sin(half_f)[:, None]
+                qf = np.concatenate([flex_ax * sf, np.cos(half_f)[:, None]], axis=-1)
+                if ji == 0 and np.max(np.abs(sp_rad)) > 1e-4:
+                    half_s = 0.5 * sp_rad
+                    ss = np.sin(half_s)[:, None]
+                    qs = np.concatenate([splay_ax * ss, np.cos(half_s)[:, None]], axis=-1)
+                    q_loc = rt.qmul(qf, qs)
+                else:
+                    q_loc = qf
+                sid = base_slot + fi * 3 + ji
+                q_deltas[:, sid, :] = ow.enforce_hemisphere_continuity(
+                    ow.normalize_quats(rt.qmul(q_loc, q_deltas[:, h_slot, :]))
+                )
+
+
 def solve_vam_controllers_to_ostim(
     wpos_o: Dict[str, np.ndarray],
     wrot_o: Dict[str, np.ndarray],
     num_frames: int,
+    *,
+    float_params: Sequence[Dict[str, Any]] = (),
+    sample_times: Optional[np.ndarray] = None,
 ) -> Dict[str, Any]:
     """Convert VaM OStim-space controller poses into canonical 52-slot OStimGTA deltas.
 
@@ -482,11 +579,17 @@ def solve_vam_controllers_to_ostim(
         R_d = np.einsum("fij,jk->fik", M_pose[sid], rt.M_SKY_BIND_T[sid])
         q_deltas[:, sid, :] = ow.enforce_hemisphere_continuity(rt.rotmats_to_quats(R_d))
 
-    # Fingers (22..36 follow L_HAND naturally; 37..51 follow R_HAND naturally)
+    # Fingers (22..36 follow L_HAND naturally; 37..51 follow R_HAND naturally;
+    # then apply VaM LeftHandFingerControl/RightHandFingerControl FloatParams if present!)
     for sid in range(22, 37):
         q_deltas[:, sid, :] = q_deltas[:, rt.SLOT_L_HAND, :]
     for sid in range(37, 52):
         q_deltas[:, sid, :] = q_deltas[:, rt.SLOT_R_HAND, :]
+    if float_params and sample_times is not None:
+        _apply_vam_finger_float_params(q_deltas, M_pose, float_params, sample_times)
+    # Enforce hemisphere continuity across ALL 52 slots to prevent 180-deg flip artifacts
+    for sid in range(52):
+        q_deltas[:, sid, :] = ow.enforce_hemisphere_continuity(q_deltas[:, sid, :])
 
     support_list = [p_l_ft, p_r_ft, p_l_kn, p_r_kn, p_l_ha, p_r_ha, p_pelvis]
     if _has("lToeControl"):
@@ -695,8 +798,20 @@ def convert_bvh_to_ostim_eval(text: str, target_fps: float = ow.OANIM_TARGET_FPS
     if "pelvis" not in jmap:
         jmap["pelvis"] = 0
 
-    # Auto-detect scale (cm vs inches vs meters) from skeleton height at frame 0
-    z_span = float(np.max(wpos_bvh[0, :, 1]) - np.min(wpos_bvh[0, :, 1]))
+    # Compute bind-pose (zero-rotation) positions first so BVH handedness is immune to 180-deg turned frame-0 poses!
+    bind_pos_bvh = np.zeros((J, 3), dtype=np.float64)
+    children_of: Dict[int, List[int]] = {}
+    for ji, jt in enumerate(joints):
+        if jt.parent < 0:
+            bind_pos_bvh[ji] = jt.offset
+        else:
+            bind_pos_bvh[ji] = bind_pos_bvh[jt.parent] + jt.offset
+            children_of.setdefault(jt.parent, []).append(ji)
+
+    # Auto-detect scale (cm vs inches vs meters) from bind-pose height
+    z_span = float(np.max(bind_pos_bvh[:, 1]) - np.min(bind_pos_bvh[:, 1]))
+    if z_span < 1e-3:
+        z_span = float(np.max(wpos_bvh[0, :, 1]) - np.min(wpos_bvh[0, :, 1]))
     if z_span > 50.0:
         scale = 0.01  # centimeters -> meters
     elif z_span > 15.0:
@@ -705,12 +820,11 @@ def convert_bvh_to_ostim_eval(text: str, target_fps: float = ow.OANIM_TARGET_FPS
         scale = 1.0  # already meters
 
     # BVH RH (+X left or right, +Y up, +Z forward) -> OStim RH (+X right, +Y forward, +Z up)
-    # Detect whether Left thigh is at +X or -X in BVH frame 0
+    # Detect handedness from BIND POSE (not frame 0!) so actors facing backward at frame 0 aren't mirrored!
     c_bvh = np.array([[-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]], dtype=np.float64)
     if "l_thigh" in jmap and "r_thigh" in jmap:
-        dx = float(wpos_bvh[0, jmap["r_thigh"], 0] - wpos_bvh[0, jmap["l_thigh"], 0])
+        dx = float(bind_pos_bvh[jmap["r_thigh"], 0] - bind_pos_bvh[jmap["l_thigh"], 0])
         if dx > 0:
-            # Right is +X in BVH -> rotate +90 around X? No: (+X right, +Y up, +Z back) -> (+X right, +Y fwd, +Z up)
             c_bvh = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], dtype=np.float64)
 
     # Map BVH roles to VaM-style controller positions/rotations in OStim space and resample
@@ -739,16 +853,6 @@ def convert_bvh_to_ostim_eval(text: str, target_fps: float = ow.OANIM_TARGET_FPS
         "r_toe": "rToeControl",
     }
 
-    # Compute bind-pose (zero-rotation) positions in OStim space so BVH end-effector local axes
-    # (hands/feet/head) map cleanly to VaM controller conventions regardless of T-pose vs A/I-pose!
-    bind_pos_bvh = np.zeros((J, 3), dtype=np.float64)
-    children_of: Dict[int, List[int]] = {}
-    for ji, jt in enumerate(joints):
-        if jt.parent < 0:
-            bind_pos_bvh[ji] = jt.offset
-        else:
-            bind_pos_bvh[ji] = bind_pos_bvh[jt.parent] + jt.offset
-            children_of.setdefault(jt.parent, []).append(ji)
     bind_pos_o = (bind_pos_bvh * scale) @ c_bvh.T
 
     def _bvh_end_bind_mat(role: str, ji: int) -> np.ndarray:
@@ -859,12 +963,15 @@ def _infer_vam_actions(clip_name: str, scene_title: str, actor_sexes: List[str],
             add("ejaculation_on_chest", m_idx, f_idx)
         else:
             add("internalclimax", m_idx, f_idx)
+    has_bj = any(k in text for k in ("blowjob", "bj", "oral", "suck", "deepthroat"))
+    has_hj = any(k in text for k in ("handjob", "hj", "twohand", "2h", "jerk", "stroke"))
     if any(k in text for k in ("anal",)):
         add("analsex", m_idx, f_idx)
-    elif any(k in text for k in ("blowjob", "bj", "oral", "suck", "deepthroat")):
-        add("blowjob", f_idx, m_idx)
-    elif any(k in text for k in ("handjob", "hj")):
-        add("handjob", f_idx, m_idx)
+    elif has_bj or has_hj:
+        if has_bj:
+            add("blowjob", f_idx, m_idx)
+        if has_hj:
+            add("handjob", f_idx, m_idx)
     elif any(k in text for k in ("footjob", "fj")):
         add("footjob", f_idx, m_idx)
     elif any(k in text for k in ("boobjob", "titjob", "paizuri")):
@@ -897,7 +1004,7 @@ def _extract_person_timelines(scene_json: Dict[str, Any]) -> List[Dict[str, Any]
             elif "timeline" in sid.lower() or "Clips" in (st.get("Animation") or {}):
                 anim = st.get("Animation") if isinstance(st.get("Animation"), dict) else st
                 for cl in anim.get("Clips") or []:
-                    if isinstance(cl, dict) and cl.get("Controllers"):
+                    if isinstance(cl, dict) and (cl.get("Controllers") or cl.get("FloatParams")):
                         clips.append(cl)
         if clips:
             persons.append({
@@ -970,18 +1077,35 @@ def convert_vam_inputs(
             if len(persons) == 2 and persons[0]["sex"] == "female" and persons[1]["sex"] == "male":
                 persons = [persons[1], persons[0]]
 
-            # Group synchronized clips by AnimationName (case-insensitive)
+            # Group & MERGE multi-layer clips (e.g. 'Main' + 'Hands' layers!) sharing AnimationName
+            def _merge_layer_clips(clip_list: List[Dict[str, Any]]) -> Dict[str, Any]:
+                merged = dict(clip_list[0])
+                ctrls: Dict[str, Dict[str, Any]] = {}
+                fparams: List[Dict[str, Any]] = []
+                for cl in clip_list:
+                    for ct in cl.get("Controllers") or []:
+                        if isinstance(ct, dict) and ct.get("Controller"):
+                            ctrls[ct["Controller"]] = ct
+                    for fp in cl.get("FloatParams") or []:
+                        if isinstance(fp, dict):
+                            fparams.append(fp)
+                    if not merged.get("NextAnimationName") and cl.get("NextAnimationName"):
+                        merged["NextAnimationName"] = cl["NextAnimationName"]
+                merged["Controllers"] = list(ctrls.values())
+                merged["FloatParams"] = fparams
+                return merged
+
             clip_names_ordered: List[str] = []
             by_person_clip: List[Dict[str, Dict[str, Any]]] = []
             for p in persons:
-                pmap: Dict[str, Dict[str, Any]] = {}
+                grouped: Dict[str, List[Dict[str, Any]]] = {}
                 for cl in p["clips"]:
                     cname = str(cl.get("AnimationName") or "Clip").strip()
                     ck = cname.lower()
-                    if ck not in pmap:
-                        pmap[ck] = cl
+                    grouped.setdefault(ck, []).append(cl)
                     if ck not in [x.lower() for x in clip_names_ordered]:
                         clip_names_ordered.append(cname)
+                pmap = {ck: _merge_layer_clips(lst) for ck, lst in grouped.items() if any(c.get("Controllers") for c in lst)}
                 by_person_clip.append(pmap)
 
             for cname in clip_names_ordered:
@@ -1120,7 +1244,11 @@ def convert_vam_inputs(
             for p_info, cl in job["actors"]:
                 cmap = {ct["Controller"]: ct for ct in cl.get("Controllers") or [] if isinstance(ct, dict) and ct.get("Controller")}
                 wpos_o, wrot_o = eval_timeline_controller_world(cmap, p_info["root_p"], p_info["root_q"], sample_times)
-                ev = solve_vam_controllers_to_ostim(wpos_o, wrot_o, num_frames)
+                ev = solve_vam_controllers_to_ostim(
+                    wpos_o, wrot_o, num_frames,
+                    float_params=cl.get("FloatParams") or (),
+                    sample_times=sample_times,
+                )
                 evals.append(ev)
                 actor_sexes.append(p_info["sex"])
 
@@ -1141,8 +1269,11 @@ def convert_vam_inputs(
 
             q_deltas = ev["q_deltas"]
             q_pelvis = q_deltas[:, 0, :]
-            q_spine0 = q_deltas[:, 1, :]
-            spine0_off = rt.compute_spine0_off(q_pelvis, q_spine0)
+            joints_ev = ev.get("joints") or {}
+            if "spine0" in joints_ev:
+                spine0_off = joints_ev["spine0"] - ev["pelvis_pos"]
+            else:
+                spine0_off = rt.compute_spine0_off(q_pelvis, q_deltas[:, 1, :])
 
             meta = ow.write_oanim_v2(
                 out_oanim,
@@ -1155,6 +1286,7 @@ def convert_vam_inputs(
                 fps=fps,
                 is_looping=is_loop,
                 sky_pelvis_height_m=VAM_STANDING_HIP_HEIGHT_M,
+                source_rig=ow.OANIM_RIG_VAM,
             )
             ow.verify_oanim_file(out_oanim)
             meta["path"] = f"animations/{stem}.oanim"

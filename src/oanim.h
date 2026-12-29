@@ -126,6 +126,14 @@ constexpr uint32_t kOAnimFlagLooping       = OANIM_FLAG_LOOPING;
 constexpr uint32_t kOAnimVersionSpine0Off = 2u;  // frame records carry spine0Off[3]
 constexpr bool isSupportedOAnimVersion(uint32_t v) { return v == 1u || v == kOAnimVersionSpine0Off; }
 
+// Source rig tag stored in OAnimHeader::reserved[0] (0 = Skyrim or legacy untagged clip)
+enum OAnimSourceRig : uint32_t {
+    OANIM_RIG_SKYRIM   = 0u,
+    OANIM_RIG_SIMS4_WW = 1u,
+    OANIM_RIG_VAM      = 2u,
+    OANIM_RIG_SLAL     = 3u,
+};
+
 #pragma pack(push, 1)
 struct OAnimHeader {
     char     magic[4];         // "OANM"
@@ -153,8 +161,9 @@ struct SampledPose {
     float   rootRotDelta[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     float   qDelta[SLOT_COUNT][4];
     uint8_t hasSlot[SLOT_COUNT];
-    float   spine0Off[3]    = {0.0f, 0.0f, 0.0f};  // valid only when hasSpine0Off (v2 clips)
-    bool    hasSpine0Off    = false;
+    float    spine0Off[3]   = {0.0f, 0.0f, 0.0f};  // valid only when hasSpine0Off (v2 clips)
+    bool     hasSpine0Off   = false;
+    uint32_t sourceRig      = OANIM_RIG_SKYRIM;
 
     SampledPose() {
         for (uint32_t i = 0; i < SLOT_COUNT; ++i) {
@@ -175,8 +184,9 @@ struct ContactPose {
     float   rootRotDelta[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     float   qDelta[kSlotCount][4];
     uint8_t hasSlot[kSlotCount];
-    float   spine0Off[3]    = {0.0f, 0.0f, 0.0f};  // valid only when hasSpine0Off (v2 clips)
-    bool    hasSpine0Off    = false;
+    float    spine0Off[3]   = {0.0f, 0.0f, 0.0f};  // valid only when hasSpine0Off (v2 clips)
+    bool     hasSpine0Off   = false;
+    uint32_t sourceRig      = OANIM_RIG_SKYRIM;
 
     ContactPose() {
         for (uint32_t i = 0; i < kSlotCount; ++i) {
@@ -290,6 +300,14 @@ struct OAnimClip {
                    ? header.skyPelvisHeight
                    : 0.981864f;
     }
+    uint32_t sourceRig() const {
+        if (header.reserved[0] != 0u && header.reserved[0] <= OANIM_RIG_SLAL) {
+            return header.reserved[0];
+        }
+        if (std::fabs(header.skyPelvisHeight - 0.992f) < 0.002f) return OANIM_RIG_SIMS4_WW;
+        if (std::fabs(header.skyPelvisHeight - 0.985f) < 0.002f) return OANIM_RIG_VAM;
+        return OANIM_RIG_SKYRIM;
+    }
 
     // Computes mean rootPos across all frames so CPed anchors rock-steady at the clip center
     // (eliminates 30Hz SET_ENTITY_COORDS teleport jitter into GTA VI strand-hair / cloth physics).
@@ -348,16 +366,21 @@ struct OAnimClip {
         float    alpha = 0.0f;
 
         if (nFrames > 1) {
-            const float fps = (header.fps > 1e-3f) ? header.fps : (static_cast<float>(nFrames - 1) / dur);
-            const float frameF = t * fps;
+            // Converters sample `nFrames` uniformly across [0, dur] (nFrames - 1 equal intervals,
+            // with frame nFrames - 1 sitting at t = dur). Using (t / dur) * (nFrames - 1) eliminates
+            // both 1-frame loop-seam stalls and fractional FPS drift.
+            const float span = static_cast<float>(nFrames - 1u);
+            const float posF = (dur > 1e-5f)
+                                   ? ((t / dur) * span)
+                                   : (t * ((header.fps > 1e-3f) ? header.fps : 30.0f));
             if (loop) {
-                const float wrapped = std::fmod(frameF, static_cast<float>(nFrames));
-                const float posF    = (wrapped < 0.0f) ? (wrapped + static_cast<float>(nFrames)) : wrapped;
-                f0    = static_cast<uint32_t>(posF) % nFrames;
-                f1    = (f0 + 1u) % nFrames;
-                alpha = posF - std::floor(posF);
+                float wrapped = std::fmod(posF, span);
+                if (wrapped < 0.0f) wrapped += span;
+                f0    = std::min<uint32_t>(static_cast<uint32_t>(wrapped), nFrames - 2u);
+                f1    = f0 + 1u;
+                alpha = std::clamp(wrapped - static_cast<float>(f0), 0.0f, 1.0f);
             } else {
-                const float clamped = std::clamp(frameF, 0.0f, static_cast<float>(nFrames - 1));
+                const float clamped = std::clamp(posF, 0.0f, span);
                 f0    = static_cast<uint32_t>(clamped);
                 f1    = std::min<uint32_t>(f0 + 1u, nFrames - 1u);
                 alpha = clamped - static_cast<float>(f0);
@@ -375,6 +398,7 @@ struct OAnimClip {
         qmath::slerp(r0, r1, alpha, out.rootRotDelta);
 
         out.hasSpine0Off = hasSpine0Off();
+        out.sourceRig    = sourceRig();
         if (out.hasSpine0Off) {
             const float* s0 = &spine0Off[static_cast<size_t>(f0) * 3];
             const float* s1 = &spine0Off[static_cast<size_t>(f1) * 3];
@@ -483,6 +507,105 @@ struct OAnimClip {
             std::string txt(len, '\0');
             if (len > 0 && !f.read(txt.data(), len)) return nullptr;
             clip->annotations.push_back({ts, std::move(txt)});
+        }
+
+        // Legacy Sims 4 WW clips (reserved[0] == 0, skyPelvisHeight == 0.992):
+        // Older packs (e.g. dist WW_Tibo131) used pure M_SKY_BIND (mean clavicle-vs-spine2 yaw ~+0.28),
+        // while newer packs converted with _S4_BIND_OVERRIDES (e.g. VODKA WW_Anarcis) have mean ~0.00.
+        // Detect _S4_BIND_OVERRIDES from the 4-bone signed rest signature so pure clips are never double-shifted,
+        // and upgrade overridden clips losslessly in-memory on load to pure M_SKY_BIND + true Sims 4 spine0Off!
+        if (h.reserved[0] == 0u && std::fabs(h.skyPelvisHeight - 0.992f) < 0.002f && clip->valid()) {
+            auto findCol = [&](uint32_t slot) -> int {
+                for (uint32_t bi = 0; bi < h.numBones; ++bi) {
+                    if (clip->boneSlots[bi] == slot) return static_cast<int>(bi);
+                }
+                return -1;
+            };
+            const int cSp2 = findCol(SLOT_SPINE2);
+            const int cLCl = findCol(SLOT_L_CLAVICLE);
+            const int cRCl = findCol(SLOT_R_CLAVICLE);
+            const int cNk  = findCol(SLOT_NECK);
+            float pureScore = 0.0f;
+            int   scoreCnt  = 0;
+            if (cSp2 >= 0 && cLCl >= 0 && cRCl >= 0) {
+                const uint32_t step = std::max<uint32_t>(1u, h.numFrames / 16u);
+                for (uint32_t fi = 0; fi < h.numFrames; fi += step) {
+                    float q3[4], qL[4], qR[4];
+                    qmath::dequantizeI16Quat(&clip->qDelta[(static_cast<size_t>(fi) * h.numBones + cSp2) * 4], q3);
+                    qmath::dequantizeI16Quat(&clip->qDelta[(static_cast<size_t>(fi) * h.numBones + cLCl) * 4], qL);
+                    qmath::dequantizeI16Quat(&clip->qDelta[(static_cast<size_t>(fi) * h.numBones + cRCl) * 4], qR);
+                    auto rel = [](const float a[4], const float b[4], float out[4]) {
+                        // conj(a) * b
+                        out[0] =  a[3]*b[0] - a[0]*b[3] - a[1]*b[2] + a[2]*b[1];
+                        out[1] =  a[3]*b[1] + a[0]*b[2] - a[1]*b[3] - a[2]*b[0];
+                        out[2] =  a[3]*b[2] - a[0]*b[1] + a[1]*b[0] - a[2]*b[3];
+                        out[3] =  a[3]*b[3] + a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+                        if (out[3] < 0.0f) { out[0]=-out[0]; out[1]=-out[1]; out[2]=-out[2]; out[3]=-out[3]; }
+                    };
+                    float rL[4], rR[4];
+                    rel(q3, qL, rL);
+                    rel(q3, qR, rR);
+                    // Pure M_SKY_BIND has rL.z ~ -0.28, rR.z ~ +0.28, rL.y ~ +0.15, rR.y ~ -0.15;
+                    // _S4_BIND_OVERRIDES centers all four near 0.00.
+                    float s = 0.5f * (-rL[2] + rR[2]) + 0.5f * (rL[1] - rR[1]);
+                    if (cNk >= 0) {
+                        float qN[4], rN[4];
+                        qmath::dequantizeI16Quat(&clip->qDelta[(static_cast<size_t>(fi) * h.numBones + cNk) * 4], qN);
+                        rel(q3, qN, rN);
+                        s -= 0.5f * rN[0];  // Pure M_SKY_BIND neck has rN.x ~ -0.22 vs ~0.00 under overrides
+                    }
+                    pureScore += s;
+                    ++scoreCnt;
+                }
+            }
+            const float meanPureScore = (scoreCnt > 0) ? (pureScore / static_cast<float>(scoreCnt)) : 0.0f;
+            if (meanPureScore < 0.22f) {
+                struct LegacyFix { uint32_t slot; float q[4]; };
+                static constexpr LegacyFix kFixes[6] = {
+                    {SLOT_SPINE0,     {-0.1598925f,  0.0000000f,  0.0000000f, +0.9871344f}},
+                    {SLOT_SPINE1,     {-0.1465027f,  0.0000000f,  0.0000000f, +0.9892103f}},
+                    {SLOT_SPINE2,     {+0.0575426f,  0.0000000f,  0.0000000f, +0.9983431f}},
+                    {SLOT_NECK,       {-0.1819759f,  0.0000000f,  0.0000000f, +0.9833030f}},
+                    {SLOT_L_CLAVICLE, {+0.0426588f, +0.1455330f, -0.2780323f, +0.9485243f}},
+                    {SLOT_R_CLAVICLE, {+0.0426588f, -0.1455330f, +0.2780323f, +0.9485243f}},
+                };
+                for (const LegacyFix& fx : kFixes) {
+                    const int col = findCol(fx.slot);
+                    if (col < 0) continue;
+                    float prevQ[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+                    for (uint32_t fi = 0; fi < h.numFrames; ++fi) {
+                        int16_t* qp = &clip->qDelta[(static_cast<size_t>(fi) * h.numBones + static_cast<size_t>(col)) * 4];
+                        float a[4];
+                        qmath::dequantizeI16Quat(qp, a);
+                        const float* b = fx.q;
+                        float outQ[4] = {
+                            a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+                            a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+                            a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+                            a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+                        };
+                        qmath::normalize(outQ);
+                        if (fi > 0 && (outQ[0]*prevQ[0] + outQ[1]*prevQ[1] + outQ[2]*prevQ[2] + outQ[3]*prevQ[3]) < 0.0f) {
+                            outQ[0] = -outQ[0]; outQ[1] = -outQ[1]; outQ[2] = -outQ[2]; outQ[3] = -outQ[3];
+                        }
+                        std::memcpy(prevQ, outQ, 16);
+                        qmath::quantizeI16Quat(outQ, qp);
+                    }
+                }
+            }
+            // Replace synthetic Skyrim spine0Off (y ~ -0.075m) with true Sims 4 pelvis -> spine0 vector (0, 0, +0.11702m)
+            if (hasSpineOff) {
+                for (uint32_t fi = 0; fi < h.numFrames; ++fi) {
+                    const float* q = &clip->rootRotDelta[static_cast<size_t>(fi) * 4];
+                    constexpr float L = 0.117020f;
+                    const float x = q[0], y = q[1], z = q[2], w = q[3];
+                    float* so = &clip->spine0Off[static_cast<size_t>(fi) * 3];
+                    so[0] = L * (2.0f * (x * z + w * y));
+                    so[1] = L * (2.0f * (y * z - w * x));
+                    so[2] = L * (1.0f - 2.0f * (x * x + y * y));
+                }
+            }
+            clip->header.reserved[0] = OANIM_RIG_SIMS4_WW;
         }
 
         return clip->valid() ? clip : nullptr;

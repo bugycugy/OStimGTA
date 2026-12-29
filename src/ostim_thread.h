@@ -82,6 +82,7 @@ struct ThreadCallbacks {
     std::function<void(Ped ped, float offX, float offY, float offZ, float yawRad)> onSetActorSceneTransform;
     std::function<void(Ped ped, float fwdRad, float sideRad)>                     onSetActorTilt;
     std::function<void(const ActorFloorDef* floors, int count)>                    onUpdateHairFloors;
+    std::function<void(const Ped* peds, int count, float outOff[8][3])>            onComputeCoreClearance;
     std::function<bool(float& outMinZ)>                                            onQuerySceneMinBodyZ;
     std::function<void(Ped ped, const std::vector<SavedCharacterExpr>& exprs)>     onReapplyExprs;
     std::function<void(Ped ped)>                                                   onDeleteSpawnedPed;
@@ -154,6 +155,7 @@ struct ThreadActorState {
     float       lastSceneYawRad   = 0.0f;
     float       lastTiltFwdDeg    = 0.0f;
     float       lastTiltSideDeg   = 0.0f;
+    float       autoClearanceOff[3] = {0.0f, 0.0f, 0.0f};
     bool        hasSceneTransform = false;
 
     // Per-actor animation tracking
@@ -168,8 +170,9 @@ struct ThreadActorState {
     bool        isGivingOral    = false;
     bool        isReceivingOral = false;
     bool        isIdlePose      = false;
-    uint8_t     penisTargetMode = 0;  // 0=None, 1=Oral, 2=Handjob, 3=Other (boobjob/etc.), 4=Vaginal, 5=Anal
+    uint8_t     penisTargetMode = 0;  // 0=None, 1=Oral, 2=Handjob, 3=Other, 4=Vaginal, 5=Anal, 6=Boobjob
     int         penisTargetSlot = -1; // Vaginal/Anal: scene slot of the receiving actor
+    int         oralTargetSlot  = -1; // Oral giver: scene slot of the receiving actor (for MMF/multi-actor accuracy)
     std::string roleExpr;
     std::string actionExpr;
 };
@@ -2089,22 +2092,22 @@ private:
         float rootBindT[3]  = {0.0f, 0.0f, 0.056f};
         const bool hasRoot = cb_.onQueryActorRoot && cb_.onQueryActorRoot(a.ped, targetChar, rootBindT);
 
-        const float localRight = (hasRoot ? targetChar[0] : 0.0f) + actorOffX + al.x;
-        const float localFwd   = (hasRoot ? targetChar[1] : 0.0f) + actorOffY + al.y;
+        const float localRight = (hasRoot ? targetChar[0] : 0.0f) + actorOffX + al.x + a.autoClearanceOff[0];
+        const float localFwd   = (hasRoot ? targetChar[1] : 0.0f) + actorOffY + al.y + a.autoClearanceOff[1];
         const float entX       = -localRight - rootBindT[0];
         const float entY       = -localFwd   - rootBindT[1];
         const float targetX    = sceneOrigin.x + sCos * entX - sSin * entY;
         const float targetY    = sceneOrigin.y + sSin * entX + sCos * entY;
 
         const float desiredCenterZ = hasRoot
-            ? (sceneOrigin.z + autoFloorLiftZ_ + targetChar[2] + actorOffZ + al.z - rootBindT[2])
-            : (sceneOrigin.z + autoFloorLiftZ_ + a.originZOffset + actorOffZ + al.z);
+            ? (sceneOrigin.z + autoFloorLiftZ_ + targetChar[2] + actorOffZ + al.z + a.autoClearanceOff[2] - rootBindT[2])
+            : (sceneOrigin.z + autoFloorLiftZ_ + a.originZOffset + actorOffZ + al.z + a.autoClearanceOff[2]);
         const float cmdZ = desiredCenterZ - a.coordsZShift;
 
         // SET_ENTITY_HEADING takes RADIANS on GTA VI 1.0.2.1.
-        const float sceneOffX        = actorOffX + al.x;
-        const float sceneOffY        = actorOffY + al.y;
-        const float sceneOffZ        = actorOffZ + al.z;
+        const float sceneOffX        = actorOffX + al.x + a.autoClearanceOff[0];
+        const float sceneOffY        = actorOffY + al.y + a.autoClearanceOff[1];
+        const float sceneOffZ        = actorOffZ + al.z + a.autoClearanceOff[2];
         const float sceneYawRad      = -actorOffRot * kDegToRad + al.rotDeg * kDegToRad;
         const float targetHeadingRad = sceneRad + sceneYawRad;
 
@@ -2371,6 +2374,7 @@ private:
             a.isIdlePose      = false;
             a.penisTargetMode = 0;
             a.penisTargetSlot = -1;
+            a.oralTargetSlot  = -1;
             a.roleExpr.clear();
             a.actionExpr.clear();
 
@@ -2488,8 +2492,11 @@ private:
             bool actHandjob = !actOral && containsAny(aid, {
                 "handjob", "jerking", "stroking", "masturbat", "rubbingpenis", "wank"
             });
-            bool actOtherSex = !actOral && !actHandjob && containsAny(aid, {
-                "vaginal", "anal", "boobjob", "titfuck", "footjob", "thighjob",
+            bool actBoobjob = !actOral && !actHandjob && containsAny(aid, {
+                "boobjob", "titfuck", "titjob"
+            });
+            bool actOtherSex = !actOral && !actHandjob && !actBoobjob && containsAny(aid, {
+                "vaginal", "anal", "footjob", "thighjob",
                 "grinding", "tribbing", "frot", "cowgirl", "missionary", "doggy",
                 "penetration", "intercourse", "sex"
             });
@@ -2499,7 +2506,8 @@ private:
                     const std::string tl = strutil::toLower(t);
                     if (containsAny(tl, {"oral", "blowjob", "cunnilingus", "fellatio", "deepthroat"})) actOral = true;
                     if (!actOral && containsAny(tl, {"handjob", "masturbation", "jerking"})) actHandjob = true;
-                    if (!actOral && !actHandjob && containsAny(tl, {"vaginal", "anal", "intercourse", "penetration", "boobjob", "footjob", "thighjob"})) actOtherSex = true;
+                    if (!actOral && !actHandjob && containsAny(tl, {"boobjob", "titfuck", "titjob"})) actBoobjob = true;
+                    if (!actOral && !actHandjob && !actBoobjob && containsAny(tl, {"vaginal", "anal", "intercourse", "penetration", "footjob", "thighjob"})) actOtherSex = true;
                     if (containsAny(tl, {"kiss", "makeout", "cuddle"})) actKiss = true;
                 }
             }
@@ -2509,7 +2517,12 @@ private:
                 // is the receiver; ref.performer only marks the dominant mover (e.g. male in Facefuck)!
                 const int giverSlot = ref.actor;
                 if (giverSlot >= 0 && giverSlot < static_cast<int>(actors_.size())) {
-                    actors_[static_cast<size_t>(giverSlot)].isGivingOral = true;
+                    ThreadActorState& g = actors_[static_cast<size_t>(giverSlot)];
+                    g.isGivingOral = true;
+                    if (ref.target >= 0 && ref.target < static_cast<int>(actors_.size()) &&
+                        ref.target != giverSlot && g.oralTargetSlot < 0) {
+                        g.oralTargetSlot = ref.target;
+                    }
                     anyExplicitActionFlag = true;
                 }
                 if (ref.target >= 0 && ref.target < static_cast<int>(actors_.size()) && ref.target != giverSlot) {
@@ -2525,6 +2538,15 @@ private:
                 if (hjTarget >= 0 && hjTarget < static_cast<int>(actors_.size())) {
                     ThreadActorState& rcv = actors_[static_cast<size_t>(hjTarget)];
                     if (rcv.penisTargetMode != 1) rcv.penisTargetMode = 2;  // Handjob
+                    anyExplicitActionFlag = true;
+                }
+            } else if (actBoobjob) {
+                const int bjTarget = (ref.target >= 0 && ref.target < static_cast<int>(actors_.size()))
+                                         ? ref.target
+                                         : ref.actor;
+                if (bjTarget >= 0 && bjTarget < static_cast<int>(actors_.size())) {
+                    ThreadActorState& rcv = actors_[static_cast<size_t>(bjTarget)];
+                    if (rcv.penisTargetMode != 1) rcv.penisTargetMode = 6;  // Boobjob (cleavage aim + breast squeeze)
                     anyExplicitActionFlag = true;
                 }
             } else if (actOtherSex) {
@@ -2761,6 +2783,7 @@ private:
         for (ThreadActorState& a : actors_) {
             a.sosOffset         = 0;
             a.hasSceneTransform = false;
+            a.autoClearanceOff[0] = a.autoClearanceOff[1] = a.autoClearanceOff[2] = 0.0f;
         }
         {
             char logBuf[256];
@@ -2772,6 +2795,18 @@ private:
         startAnimationsForCurrentSpeed(crossfade);
         recomputeActorScales(true);
         pushAllActorSosBend();
+        if (cb_.onComputeCoreClearance && actors_.size() >= 2) {
+            Ped peds[8]{};
+            const int nAct = std::min(static_cast<int>(actors_.size()), 8);
+            for (int i = 0; i < nAct; ++i) peds[i] = actors_[static_cast<size_t>(i)].ped;
+            float offs[8][3] = {};
+            cb_.onComputeCoreClearance(peds, nAct, offs);
+            for (int i = 0; i < nAct; ++i) {
+                actors_[static_cast<size_t>(i)].autoClearanceOff[0] = offs[i][0];
+                actors_[static_cast<size_t>(i)].autoClearanceOff[1] = offs[i][1];
+                actors_[static_cast<size_t>(i)].autoClearanceOff[2] = offs[i][2];
+            }
+        }
         applyAllActorTransforms();
         holdAllActorBodySizes();
         publishHairFloors();

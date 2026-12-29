@@ -1234,6 +1234,9 @@ private:
                     SceneActorDef a{};
                     if (av.isObject()) {
                         a.intendedSex        = strutil::toLower(av["intendedSex"].asString());
+                        if (a.intendedSex.empty() && av.has("intendedSe x")) {
+                            a.intendedSex = strutil::toLower(av["intendedSe x"].asString());
+                        }
                         a.scale              = av["scale"].asFloat(1.0f);
                         if (const JsonValue* aoff = av.find("offset"); aoff && aoff->isObject()) {
                             a.offset.x   = (*aoff)["x"].asFloat(0.0f) * strutil::kSkyrimToMeters;

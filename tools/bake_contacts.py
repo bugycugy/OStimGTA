@@ -64,7 +64,7 @@ from audit_animations import (  # noqa: E402
     CJOINT_L_PALM, CJOINT_R_PALM, CJOINT_HEAD_TOP,
 )
 
-VERSION = 1
+VERSION = 2
 SAMPLE_FPS = 15.0
 SCENE_SCALE = 0.96            # runtime default; only divides per-actor scene offsets
 SKYRIM_TO_METERS = 1.0 / 70.0  # strutil::kSkyrimToMeters
@@ -92,7 +92,7 @@ EFF_LH, EFF_RH, EFF_MOUTH, EFF_LF, EFF_RF = range(5)
 HAND, MOUTH, FOOT = (EFF_LH, EFF_RH), (EFF_MOUTH,), (EFF_LF, EFF_RF)
 SELF_HAND_SEGS = (0, 1, 2, 3, 4, 5, 12, 13, 14, 15)
 
-F_ACTION, F_FULL, F_GENITAL, F_SELF = 1, 2, 4, 8
+F_ACTION, F_FULL, F_GENITAL, F_SELF, F_SHAFT = 1, 2, 4, 8, 16
 
 # Clearance (m) that still counts as contact without / with an action naming the segment
 REACH_GEO = {HAND: 0.045, MOUTH: 0.045, FOOT: 0.03}
@@ -116,9 +116,9 @@ _HUG = (0, 1, 2, 3, 4, 5, 6, 7)
 def _build_priors():
     p = defaultdict(list)
 
-    def add(names, effs, segs, genital=False, who="actor"):
+    def add(names, effs, segs, genital=False, who="actor", shaft=False):
         for n in names.split():
-            p[n].append((effs, who, tuple(segs), genital))
+            p[n].append((effs, who, tuple(segs), genital, shaft))
 
     add("holdinghip", HAND, _HIP)
     add("holdinghead pattinghead strokinghead pullinghair holdingchin", HAND, _HEAD)
@@ -131,9 +131,11 @@ def _build_priors():
     add("holdingthigh", HAND, (12, 13, 5))
     add("holdingfoot ticklingfoot", HAND, (14, 15))
     add("gropingbreast gropingchest breastslapping 3pp_gropingbreast", HAND, _BREAST)
+    add("boobjob titfuck titjob", HAND, _BREAST)
     add("gropingbutt spanking 3pp_gropingbutt", HAND, _HIP)
     add("hugging cuddling", HAND, _HUG)
-    add("handjob malemasturbation femalemasturbation vaginalfingering vaginalfisting analfingering analfisting "
+    add("handjob malemasturbation", HAND, _GEN, True, shaft=True)
+    add("femalemasturbation vaginalfingering vaginalfisting analfingering analfisting "
         "vulvalrubbing gropingtesticles vaginaltoying analtoying 3pp_femalemasturbation 3pp_vaginalfingering "
         "3pp_gropingtesticles", HAND, _GEN, True)
     add("oralfingering oraltoying", HAND, (0, 1))
@@ -144,8 +146,12 @@ def _build_priors():
     add("kissinghand", MOUTH, _HANDS)
     add("kissingfoot", MOUTH, _FEET)
     add("lickingnipple suckingnipple", MOUTH, _BREAST)
-    add("blowjob deepthroating penilelicking testicularlicking vulvallicking vulvaleating rimjob anallicking "
-        "3pp_cunnilingus 3pp_kissfellatio1 3pp_kissfellatio2 3pp_lickingpenis", MOUTH, _GEN, True)
+    add("blowjob deepthroating facefuck skullfuck fellatio penilelicking suckingpenis lickingpenis "
+        "3pp_kissfellatio1 3pp_kissfellatio2 3pp_lickingpenis", MOUTH, _GEN, True)
+    # Two-handed & one-handed BJ shaft grips: allow BOTH hands near the male shaft/pelvis to track CF_SHAFT_GRIP!
+    add("blowjob deepthroating facefuck skullfuck fellatio penilelicking suckingpenis lickingpenis "
+        "3pp_kissfellatio1 3pp_kissfellatio2 3pp_lickingpenis", HAND, _GEN, True, shaft=True)
+    add("testicularlicking vulvallicking vulvaleating rimjob anallicking 3pp_cunnilingus", MOUTH, _GEN, True)
     add("breastsmothering", MOUTH, _BREAST, who="target")
     add("buttsmothering rubbingpenisagainstface", MOUTH, _GEN, True, who="target")
     add("footjob", FOOT, _GEN, True)
@@ -300,7 +306,7 @@ def _runs(path, loop):
 #  One scene
 # ---------------------------------------------------------------------------------------------------------------------
 def _scene_actions(sc, n_act):
-    """(effector tuple, effector actor, target actor, segs, genital, name)"""
+    """(effector tuple, effector actor, target actor, segs, genital, shaft, name)"""
     out = []
     for a in sc.get("actions", []):
         if not isinstance(a, dict):
@@ -310,11 +316,11 @@ def _scene_actions(sc, n_act):
         tgt = a.get("target", src)
         if name is None or not (0 <= src < n_act and 0 <= tgt < n_act):
             continue
-        for effs, who, segs, gen in PRIORS.get(name, ()):
+        for effs, who, segs, gen, shaft in PRIORS.get(name, ()):
             x, y = (src, tgt) if who == "actor" else (tgt, src)
             if x == y and effs != HAND:
                 continue
-            out.append((effs, x, y, segs, gen, name))
+            out.append((effs, x, y, segs, gen, shaft, name))
     return out
 
 
@@ -403,6 +409,7 @@ def _bake_speed(clips, n_act, transition, actions, checks, spreads):
             bonus = np.zeros(len(tgt_of))
             act_name = np.zeros(len(tgt_of), int)
             act_gen = np.zeros(len(tgt_of), bool)
+            act_shaft = np.zeros(len(tgt_of), bool)
             allowed = np.ones(len(tgt_of), bool)
             if group == HAND:
                 allowed &= seg_of < 16
@@ -410,7 +417,7 @@ def _bake_speed(clips, n_act, transition, actions, checks, spreads):
                 bonus[np.isin(seg_of, list(ARM_SEGS))] = 0.3  # arms move with their own IK: need better evidence
             else:
                 allowed &= tgt_of != ai
-            for effs, x, y, segs, gen, name in actions:
+            for effs, x, y, segs, gen, shaft, name in actions:
                 if x != ai or eff not in effs:
                     continue
                 m = (tgt_of == y) & np.isin(seg_of, segs) & allowed
@@ -421,15 +428,24 @@ def _bake_speed(clips, n_act, transition, actions, checks, spreads):
                     r = REACH_BREAST
                 elif name in ("vaginaltoying", "analtoying"):
                     r = REACH_TOY
-                # "actor does X with a hand" does not say which hand: the clearly farther one gets no extra reach
+                # "actor does X with a hand" does not say which hand: the clearly farther one gets no extra reach.
+                # For genital/shaft actions (e.g. 2H BJ / 2H HJ), allow both hands ONLY when each hand is actually
+                # near the male shaft segment (perp < 0.045m, avoiding false CF_SHAFT_GRIP on resting belly/thigh hands!).
                 if len(effs) == 2:
-                    med = [np.median(np.min(eff_data[e][1][:, m], axis=1)) for e in effs]
-                    if med[effs.index(eff)] > min(med) + 0.06:
-                        r = REACH_GEO[group]
+                    if not gen:
+                        med = [np.median(np.min(eff_data[e][1][:, m], axis=1)) for e in effs]
+                        if med[effs.index(eff)] > min(med) + 0.06:
+                            r = REACH_GEO[group]
+                    elif shaft:
+                        med = [np.median(np.min(eff_data[e][1][:, m], axis=1)) for e in effs]
+                        if med[effs.index(eff)] > 0.045 and med[effs.index(eff)] > min(med) + 0.032:
+                            r = REACH_GEO[group]
+                            shaft = False
                 reach[m] = np.maximum(reach[m], r)
                 bonus[m] = -0.5
                 act_name[m] = _G["names"][name]
                 act_gen[m] = gen
+                act_shaft[m] |= shaft
             score = np.maximum(0.0, clr) + 0.5 * d
             best = np.min(np.where(allowed, score, 9.0), axis=1, keepdims=True)
             # 0 at 1.5 cm beyond the reach; -1 = convincing
@@ -439,8 +455,10 @@ def _bake_speed(clips, n_act, transition, actions, checks, spreads):
             if len(near) == 0:
                 continue
             states = np.concatenate([np.zeros((K, 1)), cost[:, near]], axis=1)
+            # Circular 4-frame morphological closing+opening via Viterbi smoothing bonus (reduces 1-2 frame grazing noise)
             all_runs = runs = _runs(_viterbi(states, dt, loop), loop)
-            runs = [(s, a, b) for s, a, b in runs if s == 0 or (b - a) * dt >= min(MIN_CONTACT, 0.5 * dur)]
+            min_dwell = max(min(MIN_CONTACT, 0.5 * dur), 4.0 * dt if K >= 12 else 0.0)
+            runs = [(s, a, b) for s, a, b in runs if s == 0 or (b - a) * dt >= min_dwell]
             runs = [r for r in runs if r[0] != 0]
             for s, a, b in runs:
                 c = near[s - 1]
@@ -466,7 +484,8 @@ def _bake_speed(clips, n_act, transition, actions, checks, spreads):
                 spread = float(np.sqrt(np.mean(np.sum((off[idx, c] - mean) ** 2, -1))))
                 spreads.append((eff, spread))
                 flags = (F_ACTION if act_name[c] else 0) | (F_FULL if full else 0) | \
-                        (F_GENITAL if act_gen[c] else 0) | (F_SELF if tgt_of[c] == ai else 0)
+                        (F_GENITAL if act_gen[c] else 0) | (F_SELF if tgt_of[c] == ai else 0) | \
+                        (F_SHAFT if act_shaft[c] else 0)
                 q16 = lambda x: int(round(min(1.0, max(0.0, x)) * 65535))
                 contacts.append((
                     (eff << 4) | int(tgt_of[c]), int(seg_of[c]), flags, int(round(conf * 255)),
@@ -478,7 +497,7 @@ def _bake_speed(clips, n_act, transition, actions, checks, spreads):
         result.append((dur, contacts))
 
         if checks is not None:
-            for effs, x, y, segs, gen, name in actions:
+            for effs, x, y, segs, gen, shaft, name in actions:
                 if x != ai:
                     continue
                 m = (tgt_of == y) & np.isin(seg_of, segs)

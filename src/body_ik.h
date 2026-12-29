@@ -431,13 +431,14 @@ __declspec(noinline) inline void clipSoleSpeed(const ActorPoseSlot& a, const OAn
         clip.sampleInto(i ? t1 : t0, pose, loop);
         applyActorTilt(a, pose);
         const float idYaw[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        const auto& restOff = (pose.sourceRig == OANIM_RIG_SIMS4_WW) ? kSims4RestOff : kSkyRestOff;
         for (int side = 0; side < 2; ++side) {
             const int th = side ? SLOT_R_THIGH : SLOT_L_THIGH;
             float j[3] = {pose.rootPos[0], pose.rootPos[1], pose.rootPos[2]}, ankle[3] = {}, q[4] = {}, r[3];
             for (int s = th; s < th + 4; ++s) {  // thigh, calf, foot, toe joints
                 if (s == th + 3) std::memcpy(ankle, j, 12);
                 slotQuat(pose, idYaw, (s == th) ? static_cast<int>(SLOT_PELVIS) : s - 1, q);
-                math::qrot(q, kSkyRestOff[s], r);
+                math::qrot(q, restOff[s], r);
                 for (int k = 0; k < 3; ++k) j[k] += r[k];
             }
             solePoint(ankle, j, q, kSkyAnkleH, 0.0f, 0.5f, p[i][side]);  // q = foot orientation now
@@ -545,8 +546,11 @@ inline void samplePhase(const ActorPoseSlot& a, double nowSec, bool prev, Contac
 // Source pose in the shared scene frame (same as solvePhase()).
 inline void reconstructInScene(const ActorPoseSlot& a, const ContactPose& pose, float o[kContactJointCount][3]) {
     const float inv    = (a.sceneScale > 0.25f) ? (1.0f / a.sceneScale) : 1.0f;
+    const float alSc   = (a.alignScale > 0.25f) ? a.alignScale : 1.0f;
     const float off[3] = {a.sceneLocalOff[0] * inv, a.sceneLocalOff[1] * inv, a.sceneLocalOff[2] * inv};
-    reconstructSkyrimPose(pose, a.actorScale, off, a.sceneLocalYawRad, o);
+    const float piv[2] = {a.entityRootChar[0] * inv, a.entityRootChar[1] * inv};
+    reconstructSkyrimPose(pose, a.actorScale * alSc, off, a.sceneLocalYawRad, o, a.penis.isMale,
+                          a.useEntityRootPos ? piv : nullptr);
 }
 
 // Source clearance of a sole to partner B's body, measured as in addFootTargets().
@@ -643,8 +647,11 @@ __declspec(noinline) inline void solvePhase(const ActivePoseState* st, int actor
     yawQuat(me, qYaw);
     auto reconstruct = [](const ActorPoseSlot& a, const auto& pose, float o[kContactJointCount][3]) {
         const float inv    = (a.sceneScale > 0.25f) ? (1.0f / a.sceneScale) : 1.0f;
+        const float alSc   = (a.alignScale > 0.25f) ? a.alignScale : 1.0f;
         const float off[3] = {a.sceneLocalOff[0] * inv, a.sceneLocalOff[1] * inv, a.sceneLocalOff[2] * inv};
-        reconstructSkyrimPose(pose, a.actorScale, off, a.sceneLocalYawRad, o);
+        const float piv[2] = {a.entityRootChar[0] * inv, a.entityRootChar[1] * inv};
+        reconstructSkyrimPose(pose, a.actorScale * alSc, off, a.sceneLocalYawRad, o, a.penis.isMale,
+                              a.useEntityRootPos ? piv : nullptr);
     };
     reconstruct(me, myPose, sky);
     evalGtaContactFK(me, myPose, gta);
@@ -937,8 +944,11 @@ __declspec(noinline) inline void collectHandAnchors(const ActorPoseSlot& a, int 
                                                     bool own, const BakedHands& baked, HandAnchor hands[2], float shoulder[2][3]) {
     float sky[kContactJointCount][3], g0[kContactJointCount][3], g1[kContactJointCount][3];
     const float inv    = (a.sceneScale > 0.25f) ? (1.0f / a.sceneScale) : 1.0f;
+    const float alSc   = (a.alignScale > 0.25f) ? a.alignScale : 1.0f;
     const float off[3] = {a.sceneLocalOff[0] * inv, a.sceneLocalOff[1] * inv, a.sceneLocalOff[2] * inv};
-    reconstructSkyrimPose(pose, a.actorScale, off, a.sceneLocalYawRad, sky);
+    const float piv[2] = {a.entityRootChar[0] * inv, a.entityRootChar[1] * inv};
+    reconstructSkyrimPose(pose, a.actorScale * alSc, off, a.sceneLocalYawRad, sky, a.penis.isMale,
+                          a.useEntityRootPos ? piv : nullptr);
     evalGtaContactFK(a, pose, g0);
     {
         ContactPose moved = pose;

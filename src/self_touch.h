@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include "body_sdf.h"
 #include "oanim.h"
 
 namespace ostim::skel::selftouch {
@@ -147,15 +148,42 @@ inline void prepareHand(const SampledPose& pose, const Rig& rig, int side, float
     h.ok = true;
 }
 
+// Nude fallback: synthesize the 12 pelvis/lower-belly surface marks directly from the calibrated BodySdfRig
+// Pelvis + Waist ellipsoids whenever GM_* garment bones are absent (nude custom models or stripped peds!).
+inline void populatePelvisMarksFromSdf(const sdf::BodySdfRig& sdfRig, Rig& r) {
+    if (!sdfRig.valid) return;
+    const float px = sdfRig.pelvRad[0], py = sdfRig.pelvRad[1], pz = sdfRig.pelvRad[2];
+    const float pc[3] = {sdfRig.pelvCenter[0], sdfRig.pelvCenter[1], sdfRig.pelvCenter[2]};
+    // 0: CF, 1: LF, 2: RF, 3: CM, 4: CB, 5: Sp0 CF, 6: Sp0 LF, 7: Sp0 RF, 8: LB, 9: RB, 10: L, 11: R
+    const float wx = sdfRig.waistRad[0], wy = sdfRig.waistRad[1];
+    const float g[kPelvisMarks][3] = {
+        { 0.00f,       pc[1] + 0.96f * py, pc[2] - 0.30f * pz},  // 0 CF
+        {-0.42f * px,  pc[1] + 0.86f * py, pc[2] + 0.25f * pz},  // 1 LF
+        {+0.42f * px,  pc[1] + 0.86f * py, pc[2] + 0.25f * pz},  // 2 RF
+        { 0.00f,       pc[1] + 0.25f * py, pc[2] - 0.82f * pz},  // 3 CM
+        { 0.00f,       pc[1] - 0.98f * py, pc[2] - 0.15f * pz},  // 4 CB
+        { 0.00f,       wy + 0.01f,         0.085f},              // 5 Sp0 CF
+        {-0.50f * wx,  0.86f * wy + 0.01f, 0.095f},              // 6 Sp0 LF
+        {+0.50f * wx,  0.86f * wy + 0.01f, 0.095f},              // 7 Sp0 RF
+        {-0.85f * px,  pc[1] - 0.85f * py, pc[2] - 0.05f * pz},  // 8 LB
+        {+0.85f * px,  pc[1] - 0.85f * py, pc[2] - 0.05f * pz},  // 9 RB
+        {-1.02f * px,  pc[1] - 0.10f * py, pc[2] + 0.65f * pz},  // 10 L
+        {+1.02f * px,  pc[1] - 0.10f * py, pc[2] + 0.65f * pz},  // 11 R
+    };
+    std::memcpy(r.pelvis, g, sizeof(g));
+    r.pelvisOk = true;
+}
+
 // skyWrist: Skyrim wrist from the hip middle, in scene size and character axes. sceneScale: the actor scale is already
 // inside the poses; bodyScale = scene scale * actor scale. Fills h.target (from the GTA hip middle). Returns how far the
 // marks can be trusted here: 1 at the groin and belly, 0 at the knee, the ribs or behind the body, where the ordinary
 // contact IK stays in charge.
 inline float aim(Hand& h, const Rig& r, const float qPelvis[4], const float skyWrist[3], float sceneScale,
-                 float bodyScale, float entityScale) {
+                 float bodyScale, float entityScale, const sdf::MorphParams* morph = nullptr) {
     float inv[4];
     math::qconj(qPelvis, inv);
     float nearest = 1.0f, forward = 0.0f;
+    const float cLow = morph ? morph->clothThick[1] : 0.0f;
     for (int f = 0; f < 5; ++f) {
         float p[3], l[3];
         for (int d = 0; d < 3; ++d) p[d] = skyWrist[d] + h.skyTip[f][d] * sceneScale;
@@ -164,17 +192,28 @@ inline float aim(Hand& h, const Rig& r, const float qPelvis[4], const float skyW
         float move[3] = {0.0f, 0.0f, 0.0f}, out[3] = {0.0f, 0.0f, 0.0f}, sum = 0.0f;
         for (int k = 0; k < kPelvisMarks; ++k) {
             const Mark&  m = kPelvis[k];
-            const float* g = r.pelvis[k];
+            float gk[3] = {r.pelvis[k][0], r.pelvis[k][1], r.pelvis[k][2]};
+            if (morph) {
+                const bool isSp0 = (k >= 5 && k <= 7);
+                if (isSp0) {
+                    gk[0] *= morph->waistRadSc[0];
+                    gk[1] = gk[1] * morph->waistRadSc[1] + morph->waistDeltaC[1] + cLow;
+                } else {
+                    gk[0] *= morph->pelvRadSc[0];
+                    gk[1] = gk[1] * morph->pelvRadSc[1] + morph->pelvDeltaC[1] + ((k == 0 || k == 1 || k == 2) ? cLow : 0.0f);
+                    gk[2] *= morph->pelvRadSc[2];
+                }
+            }
             const float  s[3] = {m.sky[0] * bodyScale, m.sky[1] * bodyScale, m.sky[2] * bodyScale};
             float d2 = 4e-4f;  // 2 cm of smoothing
             for (int d = 0; d < 3; ++d) d2 += (l[d] - s[d]) * (l[d] - s[d]);
             nearest = std::min(nearest, d2);
             const float w = 1.0f / (d2 * d2);
-            const float gl = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+            const float gl = std::sqrt(gk[0] * gk[0] + gk[1] * gk[1] + gk[2] * gk[2]);
             sum += w;
             for (int d = 0; d < 3; ++d) {
-                move[d] += w * (g[d] * entityScale - s[d]);
-                if (gl > 1e-4f) out[d] += w * g[d] / gl;  // outward = away from the hip middle
+                move[d] += w * (gk[d] * entityScale - s[d]);
+                if (gl > 1e-4f) out[d] += w * gk[d] / gl;  // outward = away from the hip middle
             }
         }
         const float ol   = std::sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);

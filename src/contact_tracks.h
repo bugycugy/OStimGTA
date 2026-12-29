@@ -19,9 +19,16 @@
 namespace ostim::contacts {
 
 enum Effector : uint8_t { EFF_L_HAND = 0, EFF_R_HAND = 1, EFF_MOUTH = 2, EFF_L_FOOT = 3, EFF_R_FOOT = 4, EFF_COUNT = 5 };
-enum ContactFlags : uint8_t { CF_ACTION = 1, CF_FULL_CLIP = 2, CF_GENITAL = 4, CF_SELF = 8 };
+enum ContactFlags : uint8_t {
+    CF_ACTION     = 1,
+    CF_FULL_CLIP  = 2,
+    CF_GENITAL    = 4,
+    CF_SELF       = 8,
+    CF_SHAFT_GRIP = 16,
+    CF_BREAST     = 32,  // Runtime-derived from action name table (gropingbreast/boobjob/titfuck/gropingchest) — zero re-bake!
+};
 
-static constexpr uint32_t kFileVersion = 1;
+static constexpr uint32_t kFileVersion = 2;
 static constexpr int      kMaxSlots    = 8;   // actor slots per scene, as skel::kMaxActors
 static constexpr int      kHandSegs    = 16;  // == skel::kPartnerSegCount
 static constexpr int      kSegCount    = 18;  // + L/R foot
@@ -71,7 +78,7 @@ inline std::unique_ptr<Database> parse(const std::vector<char>& d) {
     Header h{};
     if (d.size() < sizeof(h)) return nullptr;
     std::memcpy(&h, d.data(), sizeof(h));
-    if (std::memcmp(h.magic, "OCTK", 4) != 0 || h.version != kFileVersion) return nullptr;
+    if (std::memcmp(h.magic, "OCTK", 4) != 0 || h.version < 1 || h.version > kFileVersion) return nullptr;
     const uint64_t need = sizeof(h) + uint64_t{h.speeds} * sizeof(SpeedRec) + uint64_t{h.actors} * sizeof(ActorRec) +
                           uint64_t{h.contacts} * sizeof(Contact) + h.nameBytes;
     if (need != d.size()) return nullptr;
@@ -93,9 +100,35 @@ inline std::unique_ptr<Database> parse(const std::vector<char>& d) {
     take(ac);
     take(db->contacts);
 
-    for (const Contact& c : db->contacts) {
+    // Derive CF_BREAST (bit 5) directly from the embedded null-separated action name table (zero file format change!)
+    bool isBreastAct[256] = {};
+    if (h.nameBytes > 0) {
+        const char* nmEnd = p + h.nameBytes;
+        const char* cur   = p;
+        int         actId = 0;
+        while (cur < nmEnd && actId < 256) {
+            const char* z = cur;
+            while (z < nmEnd && *z != '\0') ++z;
+            std::string nm(cur, static_cast<size_t>(z - cur));
+            for (char& ch : nm) if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+            if (nm.find("gropingbreast") != std::string::npos ||
+                nm.find("gropingchest")  != std::string::npos ||
+                nm.find("boobjob")       != std::string::npos ||
+                nm.find("titfuck")       != std::string::npos ||
+                nm.find("titjob")        != std::string::npos) {
+                isBreastAct[actId] = true;
+            }
+            cur = (z < nmEnd) ? (z + 1) : nmEnd;
+            ++actId;
+        }
+    }
+
+    for (Contact& c : db->contacts) {
         if (c.effector() >= EFF_COUNT || c.target() >= kMaxSlots || c.segment >= kSegCount) return nullptr;
         if (c.effector() <= EFF_R_HAND && c.segment >= kHandSegs) return nullptr;
+        if (c.effector() <= EFF_R_HAND && (c.flags & CF_ACTION) != 0 && isBreastAct[c.action]) {
+            c.flags |= CF_BREAST;
+        }
     }
     db->keys.reserve(h.speeds);
     db->tracks.resize(h.speeds);
@@ -233,7 +266,20 @@ inline int gatherHandTargets(const StateT& st, int actorIdx, int actorCount, int
         if (elapsed >= 0.0f && elapsed < me.fadeDurationSec) alpha = elapsed / me.fadeDurationSec;
     }
     add(me.contactTrack, me.sceneSlot, clipSec, me.looping, alpha, 2, false);
-    if (alpha < 1.0f) add(me.prevContactTrack, me.prevSceneSlot, me.prevClipTime, false, 1.0f - alpha, 1, true);
+    if (alpha < 1.0f && me.prevContactTrack) {
+        const float fadeElapsed = std::max(0.0f, static_cast<float>(nowSec - me.fadeStartQpcSec));
+        const float prevSpd     = (me.playing && me.speed > 0.0f) ? me.speed : 0.0f;
+        float       prevSec     = me.prevClipTime + fadeElapsed * prevSpd;
+        const bool  prevLoop    = me.prevClip ? me.prevClip->isLooping() : false;
+        const float prevDur     = me.prevClip ? me.prevClip->duration() : 0.0f;
+        if (prevLoop && prevDur > 1e-4f) {
+            prevSec = std::fmod(prevSec, prevDur);
+            if (prevSec < 0.0f) prevSec += prevDur;
+        } else if (prevDur > 1e-4f) {
+            prevSec = std::clamp(prevSec, 0.0f, prevDur);
+        }
+        add(me.prevContactTrack, me.prevSceneSlot, prevSec, prevLoop, 1.0f - alpha, 1, true);
+    }
     return n;
 }
 

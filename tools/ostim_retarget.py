@@ -574,7 +574,12 @@ def align_group_stage(
     if preserve_near_zero_floor and -0.08 <= z_min <= 0.12:
         dz = 0.0
     else:
-        dz = float(target_floor_z) - z_min
+        # When lowest support is a lying pelvis/calf bone center (all actors have pelvis < 0.45m),
+        # keep a small 0.035m soft-tissue cushion above target_floor_z so lying backs/hips don't sink into the floor.
+        all_pelv_z = np.concatenate([p[:, 2] for p in pelvis_pos_by_actor], axis=0)
+        is_lying = bool(all_pelv_z.size > 0 and float(np.nanmedian(all_pelv_z)) < 0.45)
+        cushion = 0.035 if (is_lying and target_floor_z < 0.01) else 0.0
+        dz = float(target_floor_z) + cushion - z_min
 
     shift = np.array([-float(xy_med[0]), -float(xy_med[1]), dz], dtype=np.float64)
     shifted = [p + shift[None, :] for p in pelvis_pos_by_actor]
@@ -758,8 +763,27 @@ def write_pack_scenes_and_hubs(
                             "priority": 1000,
                         })
 
+                _ROLE_SEXES: Dict[str, Tuple[str, ...]] = {
+                    "solo_f": ("female",),
+                    "solo_m": ("male",),
+                    "mf":     ("male", "female"),
+                    "ff":     ("female", "female"),
+                    "mm":     ("male", "male"),
+                    "mff":    ("male", "female", "female"),
+                    "mmf":    ("male", "male", "female"),
+                    "fff":    ("female", "female", "female"),
+                    "mmm":    ("male", "male", "male"),
+                    "4p":     ("male", "male", "male", "female"),
+                }
+                role_sex_tuple = _ROLE_SEXES.get(role)
                 sample_actors = [
-                    {"intendedSex": a.get("intendedSex", "female" if i == 1 else "male"), "feetOnGround": True}
+                    {
+                        "intendedSex": (
+                            a.get("intendedSex")
+                            or (role_sex_tuple[i] if role_sex_tuple and i < len(role_sex_tuple) else ("female" if i == 1 else "male"))
+                        ),
+                        "feetOnGround": True,
+                    }
                     for i, a in enumerate(group[0][1].get("actors") or [])
                 ]
                 hub_obj: Dict[str, Any] = {

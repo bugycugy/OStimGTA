@@ -964,6 +964,8 @@ def resolve_fk_and_slots(
             if nm and nm not in name_to_idx:
                 name_to_idx[nm] = idx
     has_names = bool(name_to_idx)
+    # Track indices that have an explicit bone name in annotation_track_names
+    named_indices = set(name_to_idx.values())
     all_tracks_named = (n_tracks > 0 and len(name_to_idx) == n_tracks)
 
     key_to_track: Dict[str, int] = {}
@@ -977,7 +979,7 @@ def resolve_fk_and_slots(
                 if c in name_to_idx:
                     tidx = name_to_idx[c]
                     break
-        if tidx is None and not all_tracks_named and def_idx < n_tracks:
+        if tidx is None and not all_tracks_named and def_idx < n_tracks and def_idx not in named_indices:
             tidx = def_idx
         if tidx is not None:
             key_to_track[key] = tidx
@@ -993,7 +995,7 @@ def resolve_fk_and_slots(
                 if c in name_to_idx:
                     tidx = name_to_idx[c]
                     break
-        if tidx is None and not all_tracks_named and def_idx < n_tracks:
+        if tidx is None and not all_tracks_named and def_idx < n_tracks and def_idx not in named_indices:
             tidx = def_idx
         if tidx is not None:
             key_to_track[sname] = tidx
@@ -2485,15 +2487,22 @@ def run_conversion(
     log(f"      {'Pack':<12s} | {'Clips':>6s} | {'Scenes':>6s} | {'1P':>4s} | {'2P':>5s} | {'3P':>4s} | {'4P':>4s} | {'5P+':>4s} | {'Furn':>5s} | {'Trans':>5s}")
     log("      " + "-" * 78)
     final_pack_clips = Counter(m.get("pack", "OStim") for m in manifest_anims.values())
-    # Identify external-format packs (Sims 4 WW / VaM) that are converted in Step 6b
+    enabled_check = {str(x).strip().lower() for x in enabled_list} if enabled_list is not None else None
+    # Identify enabled external-format packs (Sims 4 WW / VaM) that will be converted in Step 6b
     ext_pack_labels: Set[str] = set()
     if packs_dir_abs and GENERIC_PACKS:
         for pack_label, folder in GENERIC_PACKS:
+            if enabled_check is not None and pack_label.lower() not in enabled_check:
+                continue
             ww_f, vam_f = scan_external_pack_files(os.path.join(packs_dir_abs, folder))
             if ww_f or vam_f:
                 ext_pack_labels.add(pack_label)
+    disabled_packs: List[str] = []
     for p in PACK_ORDER:
         ps = pack_stats.get(p, {"total": 0, "1P": 0, "2P": 0, "3P": 0, "4P": 0, "5P+": 0, "furniture": 0, "transitions": 0})
+        if enabled_check is not None and p.lower() not in enabled_check and ps["total"] == 0 and final_pack_clips[p] == 0:
+            disabled_packs.append(p)
+            continue
         if ps["total"] == 0 and final_pack_clips[p] == 0 and p in ext_pack_labels:
             log(f"      {p:<12s} | (external WW/VaM pack — converted in step [6b] below)")
             continue
@@ -2501,6 +2510,8 @@ def run_conversion(
             f"      {p:<12s} | {final_pack_clips[p]:6d} | {ps['total']:6d} | {ps['1P']:4d} | {ps['2P']:5d} | "
             f"{ps['3P']:4d} | {ps['4P']:4d} | {ps['5P+']:4d} | {ps['furniture']:5d} | {ps['transitions']:5d}"
         )
+    if disabled_packs:
+        log(f"      Unchecked / disabled packs (skipped): {', '.join(disabled_packs)}")
     log("")
     prog("scenes", 1, 1, f"Emitted {total_playable:,} scenes")
 
@@ -2516,7 +2527,6 @@ def run_conversion(
         log("")
 
     # Clear per-pack diagnostics for any enabled pack that produced 0 playable scenes
-    enabled_check = {str(x).strip().lower() for x in enabled_list} if enabled_list is not None else None
     for p in PACK_ORDER:
         if enabled_check is not None and p.lower() not in enabled_check:
             continue
