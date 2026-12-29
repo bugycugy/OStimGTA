@@ -1,6 +1,6 @@
 // src/undress_metaped.h — Safe GTA VI (1.0.2.1 / VODKA) MetaPed undress/redress & skin-matched anatomy.
 // Reuses verified RVAs, struct offsets, State-7 streaming protection, donor pinning, and hole-free
-// stripping rules from BodyDetails.cpp & MODDING_GUIDE.md.
+// stripping rules from MODDING_GUIDE.md.
 // All SEH (__try/__except) is strictly isolated in pure-C guardedXxx() helpers (zero C++ destructors).
 #pragma once
 
@@ -622,7 +622,7 @@ inline bool patchIntimateGate() {
     if (!g_base || !kGateRva || !readable(g_base + kGateRva, sizeof(kGateSig))) return false;
     uint8_t* p = reinterpret_cast<uint8_t*>(g_base + kGateRva);
 
-    // Idempotent if BodyDetails.asi already patched 0x03E49960 -> 31 C0 C3
+    // Idempotent if an external anatomy mod already patched 0x03E49960 -> 31 C0 C3
     if (std::memcmp(p, kGatePatch, 3) == 0 &&
         std::memcmp(p + 3, kGateSig + 3, sizeof(kGateSig) - 3) == 0) {
         g_gatePatched   = true;
@@ -635,7 +635,7 @@ inline bool patchIntimateGate() {
     DWORD oldProt = 0;
     if (!VirtualProtect(p, 16, PAGE_EXECUTE_READWRITE, &oldProt)) return false;
 
-    // Atomic 32-bit CAS preserving byte 3 (0x48) — safe against concurrent execution / BodyDetails race.
+    // Atomic 32-bit CAS preserving byte 3 (0x48) — safe against concurrent execution / sibling mod race.
     volatile LONG* slot = reinterpret_cast<volatile LONG*>(p);
     LONG origDw = 0;
     std::memcpy(&origDw, p, 4);
@@ -2048,7 +2048,7 @@ inline void applyMatchedAnatomy(const Ped& p, bool isFemale, bool isPlayer,
                     }
                 }
             } else {
-                // Auto (-1): only roll pubic hair when we newly equipped genitals (never override BodyDetails shaved setting)
+                // Auto (-1): only roll pubic hair when we newly equipped genitals (never override external shaved setting)
                 if (!hadGenitals && !hasCategory(w, kCatGenitalHair) && !hasCategory(w, kCatBodyHair)) {
                     const uint64_t roll = (seed >> 23) % 100;
                     if (roll >= 25 && roll < 50) {
@@ -2896,7 +2896,7 @@ inline int undressPed(Ped ped, uint32_t skyrimSlotMask, bool fullStrip, bool app
     }
     if (!initMetaPed() || !g_canRemove) return 0;
 
-    // Safely patch censor gate 0x03E49960 on first strip (idempotent if BodyDetails.asi already patched it)
+    // Safely patch censor gate 0x03E49960 on first strip (idempotent if another mod already patched it)
     patchIntimateGate();
 
     std::vector<WornItem> worn;
@@ -3009,7 +3009,7 @@ inline int undressPed(Ped ped, uint32_t skyrimSlotMask, bool fullStrip, bool app
                 it->second.enforceAttempts  = 0;
             }
         }
-        return 0;  // Already stripped & anatomy present (e.g. by BodyDetails) — zero WAITs
+        return 0;  // Already stripped & anatomy present (e.g. by another mod) — zero WAITs
     }
 
     // Wait for any in-flight RAGE GPU MetaPed composite build to finish before mutating
@@ -3967,7 +3967,7 @@ inline int redressPed(Ped ped) {
     // Remove anatomy pieces that OStimGTA itself added (saved.addedAnatomyCats), plus male
     // genitals when restoring lower garments so an equipped penis never clips through shorts/pants.
     // NEVER strip pre-existing female nipples/areolas/genitals that were already on the ped before
-    // OStimGTA undressed them (e.g. Lucia's vanilla MetaPed / BodyDetails anatomy), otherwise
+    // OStimGTA undressed them (e.g. Lucia's vanilla MetaPed / external anatomy), otherwise
     // nipple meshes and textures vanish until the player reloads the outfit in a car.
     bool restoringLower = false;
     for (const auto& sp : saved.removedItems) {
@@ -4974,7 +4974,7 @@ inline void forgetSavedWardrobe(Ped ped) {
 }
 
 // Live MetaPed check (cached ~400 ms per ped) for whether the ped's lower body is currently
-// uncovered — catches actors undressed externally by other mods (e.g. BodyDetails / Kerosene /
+// uncovered — catches actors undressed externally by other mods (e.g. external anatomy mods / Kerosene /
 // wardrobe mods) even when OStimGTA's own Auto-Undress is off or hasn't run yet.
 inline bool isPedLowerUndressedCached(Ped ped) {
     using namespace metaped_detail;

@@ -1387,7 +1387,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     /* SetPartialUndress */
     {"Partial undressing", "Déshabillage partiel", "Teilweises Ausziehen", "Spogliazione parziale", "Desvestido parcial", "Despir parcialmente", "Częściowe rozbieranie", "Частичное раздевание", "부분 탈의", "部分脱衣", "部分脱衣", "部分脫衣"},
     /* SetApplyAnatomy */
-    {"Anatomy (BodyDetails)", "Anatomie (BodyDetails)", "Anatomie (BodyDetails)", "Anatomia (BodyDetails)", "Anatomía (BodyDetails)", "Anatomia (BodyDetails)", "Anatomia (BodyDetails)", "Анатомия (BodyDetails)", "신체 디테일 (BodyDetails)", "ボディ詳細 (BodyDetails)", "身体细节 (BodyDetails)", "身體細節 (BodyDetails)"},
+    {"Anatomy", "Anatomie", "Anatomie", "Anatomia", "Anatomía", "Anatomia", "Anatomia", "Анатомия", "신체 디테일", "ボディ詳細", "身体细节", "身體細節"},
     /* SetRedressOnEnd */
     {"Redress on end", "Rhabiller à la fin", "Am Ende anziehen", "Rivesti alla fine", "Vestir al terminar", "Vestir ao encerrar", "Ubierz na końcu", "Одевать при завершении", "종료 시 착의", "終了時に着衣", "结束时穿回衣物", "結束時穿回衣物"},
     /* SetNoDirt */
@@ -3842,8 +3842,8 @@ inline const char* settingDesc(Str id) {
             return ru ? "Снимает только нужную для текущей позы одежду (верх или низ), а не всё сразу."
                       : "Removes only clothes needed for the current pose instead of everything.";
         case Str::SetApplyAnatomy:
-            return ru ? "Включает соски и гениталии (BodyDetails) при раздевании и спавне."
-                      : "Applies nipples and genitals (BodyDetails) when undressed.";
+            return ru ? "Включает соски и гениталии при раздевании и спавне."
+                      : "Applies nipples and genitals when undressed.";
         case Str::SetExcDecayRate:
             return ru ? "Как быстро падает шкала возбуждения в паузах и спокойных позах."
                       : "How fast excitement drops during pauses or idle poses.";

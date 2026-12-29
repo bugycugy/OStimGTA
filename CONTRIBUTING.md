@@ -20,7 +20,7 @@ Before contributing, please keep these project rules in mind:
 
 - **Bug fixes** in the C++ plugin (`src/`), Linux PengVIn host (`pengvin/`), or Python installer/converter tools (`tools/`).
 - **UI Translations & Localization Fixes** in `src/i18n.h` (UTF-8, covering the 12 supported languages or adding new ones).
-- **Compatibility improvements** for **ViceHook**, **VISE**, **PengVIn**, and sibling mods (`Kerosene.asi`, `BodyDetails.asi`, `VISF`, etc.).
+- **Compatibility improvements** for **ViceHook**, **VISE**, **PengVIn**, and sibling mods (`Kerosene.asi`, `VISF`, etc.).
 - **Documentation improvements** in `README.md` or comments.
 - **Unit tests** in `tests/`.
 
