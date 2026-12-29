@@ -118,6 +118,7 @@ constexpr uint64_t GET_MODEL_DIMENSIONS                  = 0x2FAB58182347222Aull
 constexpr uint64_t GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD  = 0x9CE61954D5D63565ull;
 constexpr uint64_t WEAR_METAPED_PIECE                    = 0x33E80177B03DA5B6ull;
 constexpr uint64_t TAKE_OFF_METAPED_ITEM                 = 0xD91AA37E72B91618ull;
+constexpr uint64_t _GET_ITEMSLOT_KIT_FOR_PED             = 0x8822848B713C385Eull;  // (Ped, Hash kit) -> Hash wearable state (0 if not worn)
 constexpr uint64_t IS_PED_READY_TO_RENDER                = 0x273014C35F437051ull;
 constexpr uint64_t _SET_PLAYER_FACIAL_MOOD               = 0x59791CA11BEAE9E6ull;
 constexpr uint64_t _CLEAR_PLAYER_FACIAL_MOOD             = 0xCFD4D778F92C407Cull;
@@ -888,6 +889,10 @@ inline bool takeOffMetaPedItem(Ped ped, uint32_t hash) {
     if (!ped.valid() || !hash || !nativeExists(nid::TAKE_OFF_METAPED_ITEM)) return false;
     vh::invoke<void>(nid::TAKE_OFF_METAPED_ITEM, ped, hash);
     return true;
+}
+inline uint32_t getItemSlotKitForPed(Ped ped, uint32_t kitHash) {
+    if (!ped.valid() || !kitHash || !nativeExists(nid::_GET_ITEMSLOT_KIT_FOR_PED)) return 0u;
+    return static_cast<uint32_t>(vh::invoke<int>(nid::_GET_ITEMSLOT_KIT_FOR_PED, ped, static_cast<int>(kitHash)));
 }
 inline bool isPedReadyToRender(Ped ped) {
     if (!ped.valid()) return false;
