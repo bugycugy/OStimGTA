@@ -677,228 +677,6 @@ def stale_packs_present(mods_dir: str) -> Set[str]:
         return set()
 
 
-# Normalized alias tokens for matching REFERENCE_PACKS against installed scene folders & imported packs
-REFERENCE_PACK_ALIASES: Dict[str, Tuple[str, ...]] = {
-    "OARE": ("oare", "oare_for_ostim_sa"),
-    "SolePurpose": ("solepurpose", "sole_purpose", "sole-purpose"),
-    "Lovemaking": ("lovemaking", "lovemaking_compendium", "lovemaking-compendium"),
-    "NCK30": ("nck30",),
-    "OSex": ("osex", "ostim_osa", "ostim-osa", "skyrim_osex"),
-    "Community": ("community", "ostim_community_resource", "ostim-community-resource"),
-    "FlufyFox": ("flufyfox",),
-    "Mitos": ("mitos",),
-    "Mike24": ("mike24",),
-    "WW_Anarcis": ("anarcis",),
-    "WW_Lupobianco": ("lupobianco",),
-    "WW_Mike24": ("mike24",),
-    "WW_ooOLaLaWorld": ("ooolalaworld", "ooolala"),
-    "WW_Azmodan22": ("azmodan22", "azmodan"),
-    "WW_GreyNaya": ("greynaya",),
-    "WW_SexyLunella": ("sexylunella",),
-    "WW_Nevely42": ("nevely42", "nevely"),
-    "WW_E404P": ("e404p",),
-    "WW_QuinSims": ("quinsims",),
-    "WW_Creamydelicious": ("creamydelicious",),
-    "WW_0nizu": ("0nizu",),
-    "WW_wild_guy": ("wild_guy", "wildguy"),
-    "WW_Fruitydelicious": ("fruitydelicious",),
-    "WW_Khlas": ("khlas",),
-    "Billyy": ("billyy", "billyys"),
-    "Leito": ("leito", "leitos"),
-    "Nibbles": ("nibbles", "nibble"),
-    "Anub": ("anub", "anubs"),
-}
-
-_WW_INDICATOR_TOKENS = {"ww", "wicked", "wickedwhims", "sims4", "ts4"}
-
-
-def _norm_pack_tokens(text: str) -> Set[str]:
-    low = (text or "").lower()
-    toks = {t for t in re.split(r"[^a-z0-9]+", low) if t}
-    compact = re.sub(r"[^a-z0-9]+", "", low)
-    if compact:
-        toks.add(compact)
-    return toks
-
-
-def _text_matches_alias(text: str, alias: str) -> bool:
-    if not text or not alias:
-        return False
-    low = text.lower()
-    al = alias.lower()
-    al_compact = re.sub(r"[^a-z0-9]+", "", al)
-    toks = _norm_pack_tokens(low)
-    if al in toks or (al_compact and al_compact in toks):
-        return True
-    # Boundary-aware substring match for compound names like "Anarcis_Animations_v2" or "Azmodan22-Gold"
-    al_re = re.escape(al).replace(r"\_", r"[\s_-]*").replace(r"\-", r"[\s_-]*")
-    if re.search(rf"(?:^|[^a-z0-9]){al_re}(?:s)?(?:$|[^a-z0-9])", low):
-        return True
-    if al_compact and len(al_compact) >= 5:
-        compact_text = re.sub(r"[^a-z0-9]+", "", low)
-        if al_compact in compact_text:
-            return True
-    return False
-
-
-def _folder_has_ww_scenes(mods_dir: str, folder_name: str) -> bool:
-    if not mods_dir or not folder_name:
-        return False
-    scene_dir = os.path.join(mods_dir, "OStimGTA", "data", "scenes", folder_name)
-    if not os.path.isdir(scene_dir):
-        return False
-    try:
-        for _, _, files in os.walk(scene_dir):
-            for fn in files:
-                fl = fn.lower()
-                if fl.endswith(".json"):
-                    return fl.startswith("ww_")
-    except OSError:
-        pass
-    return False
-
-
-def _candidate_is_ww(pack_id: str, title: str, archive: str, repo: str, mods_dir: str) -> bool:
-    if repo:
-        return False
-    if archive and os.path.splitext(archive)[1].lower() == ".package":
-        return True
-    if pack_id.lower().startswith("ww_"):
-        return True
-    toks = _norm_pack_tokens(" ".join([pack_id, title, os.path.basename(archive) if archive else ""]))
-    if toks & _WW_INDICATOR_TOKENS:
-        return True
-    return _folder_has_ww_scenes(mods_dir, pack_id)
-
-
-def get_all_installed_scene_folders(mods_dir: str) -> Set[str]:
-    """Return every pack folder under <mods>/OStimGTA/data/scenes/ that contains at least one .json file."""
-    if not mods_dir:
-        return set()
-    out_dir = os.path.join(mods_dir, "OStimGTA")
-    if not os.path.isfile(os.path.join(out_dir, "animations", "manifest.json")):
-        return set()
-    scenes_root = os.path.join(out_dir, "data", "scenes")
-    found: Set[str] = set()
-    if not os.path.isdir(scenes_root):
-        return found
-    try:
-        for entry in os.listdir(scenes_root):
-            sub = os.path.join(scenes_root, entry)
-            if not os.path.isdir(sub):
-                continue
-            has_json = False
-            for _, _, files in os.walk(sub):
-                if any(fn.lower().endswith(".json") for fn in files):
-                    has_json = True
-                    break
-            if has_json:
-                found.add(entry)
-    except OSError:
-        pass
-    return found
-
-
-def match_reference_pack_status(
-    ref: ReferencePack,
-    mods_dir: str,
-    imported_records: Optional[List[Dict[str, object]]] = None,
-    installed_ids: Optional[Set[str]] = None,
-    scene_folders: Optional[Set[str]] = None,
-) -> Tuple[str, str, Set[str]]:
-    """Match a read-only ReferencePack against currently installed & imported packs.
-
-    Returns (state, detail, matched_repos_lower) where state is:
-      - 'installed' : installed on disk in <mods>/OStimGTA/data/scenes/
-      - 'partial'   : multi-repo pack with 1..N-1 sub-repos installed (detail='k/N')
-      - 'queued'    : imported into launcher list but not yet installed in current mods_dir
-      - ''          : not installed / not imported
-    """
-    recs = load_imported_packs() if imported_records is None else imported_records
-    inst_known = get_installed_packs(mods_dir) if installed_ids is None else installed_ids
-    folders = get_all_installed_scene_folders(mods_dir) if scene_folders is None else scene_folders
-    inst_low = {p.lower() for p in inst_known} | {f.lower() for f in folders}
-
-    ref_is_ww = ref.pack_id.startswith("WW_") or ("wicked.cc" in (ref.page_url or "").lower())
-    aliases = REFERENCE_PACK_ALIASES.get(ref.pack_id, (ref.pack_id.lower(),))
-    needs_ww_disambig = ref.pack_id in ("Mike24", "WW_Mike24")
-
-    # 1. Exact GitHub repository matching (handles single- and multi-repo reference entries)
-    if ref.repos:
-        ref_repos_low = [r.lower() for r in ref.repos]
-        inst_repos: Set[str] = set()
-        queued_repos: Set[str] = set()
-        for r_orig, r_low in zip(ref.repos, ref_repos_low):
-            repo_short = r_orig.split("/")[-1].lower()
-            for rec in recs:
-                rec_repo = str(rec.get("repo") or "").strip().lower()
-                rec_pid = str(rec.get("pack_id") or "")
-                if rec_repo == r_low:
-                    if rec_pid.lower() in inst_low:
-                        inst_repos.add(r_low)
-                    else:
-                        queued_repos.add(r_low)
-            if r_low not in inst_repos:
-                # Also check direct folder match for the repo stem (legacy installs without imported_packs.json)
-                stem_short = re.sub(r"(?i)[-_]*(port[-_]*to|for)[-_]*ostim([-_]*(sa|se|standalone|ng))?$", "", repo_short)
-                stem_short = re.sub(r"[^a-z0-9_-]+", "_", stem_short).strip("_-")
-                for fl in inst_low:
-                    if fl == repo_short or (stem_short and fl == stem_short):
-                        inst_repos.add(r_low)
-                        break
-
-        if len(ref.repos) > 1:
-            if len(inst_repos) >= len(ref.repos):
-                return ("installed", "", inst_repos)
-            if len(inst_repos) > 0:
-                return ("partial", f"{len(inst_repos)}/{len(ref.repos)}", inst_repos)
-            if len(queued_repos) > 0:
-                det = f"{len(queued_repos)}/{len(ref.repos)}" if len(queued_repos) < len(ref.repos) else ""
-                return ("queued", det, queued_repos)
-        else:
-            if inst_repos:
-                return ("installed", "", inst_repos)
-            if queued_repos:
-                return ("queued", "", queued_repos)
-
-    # 2. Alias matching against imported records (GitHub or local archive)
-    matched_inst = False
-    matched_queued = False
-    for rec in recs:
-        rec_pid = str(rec.get("pack_id") or "")
-        rec_title = str(rec.get("title") or "")
-        rec_arc = str(rec.get("archive") or "")
-        rec_repo = str(rec.get("repo") or "")
-        if needs_ww_disambig:
-            cand_ww = _candidate_is_ww(rec_pid, rec_title, rec_arc, rec_repo, mods_dir)
-            if cand_ww != ref_is_ww:
-                continue
-        elif ref_is_ww and rec_repo:
-            # Sims 4 WW reference packs are local archives, not Skyrim GitHub repos
-            continue
-        blob = " ".join([rec_pid, rec_title, os.path.splitext(os.path.basename(rec_arc))[0] if rec_arc else "", rec_repo])
-        if any(_text_matches_alias(blob, al) for al in aliases):
-            if rec_pid.lower() in inst_low:
-                matched_inst = True
-                break
-            matched_queued = True
-
-    if matched_inst:
-        return ("installed", "", set())
-
-    # 3. Alias matching against actual installed scene folders on disk (catches legacy/manual installs)
-    for fld in folders:
-        if needs_ww_disambig:
-            if _folder_has_ww_scenes(mods_dir, fld) != ref_is_ww:
-                continue
-        if any(_text_matches_alias(fld, al) for al in aliases):
-            return ("installed", "", set())
-
-    if matched_queued:
-        return ("queued", "", set())
-    return ("", "", set())
-
-
 def disable_sibling_duplicate_asi(mods_dir: str) -> Optional[Tuple[str, str]]:
     """If installing into <runner>\\mods\\ (or plugins\\) and a stale OStimGTA.asi also exists
     in the sibling plugins\\ (or mods\\) folder, rename the sibling copy to .duplicate_bak
@@ -1356,13 +1134,6 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "badge_gh": "GitHub 1-Click",
         "badge_local": "Локальный ZIP",
         "badge_manual": "Nexus / ZIP",
-        "status_installed": "Установлен",
-        "status_not_installed": "Не установлен",
-        "badge_installed": "✓ Установлен",
-        "badge_queued": "• Ожидает установки",
-        "badge_partial": "◐ Установлено {detail}",
-        "link_copied_installed": "Ссылка скопирована (пак уже установлен): {url}",
-        "tip_already_installed": "Пак уже установлен. Нажмите, чтобы скопировать ссылку (например, для проверки обновлений).",
         "btn_pick_zip": ".zip/.7z",
         "btn_page": "↗",
         "tip_pick_zip": "Указать локальный архив или пак (.zip / .7z / .package / .var / .bvh)",
@@ -1500,13 +1271,6 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "badge_gh": "GitHub 1-Click",
         "badge_local": "Local ZIP",
         "badge_manual": "Nexus / ZIP",
-        "status_installed": "Installed",
-        "status_not_installed": "Not installed",
-        "badge_installed": "✓ Installed",
-        "badge_queued": "• Pending install",
-        "badge_partial": "◐ {detail} installed",
-        "link_copied_installed": "Link copied (pack already installed): {url}",
-        "tip_already_installed": "This pack is already installed. Click to copy the link (e.g. to check for updates).",
         "btn_pick_zip": ".zip/.7z",
         "btn_page": "↗",
         "tip_pick_zip": "Pick a local pack (.zip / .7z / .package / .var / .bvh)",
@@ -2989,7 +2753,6 @@ class OStimLauncherApp:
         self._dirty_packs: Set[str] = set()        # pack_ids explicitly imported/re-picked this session
         self.pack_row_widgets: Dict[str, Dict[str, object]] = {}
         self._row_frames_order: List[Tuple[str, tk.Widget]] = []
-        self._ref_states: Dict[str, Tuple[str, str, Set[str]]] = {}
         self._rebuilding_packs = False
         self._rebuilding_audio = False
         self._last_pack_sr: Optional[Tuple[int, int]] = None
@@ -3017,7 +2780,6 @@ class OStimLauncherApp:
         self._sync_packs_from_mods_dir()
         self._refresh_texts()
         self._refresh_env_indicators()
-        self._refresh_pack_statuses()
         self._refresh_cache_button()
 
         self.mods_dir_var.trace_add("write", lambda *_: self._on_mods_dir_changed())
@@ -3594,7 +3356,6 @@ class OStimLauncherApp:
 
             mods_dir = self.mods_dir_var.get().strip()
             installed = list_installed_voice_packs(mods_dir)
-            installed_voice_names = {str(vp["name"]).lower() for vp in installed}
             base_actor_dir = os.path.join(mods_dir, "OStimGTA", "sounds", "actor") if mods_dir else ""
             base_f, base_m, base_tot = _count_wavs_in_tree(base_actor_dir)
 
@@ -3658,22 +3419,13 @@ class OStimLauncherApp:
                     row_bg = BG_INPUT if idx % 2 == 0 else "#151822"
                     row = tk.Frame(self.audio_inner, bg=row_bg, padx=8, pady=5)
                     row.pack(fill="x")
-                    ap_installed = (
-                        ap.pack_id.lower() in installed_voice_names
-                        or (ap.repo and ap.repo.split("/")[-1].lower() in installed_voice_names)
-                    )
-                    tk.Label(row, text="✓" if ap_installed else "●", bg=row_bg, fg=COLOR_GREEN,
-                             font=("Segoe UI", 8, "bold" if ap_installed else "normal"), width=2).pack(side="left")
+                    tk.Label(row, text="●", bg=row_bg, fg=COLOR_GREEN,
+                             font=("Segoe UI", 8), width=2).pack(side="left")
                     nb = tk.Frame(row, bg=row_bg)
                     nb.pack(side="left", fill="x", expand=True)
                     title = ap.display_ru if self.lang == "ru" else ap.display_en
                     note = ap.note_ru if self.lang == "ru" else ap.note_en
-                    trow = tk.Frame(nb, bg=row_bg)
-                    trow.pack(fill="x")
-                    tk.Label(trow, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(side="left")
-                    if ap_installed:
-                        tk.Label(trow, text=self.tr("badge_installed"), bg="#143326", fg=COLOR_GREEN,
-                                 font=("Segoe UI", 8, "bold"), padx=6, pady=0).pack(side="left", padx=(8, 0))
+                    tk.Label(nb, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(fill="x")
                     if note:
                         tk.Label(nb, text=note, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
                                  anchor="w", justify="left", wraplength=540).pack(fill="x")
@@ -3694,21 +3446,14 @@ class OStimLauncherApp:
                     row_bg = BG_INPUT if idx % 2 == 0 else "#151822"
                     row = tk.Frame(self.audio_inner, bg=row_bg, padx=8, pady=5)
                     row.pack(fill="x")
-                    ap_installed = any(ap.pack_id.lower() in vn for vn in installed_voice_names)
-                    tk.Label(row, text="✓" if ap_installed else "●", bg=row_bg,
-                             fg=COLOR_GREEN if ap_installed else COLOR_AMBER,
-                             font=("Segoe UI", 8, "bold" if ap_installed else "normal"), width=2).pack(side="left")
+                    tk.Label(row, text="●", bg=row_bg, fg=COLOR_AMBER,
+                             font=("Segoe UI", 8), width=2).pack(side="left")
                     nb = tk.Frame(row, bg=row_bg)
                     nb.pack(side="left", fill="x", expand=True)
                     title = ap.display_ru if self.lang == "ru" else ap.display_en
                     note = ap.note_ru if self.lang == "ru" else ap.note_en
                     tag = ap.tag_ru if self.lang == "ru" else ap.tag_en
-                    trow = tk.Frame(nb, bg=row_bg)
-                    trow.pack(fill="x")
-                    tk.Label(trow, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(side="left")
-                    if ap_installed:
-                        tk.Label(trow, text=self.tr("badge_installed"), bg="#143326", fg=COLOR_GREEN,
-                                 font=("Segoe UI", 8, "bold"), padx=6, pady=0).pack(side="left", padx=(8, 0))
+                    tk.Label(nb, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(fill="x")
                     if note:
                         tk.Label(nb, text=note, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
                                  anchor="w", justify="left", wraplength=520).pack(fill="x")
@@ -4008,19 +3753,12 @@ class OStimLauncherApp:
                     idx += 1
         finally:
             self._rebuilding_packs = False
-        self._refresh_pack_statuses()
         self._restore_pack_scroll_anchor(anchor)
 
-    def _copy_link(self, url: str, row_key: Optional[str] = None) -> None:
+    def _copy_link(self, url: str) -> None:
         self.root.clipboard_clear()
         self.root.clipboard_append(url)
-        already = False
-        if row_key:
-            st = self._ref_states.get(row_key)
-            if st and st[0] == "installed":
-                already = True
-        msg_key = "link_copied_installed" if already else "link_copied"
-        self.status_var.set(self.tr(msg_key, url=url))
+        self.status_var.set(self.tr("link_copied", url=url))
 
     def _install_edit_shortcuts(self) -> None:
         """Ctrl+V/C/X/A by physical key (Tk ignores them on a Cyrillic layout) + right-click menu in entries."""
@@ -4242,16 +3980,12 @@ class OStimLauncherApp:
 
         name_box = tk.Frame(row, bg=row_bg)
         name_box.pack(side="left", fill="x", expand=True)
-        title_row = tk.Frame(name_box, bg=row_bg)
-        title_row.pack(fill="x")
         name = pk.display_ru if self.lang == "ru" else pk.display_en
-        lbl_name = tk.Label(title_row, text=name, bg=row_bg,
+        lbl_name = tk.Label(name_box, text=name, bg=row_bg,
                             fg=TEXT_SECONDARY if (is_info and tier == 4) else TEXT_PRIMARY,
                             font=("Segoe UI Semibold" if getattr(pk, "required", False) else "Segoe UI", 9),
                             anchor="w")
-        lbl_name.pack(side="left")
-        lbl_badge = tk.Label(title_row, text="", bg=row_bg, fg=COLOR_GREEN,
-                             font=("Segoe UI", 8, "bold"), padx=6, pady=0)
+        lbl_name.pack(fill="x")
         if is_info:
             note_txt = pk.note_ru if self.lang == "ru" else pk.note_en
         else:
@@ -4269,7 +4003,7 @@ class OStimLauncherApp:
         lbl_meta.pack(side="left", padx=(4, 8))
 
         btn_zip = None  # local archives go through the importer at the top
-        sub_repo_labels: Dict[str, tk.Label] = {}
+        # no status column: the list only shows what is there
 
         install_link = tier == 1 or (tier == 0 and getattr(pk, "tier", 2) == 1)
         if not url:  # imported from a local archive: nothing to copy, keep the column width
@@ -4277,9 +4011,8 @@ class OStimLauncherApp:
             spacer.configure(width=24, state="disabled", bg=row_bg, relief="flat", cursor="arrow")
             spacer.pack(side="left")
             self.pack_row_widgets[row_key] = {
-                "frame": outer_frame, "dot": dot, "tier_col": tier_col, "name": lbl_name,
-                "badge": lbl_badge, "meta": lbl_meta, "btn_zip": None, "btn_git": None,
-                "is_ref": is_info, "pk": pk, "row_bg": row_bg, "sub_repos": sub_repo_labels,
+                "frame": outer_frame, "dot": dot, "name": lbl_name,
+                "meta": lbl_meta, "btn_zip": None, "btn_git": None,
             }
             self._row_frames_order.append((row_key, outer_frame))
             return
@@ -4298,21 +4031,13 @@ class OStimLauncherApp:
                 lbl = self.tr("btn_git_install" if open_lic else "btn_git_read")
             b = self._make_btn(
                 owner, lbl,
-                lambda u=link, rk=row_key: self._copy_link(u, row_key=rk if is_info else None),
+                lambda u=link: self._copy_link(u),
                 small=True, fg=COLOR_GREEN if open_lic else COLOR_CYAN,
             )
             b.configure(width=24)
             b.pack(side="left")
             tip_key = "tip_nexus_read" if is_nexus else ("tip_wicked_read" if is_wicked else "tip_git_read")
-
-            def _tip_text(k=tip_key, rk=row_key, info_row=is_info) -> str:
-                if info_row:
-                    st = self._ref_states.get(rk)
-                    if st and st[0] == "installed":
-                        return self.tr("tip_already_installed")
-                return self.tr(k)
-
-            ToolTip(b, _tip_text)
+            ToolTip(b, lambda k=tip_key: self.tr(k))
             return b
 
         if len(repos) > 1:
@@ -4322,10 +4047,8 @@ class OStimLauncherApp:
                 sub = tk.Frame(parent, bg=row_bg, padx=8, pady=2)
                 sub.pack(fill="x")
                 tk.Label(sub, text="", bg=row_bg, width=2).pack(side="left")
-                sub_lbl = tk.Label(sub, text="↳  " + r, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
-                                   anchor="w")
-                sub_lbl.pack(side="left", fill="x", expand=True)
-                sub_repo_labels[r.lower()] = sub_lbl
+                tk.Label(sub, text="↳  " + r, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
+                         anchor="w").pack(side="left", fill="x", expand=True)
                 # the open licence is the main repository's; other parts (patches, sources) are read-only links
                 b = git_button(sub, f"https://github.com/{r}", install_link and r.lower() == repo.lower())
                 btn_git = btn_git or b
@@ -4334,9 +4057,8 @@ class OStimLauncherApp:
             btn_git = git_button(row, url)
 
         self.pack_row_widgets[row_key] = {
-            "frame": outer_frame, "dot": dot, "tier_col": tier_col, "name": lbl_name,
-            "badge": lbl_badge, "meta": lbl_meta, "btn_zip": btn_zip, "btn_git": btn_git,
-            "is_ref": is_info, "pk": pk, "row_bg": row_bg, "sub_repos": sub_repo_labels,
+            "frame": outer_frame, "dot": dot, "name": lbl_name,
+            "meta": lbl_meta, "btn_zip": btn_zip, "btn_git": btn_git,
         }
         self._row_frames_order.append((row_key, outer_frame))
 
@@ -4503,7 +4225,6 @@ class OStimLauncherApp:
         self._dirty_packs.add(pk.pack_id)
         self._build_pack_rows()
         self.import_var.set("")
-        self._refresh_pack_statuses()
         self._update_summary()
         self._start_install()
 
@@ -4515,7 +4236,6 @@ class OStimLauncherApp:
         self.lang = "en" if self.lang == "ru" else "ru"
         self._refresh_texts()
         self._refresh_env_indicators()
-        self._refresh_pack_statuses()
         self._refresh_cache_button()
 
     def _refresh_texts(self) -> None:
@@ -4546,7 +4266,6 @@ class OStimLauncherApp:
         self._update_tab_labels()
         self._build_pack_rows()
         self._build_audio_rows()
-        self._refresh_pack_statuses()
 
         if not self.is_running and not self.status_var.get():
             self.status_var.set(self.tr("status_ready"))
@@ -4572,7 +4291,6 @@ class OStimLauncherApp:
     def _on_mods_dir_changed(self) -> None:
         self._sync_packs_from_mods_dir()
         self._refresh_env_indicators()
-        self._refresh_pack_statuses()
         self._build_audio_rows()
 
     def _refresh_env_indicators(self) -> None:
@@ -4632,71 +4350,6 @@ class OStimLauncherApp:
             self.lbl_asi_status.configure(text=self.tr("asi_found_in_mods"), fg=COLOR_GREEN)
         else:
             self.lbl_asi_status.configure(text=self.tr("asi_unavailable"), fg=COLOR_AMBER)
-
-    def _apply_pack_badge(self, badge: tk.Label, state: str, detail: str = "") -> None:
-        if state == "installed":
-            badge.configure(text=self.tr("badge_installed"), bg="#143326", fg=COLOR_GREEN)
-            if not badge.winfo_ismapped():
-                badge.pack(side="left", padx=(8, 0))
-        elif state == "partial":
-            badge.configure(text=self.tr("badge_partial", detail=detail), bg="#2C2514", fg=COLOR_AMBER)
-            if not badge.winfo_ismapped():
-                badge.pack(side="left", padx=(8, 0))
-        elif state == "queued":
-            badge.configure(text=self.tr("badge_queued"), bg="#2C2514", fg=COLOR_AMBER)
-            if not badge.winfo_ismapped():
-                badge.pack(side="left", padx=(8, 0))
-        else:
-            if badge.winfo_ismapped():
-                badge.pack_forget()
-
-    def _refresh_pack_statuses(self) -> None:
-        mods_dir = self.mods_dir_var.get().strip()
-        installed_known = get_installed_packs(mods_dir) if mods_dir else set()
-        scene_folders = get_all_installed_scene_folders(mods_dir) if mods_dir else set()
-        imported_recs = load_imported_packs()
-        self._ref_states = {}
-
-        for pk in PACK_CATALOG:
-            w = self.pack_row_widgets.get(pk.pack_id)
-            if not w:
-                continue
-            installed = bool(mods_dir) and (pk.pack_id in installed_known or is_pack_installed(mods_dir, pk.pack_id))
-            state = "installed" if installed else ("queued" if (pk.generic or pk.required) else "")
-            self._apply_pack_badge(w["badge"], state)  # type: ignore[arg-type]
-            dot: tk.Label = w["dot"]  # type: ignore[assignment]
-            if installed:
-                dot.configure(text="✓", fg=COLOR_GREEN, font=("Segoe UI", 8, "bold"))
-            else:
-                dot.configure(text="●", fg=str(w["tier_col"]), font=("Segoe UI", 8))
-
-        for ref in REFERENCE_PACKS:
-            row_key = f"ref:{ref.pack_id}"
-            w = self.pack_row_widgets.get(row_key)
-            if not w:
-                continue
-            state, detail, matched_repos = match_reference_pack_status(
-                ref, mods_dir, imported_records=imported_recs,
-                installed_ids=installed_known, scene_folders=scene_folders,
-            )
-            self._ref_states[row_key] = (state, detail, matched_repos)
-            self._apply_pack_badge(w["badge"], state, detail)  # type: ignore[arg-type]
-            dot = w["dot"]  # type: ignore[assignment]
-            if state == "installed":
-                dot.configure(text="✓", fg=COLOR_GREEN, font=("Segoe UI", 8, "bold"))
-            elif state == "partial":
-                dot.configure(text="◐", fg=COLOR_AMBER, font=("Segoe UI", 8, "bold"))
-            else:
-                dot.configure(text="●", fg=str(w["tier_col"]), font=("Segoe UI", 8))
-            sub_repos: Dict[str, tk.Label] = w.get("sub_repos") or {}  # type: ignore[assignment]
-            for r_orig in ref.repos:
-                rl = r_orig.lower()
-                slbl = sub_repos.get(rl)
-                if slbl is not None:
-                    if rl in matched_repos:
-                        slbl.configure(text="↳  ✓ " + r_orig, fg=COLOR_GREEN)
-                    else:
-                        slbl.configure(text="↳  " + r_orig, fg=TEXT_SECONDARY)
 
     def _refresh_cache_button(self) -> None:
         sz = compute_dir_size(self.cache_root)
@@ -4946,7 +4599,6 @@ class OStimLauncherApp:
             self.local_archives[pack_id] = os.path.abspath(chosen)
             self.imported.add(pack_id)
             self._dirty_packs.add(pack_id)
-            self._refresh_pack_statuses()
             self._update_summary()
             self._append_log(f"[Local Archive] {pack_id} -> {chosen}")
 
@@ -5549,7 +5201,6 @@ class OStimLauncherApp:
                     self._append_log(f"[Done] {msg}")
                     self._set_controls_busy(False)
                     self._refresh_env_indicators()
-                    self._refresh_pack_statuses()
                     self._refresh_cache_button()
                 elif kind == "done":
                     out_dir, result = payload  # type: ignore
@@ -5560,7 +5211,6 @@ class OStimLauncherApp:
                     self.status_var.set(self.tr("status_done", scenes=scenes, sec=sec))
                     self._set_controls_busy(False)
                     self._refresh_env_indicators()
-                    self._refresh_pack_statuses()
                     self._refresh_cache_button()
                     messagebox.showinfo(
                         self.tr("done_dialog_title"),

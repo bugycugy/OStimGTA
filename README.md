@@ -151,7 +151,7 @@ Menu navigation: Arrow keys, `Enter` — confirm, `Backspace` / `Esc` — back /
 - **Verified Redress & Manual Wardrobe Slot Hold:** Hardened post-scene and manual redress verification and kept manually toggled 1-by-1 Wardrobe slots held during active scenes without enforcement re-stripping them.
 - **Smooth Stage Crossfade & Auto-Next Navigation (Issue #12):** Added automatic Next stage progression and smoothstep crossfade blending between poses/stages.
 - **Scene Sequences Upgrades:** Added armed auto-trim recording, direct queue builder, clip progress HUD, and in-menu tooltips.
-- **Incremental Pack Installer & UX (Issue #14):** Added true incremental pack installs (direct Sims 4 WW / VaM reads without re-downloading OStimNG, incremental OCTK contact merge), installed pack badges, zero-jump anchored scroll, automatic sibling duplicate ASI cleanup, and kept imported packs intact when switching mods folders.
+- **Incremental Pack Installer & UX (Issue #14):** Added true incremental pack installs (direct Sims 4 WW / VaM reads without re-downloading OStimNG, incremental OCTK contact merge), zero-jump anchored scroll, automatic sibling duplicate ASI cleanup, and kept imported packs intact when switching mods folders.
 
 ### v5.8.0.1
 - **Gamepad Menu Selection (A / B / D-Pad) & DualSense Fix:** Switched polling priority to prefer ViceHook 0.3.3+'s getPadState() (never blocked by VH_BLOCK_PAD_NAV, merges XInput + SDL3/PlayStation pads under larp) ahead of direct XInputGetState(). Fixes Xbox controllers being able to open/scroll OStim menus while A/B/D-Pad were eaten by VH_BLOCK_PAD_NAV, and improves out-of-the-box DualSense support under larp.

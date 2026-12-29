@@ -656,47 +656,29 @@ def run_tests() -> None:
         print("[PASS] Test 9: Switching mods_dir (partial or empty) keeps all imported packs active")
 
         # ------------------------------------------------------------------
-        # TEST 10: Reference pack installed/partial/queued matching + Mike24 vs WW_Mike24 disambiguation
+        # TEST 10: No pack install-status badges or reference-pack matching exist
         # ------------------------------------------------------------------
-        ref_by_id = {r.pack_id: r for r in launcher.REFERENCE_PACKS}
-        st_oare, _, repos_oare = launcher.match_reference_pack_status(ref_by_id["OARE"], str(mods_dir))
-        assert st_oare == "installed" and "acepleiades/oare-for-ostim-sa" in repos_oare, f"OARE match failed: {(st_oare, repos_oare)}"
-        st_lmc, _, _ = launcher.match_reference_pack_status(ref_by_id["Lovemaking"], str(mods_dir))
-        assert st_lmc == "installed", f"Lovemaking match failed: {st_lmc}"
-        st_anub, _, _ = launcher.match_reference_pack_status(ref_by_id["Anub"], str(mods_dir))
-        assert st_anub == "", f"Uninstalled Anub falsely matched: {st_anub}"
-
-        # Multi-repo OSex: 1 of 3 installed -> partial ("1/3"), all 3 -> installed
-        osex_mods = tmp_root / "mods_osex"
-        (osex_mods / "OStimGTA" / "animations").mkdir(parents=True, exist_ok=True)
-        (osex_mods / "OStimGTA" / "animations" / "manifest.json").write_text("{}", encoding="utf-8")
-        (osex_mods / "OStimGTA" / "data" / "scenes" / "OStim-OSA-animations-port").mkdir(parents=True, exist_ok=True)
-        (osex_mods / "OStimGTA" / "data" / "scenes" / "OStim-OSA-animations-port" / "s1.json").write_text("{}", encoding="utf-8")
-        osex_recs_1 = [{"pack_id": "OStim-OSA-animations-port", "repo": "tetherball88/OStim-OSA-animations-port"}]
-        st_os1, det_os1, repos_os1 = launcher.match_reference_pack_status(
-            ref_by_id["OSex"], str(osex_mods), imported_records=osex_recs_1
+        for removed_attr in (
+            "REFERENCE_PACK_ALIASES",
+            "match_reference_pack_status",
+            "get_all_installed_scene_folders",
+        ):
+            assert not hasattr(launcher, removed_attr), f"Removed helper still present: {removed_attr}"
+        for removed_method in ("_apply_pack_badge", "_refresh_pack_statuses"):
+            assert not hasattr(launcher.OStimLauncherApp, removed_method), f"Removed method still present: {removed_method}"
+        forbidden_keys = (
+            "badge_installed",
+            "badge_queued",
+            "badge_partial",
+            "status_installed",
+            "status_not_installed",
+            "link_copied_installed",
+            "tip_already_installed",
         )
-        assert st_os1 == "partial" and det_os1 == "1/3" and len(repos_os1) == 1, f"OSex 1/3 failed: {(st_os1, det_os1, repos_os1)}"
-
-        # Mike24 (Skyrim) vs WW_Mike24 (Sims 4 WW) disambiguation + WW archive match
-        (osex_mods / "OStimGTA" / "data" / "scenes" / "Mike24_WW").mkdir(parents=True, exist_ok=True)
-        (osex_mods / "OStimGTA" / "data" / "scenes" / "Mike24_WW" / "ww_mike24_1.json").write_text("{}", encoding="utf-8")
-        (osex_mods / "OStimGTA" / "data" / "scenes" / "Azmodan22_Gold").mkdir(parents=True, exist_ok=True)
-        (osex_mods / "OStimGTA" / "data" / "scenes" / "Azmodan22_Gold" / "ww_az_1.json").write_text("{}", encoding="utf-8")
-        ww_recs = [
-            {"pack_id": "Mike24_WW", "title": "Mike24 Classic", "archive": r"C:\dl\Mike24_WickedWhims.package"},
-            {"pack_id": "Azmodan22_Gold", "title": "Azmodan22 Gold", "archive": r"C:\dl\Azmodan22_Gold.zip"},
-            {"pack_id": "Anarcis_Pack", "title": "Anarcis Animations", "archive": r"C:\dl\Anarcis.zip"},
-        ]
-        st_ww_m24, _, _ = launcher.match_reference_pack_status(ref_by_id["WW_Mike24"], str(osex_mods), imported_records=ww_recs)
-        st_sky_m24, _, _ = launcher.match_reference_pack_status(ref_by_id["Mike24"], str(osex_mods), imported_records=ww_recs)
-        st_az, _, _ = launcher.match_reference_pack_status(ref_by_id["WW_Azmodan22"], str(osex_mods), imported_records=ww_recs)
-        st_anarcis, _, _ = launcher.match_reference_pack_status(ref_by_id["WW_Anarcis"], str(osex_mods), imported_records=ww_recs)
-        assert st_ww_m24 == "installed", f"WW_Mike24 should be installed, got {st_ww_m24}"
-        assert st_sky_m24 == "", f"Skyrim Mike24 should NOT match WW_Mike24, got {st_sky_m24}"
-        assert st_az == "installed", f"WW_Azmodan22 should be installed, got {st_az}"
-        assert st_anarcis == "queued", f"WW_Anarcis (in imported_packs but not on disk) should be queued, got {st_anarcis}"
-        print("[PASS] Test 10: ReferencePack installed/partial/queued matching & Mike24/WW_Mike24 disambiguation verified")
+        for lang_code in ("ru", "en"):
+            for fk in forbidden_keys:
+                assert fk not in launcher.STRINGS[lang_code], f"Forbidden string key '{fk}' in STRINGS[{lang_code}]"
+        print("[PASS] Test 10: Pack install-status badges & reference-pack matching completely removed")
 
         # ------------------------------------------------------------------
         # TEST 11: Sibling duplicate OStimGTA.asi auto-disable (VISE plugins/ vs mods/)
@@ -717,7 +699,7 @@ def run_tests() -> None:
         print("[PASS] Test 11: Sibling duplicate OStimGTA.asi auto-disabled cleanly")
 
         # ------------------------------------------------------------------
-        # TEST 12: Live Tk GUI smoke test — installed badges + zero scroll jump on rebuild
+        # TEST 12: Live Tk GUI smoke test — NO pack badges + zero scroll jump on rebuild
         # ------------------------------------------------------------------
         import tkinter as tk
         orig_detect = launcher.detect_default_mods_dir
@@ -730,17 +712,16 @@ def run_tests() -> None:
             app = launcher.OStimLauncherApp(root)
             root.update()
 
-            # Check badges on installed vs uninstalled reference packs
-            w_oare = app.pack_row_widgets["ref:OARE"]
-            w_anub = app.pack_row_widgets["ref:Anub"]
-            assert w_oare["badge"].winfo_ismapped(), "Installed ref:OARE must display badge!"
-            assert "Установлен" in w_oare["badge"].cget("text") or "Installed" in w_oare["badge"].cget("text")
-            assert not w_anub["badge"].winfo_ismapped(), "Uninstalled ref:Anub must NOT display badge!"
+            # Verify no pack row contains status badges and all dots are plain bullets
+            for rk in ("ref:OARE", "OStim"):
+                w_row = app.pack_row_widgets[rk]
+                assert "badge" not in w_row, f"Row {rk} must not have a badge widget!"
+                assert w_row["dot"].cget("text") == "●", f"Row {rk} dot must be plain '●', got {w_row['dot'].cget('text')!r}"
 
-            # Copy link on already-installed ref pack shows reminder in status bar
-            app._copy_link("https://github.com/acepleiades/OARE-for-OStim-SA", row_key="ref:OARE")
+            # Copy link never claims a pack is installed
+            app._copy_link("https://github.com/acepleiades/OARE-for-OStim-SA")
             st_msg = app.status_var.get().lower()
-            assert "установлен" in st_msg or "already installed" in st_msg, f"Unexpected status: {st_msg}"
+            assert "установлен" not in st_msg and "already installed" not in st_msg, f"Unexpected status: {st_msg}"
 
             # Scroll down to ref:WW_Azmodan22, add 3 new packs to Tier 0, rebuild, and assert ZERO visual jump!
             root.deiconify()
@@ -768,7 +749,7 @@ def run_tests() -> None:
                 f"Pack list jumped on rebuild! rel_y before={rel_y_before:.1f}, after={rel_y_after:.1f}"
             )
             root.destroy()
-            print(f"[PASS] Test 12: Tk GUI badges & zero-jump anchored scroll verified (delta={abs(rel_y_after - rel_y_before):.1f}px)")
+            print(f"[PASS] Test 12: Tk GUI no-badges & zero-jump anchored scroll verified (delta={abs(rel_y_after - rel_y_before):.1f}px)")
         finally:
             launcher.detect_default_mods_dir = orig_detect
             launcher.fetch_ostimgta_release = orig_fetch_rel
