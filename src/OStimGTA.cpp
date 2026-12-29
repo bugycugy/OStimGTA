@@ -5961,7 +5961,10 @@ static void scriptMainImpl() {
     g_dllDir  = normalizePluginDir(dirOfModule(g_module));
 
     // 1. Load / auto-create OStimGTA.ini & resolve asset root
-    g_cfg.loadFromIni(g_dllDir, g_gameDir);
+    if (!g_cfg.loadFromIni(g_dllDir, g_gameDir)) {
+        skel::skelLog("OStimGTA: could not initialize writable data directory");
+        return;
+    }
     {
         const std::string iniDir = !g_dllDir.empty() ? g_dllDir : g_gameDir;
         g_userUndressPresets = vsu::loadUserUndressPresets(iniDir + "\\OStimGTA_undress_presets.ini");
