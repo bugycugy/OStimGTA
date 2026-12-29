@@ -1,0 +1,92 @@
+name: PengVIn Mod Browser
+on:
+  push:
+    paths:
+      - pengvin/mod.toml
+      - .github/workflows/pengvin.yml
+  pull_request:
+    paths:
+      - .github/workflows/pengvin.yml
+      - pengvin/**
+      - src/**
+      - sdk/**
+      - '*pengvin.sh'
+      - tools/**
+      - tests/*pengvin*
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install conversion dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-numpy python3-pil
+      - name: Test, convert and package in a clean directory
+        run: |
+          export PATH=/usr/bin:$PATH
+          g++ -std=c++20 -DOSTIM_PENGVIN -Ipengvin/compat -Ipengvin/include -Isdk -Isrc \
+            tests/test_pengvin_assets.cpp -o "$RUNNER_TEMP/assets"
+          "$RUNNER_TEMP/assets"
+          bash package_pengvin.sh "$GITHUB_REPOSITORY" main "${GITHUB_RUN_ID}${GITHUB_RUN_ATTEMPT}"
+          python3 tests/test_pengvin_publish.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pengvin
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            dist/pengvin/catalog.json
+            dist/pengvin/*.tar.gz
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency: pengvin-publication
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: pengvin
+          path: dist/pengvin
+      - name: Publish verified asset before switching the catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir=dist/pengvin
+          catalog=$dir/catalog.json
+          python3 tools/verify_pengvin_release.py "$catalog" "$dir" "$GITHUB_REPOSITORY" main
+          tag=$(jq -er '.mods[0].prebuilt.tag' "$catalog")
+          asset=$(jq -er '.mods[0].prebuilt.asset' "$catalog")
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          if ! git diff --quiet "$GITHUB_SHA" origin/main -- pengvin/mod.toml .github/workflows/pengvin.yml; then
+            echo 'A newer release or workflow superseded this build.'
+            exit 0
+          fi
+          gh release create "$tag" "$dir/$asset" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "PengVIn Linux x86-64 $tag" --notes "Mod Browser package for $GITHUB_SHA."
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$asset" -o "$RUNNER_TEMP/$asset"
+          python3 tools/verify_pengvin_release.py "$catalog" "$RUNNER_TEMP" "$GITHUB_REPOSITORY" main
+          git switch --detach origin/main
+          cp "$catalog" catalog.json
+          git add -- catalog.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Publish PengVIn catalog for $tag" -- catalog.json
+          git push origin HEAD:refs/heads/main
