@@ -1103,7 +1103,7 @@ def install_voice_pack_from_dir(
 STRINGS: Dict[str, Dict[str, str]] = {
     "ru": {
         "subtitle": "Установщик и менеджер паков анимаций для GTA (VODKA / Larp / VIctory)",
-        "lang_btn": "EN",
+        "lang_btn": "TR",
         "sec_mods": "1. Папка модов (ViceHook mods\\ или VISE plugins\\)",
         "browse": "Обзор…",
         "open_folder": "Открыть папку",
@@ -1375,6 +1375,143 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "audio_import_empty": "{name}: no supported audio files found (.wav/.mp3/.ogg/.xwm/.fuz).",
         "audio_import_need_ffmpeg": "{name}: only non-WAV files found ({skipped}), and ffmpeg is not installed. Add ffmpeg to PATH or use .wav files.",
     },
+    "tr": {
+        "subtitle": "GTA için animasyon paketi kurucu ve yöneticisi (VODKA / Larp / VIctory)",
+        "lang_btn": "EN",
+        "sec_mods": "1. Mod klasörü (ViceHook mods\\ veya VISE plugins\\)",
+        "browse": "Gözat…",
+        "open_folder": "Klasörü aç",
+        "vh_found": "ViceHook.dll bulundu",
+        "vise_found": "VISE + ViceHook.dll bulundu",
+        "vise_root_warn": "VISE kök klasörü seçildi — plugins\\ alt klasörünü kullanın",
+        "mods_root_warn": "Kök klasör seçildi — mods\\ alt klasörünü kullanın",
+        "vh_missing": "ViceHook.dll / VISE bulunamadı",
+        "vh_download": "ViceHook indir ↗",
+        "asi_install_cb": "OStimGTA.asi dosyasını kur / güncelle",
+        "asi_checking": "OStimGTA.asi güncellemeleri denetleniyor…",
+        "asi_gh_available": "v{ver} mevcut (GitHub)",
+        "asi_gh_current": "Güncel: v{ver} (GitHub)",
+        "asi_local_only": "GitHub'a ulaşılamıyor — paketteki OStimGTA.asi kullanılacak",
+        "asi_unavailable": "GitHub'a ulaşılamıyor ve pakette OStimGTA.asi yok",
+        "asi_found_in_mods": "OStimGTA.asi zaten mod klasöründe",
+        "reconvert_cb": "Baştan yeniden dönüştür",
+        "sec_packs": "2. Animasyon paketleri",
+        "preset_base": "Temel (tek tık, ~10 sn)",
+        "preset_rec": "Önerilen",
+        "preset_all": "Tüm GitHub paketlerini seç",
+        "col_pack": "Paket",
+        "col_scenes": "Sahne",
+        "col_anims": "Animasyon",
+        "col_size": "Boyut",
+        "col_source": "Kaynak",
+        "col_status": "Durum",
+        "badge_gh": "GitHub tek tık",
+        "badge_local": "Yerel ZIP",
+        "badge_manual": "Nexus / ZIP",
+        "btn_pick_zip": ".zip/.7z",
+        "btn_page": "↗",
+        "tip_pick_zip": "Yerel bir paket seçin (.zip / .7z / .package / .var / .bvh)",
+        "tip_page": "Mod sayfasını tarayıcıda aç",
+        "tier1": "Açık lisanslar — açık davranan yazarlara teşekkürler! ♥",
+        "tier1_sub": "Yazarlar çalışmalarının serbestçe taşınmasına izin veriyor. git düğmesi kurulum bağlantısını kopyalar.",
+        "tier2": "Lisans yok — tüm haklar yazarlarda",
+        "tier2_sub": "Taşıma izni yok, ancak açık bir yasak da yok.",
+        "tier3": "Yazarlar Skyrim dışında kullanıma karşı",
+        "tier3_sub": "Lisans 5 Aralık 2026'da eklendi: yazarlar yalnızca Skyrim'e izin veriyor.",
+        "tier4": "Yazarlar taşımayı açıkça yasaklıyor",
+        "tier4_sub": "Yazarlar animasyonlarının başka oyunlara taşınmamasını istedi.",
+        "tier_imported": "Bağlantıyla eklediklerin",
+        "tier_imported_sub": "Evrensel içe aktarıcıyla eklendi.",
+        "btn_git_install": "⎇ git · kurulum için",
+        "btn_git_read": "⎇ git · inceleme için",
+        "btn_nexus_install": "↗ Nexus · kurulum için",
+        "btn_nexus_read": "↗ Nexus · inceleme için",
+        "btn_wicked_install": "↗ WickedCC · kurulum için",
+        "btn_wicked_read": "↗ WickedCC · inceleme için",
+        "tip_git_read": "GitHub bağlantısını kopyala",
+        "tip_nexus_read": "Nexus Mods bağlantısını kopyala",
+        "tip_wicked_read": "WickedCC bağlantısını kopyala (Sims 4 WW)",
+        "tip_move_up": "Yukarı: sahne veya animasyonlar çakışırsa listede üstteki paket geçerli olur",
+        "tip_move_down": "Aşağı",
+        "tip_remove_pack": "Paketi listeden ve oyun klasöründen kaldır",
+        "confirm_remove_title": "Paket kaldırılsın mı?",
+        "confirm_remove_body": "\"{name}\" içe aktarılanlar listesinden kaldırılsın, sahneleri oyun klasöründen (mods\\OStimGTA\\data\\scenes\\{pid}) silinsin ve indirme önbelleği temizlensin mi?",
+        "pack_removed": "\"{name}\" paketi kaldırıldı.",
+        "link_copied": "Bağlantı kopyalandı: {url}",
+        "imp_label": "GitHub bağlantısından içe aktar:",
+        "imp_do": "İçe aktar",
+        "imp_archive": "Dosyadan (.zip/.7z/.package/.var/.bvh)…",
+        "imp_bad_url": "Bu bir GitHub depo bağlantısına benzemiyor.",
+        "imp_not_found": "{repo} deposu bulunamadı veya GitHub'a ulaşılamıyor.",
+        "imp_not_ostim": "{repo}: desteklenen animasyon bulunamadı (OStim .hkx, Sims 4 WW .package veya VaM .var/.bvh).",
+        "imp_base_already": "OStimNG Temel paketi zaten yerleşik ve otomatik kuruluyor.",
+        "confirm_legacy_title": "Önceki sürümden kalan paketler",
+        "confirm_legacy_body": "OStimGTA klasöründe önceki bir kurulumdan paketler bulundu:\n{packs}\n\nTam dönüştürme, klasörü yalnızca OStimNG Temel paketi ve \"Bağlantıyla eklediklerin\" altındaki paketlerle yeniden oluşturur (eski paketler değiştirilir; bağlantı veya arşivle yeniden içe aktarabilirsiniz).\n\nYalnızca OStimGTA.asi dosyasını güncelleyip mevcut paketleri korumak için Hayır'a tıklayın ve \"Baştan yeniden dönüştür\" işaretini kaldırın.\n\nYeniden oluşturmaya devam edilsin mi?",
+        "status_queued": "Sırada",
+        "status_not_imported": "İçe aktarılmadı",
+        "summary_fmt": "Kurulacak paket: {n}  •  ~{scenes:,} sahne",
+        "sec_install": "3. Kurulum ve ilerleme",
+        "btn_install": "Kur / Güncelle",
+        "btn_cancel": "İptal",
+        "btn_clear_cache": "Önbelleği temizle ({size})",
+        "asi_hash_mismatch": "OStimGTA.asi SHA-256 doğrulaması başarısız!",
+        "status_asi_only_done": "Tamam! OStimGTA.asi güncellendi (paketler zaten kurulu)",
+        "status_asi_only_current": "Tamam! OStimGTA.asi zaten güncel (paketler zaten kurulu)",
+        "status_ready": "Hazır. Kur / Güncelle'ye tıklayın.",
+        "status_cancelling": "İptal ediliyor…",
+        "status_cancelled": "Kurulum iptal edildi.",
+        "status_done": "Tamam! {scenes:,} sahne {sec:.1f} sn'de kuruldu.",
+        "status_error": "Hata: {err}",
+        "log_show": "Günlüğü göster ▾",
+        "log_hide": "Günlüğü gizle ▴",
+        "confirm_clear_title": "İndirme önbelleği temizlensin mi?",
+        "confirm_clear_body": "Şu konumdaki tüm indirmeler ve açılmış kaynak arşivleri silinsin:\n{path}\n\nmods\\ klasörünüzdeki kurulu dosyalara DOKUNULMAZ.",
+        "cache_cleared": "İndirme önbelleği temizlendi.",
+        "err_no_mods_dir": "Lütfen geçerli bir mod klasörü belirtin.",
+        "dl_status": "{name} indiriliyor: {done:.1f} / {tot} ({speed:.1f} MB/sn)",
+        "dl_status_unk": "{name} indiriliyor: {done:.1f} MB ({speed:.1f} MB/sn)",
+        "extract_status": "{name} açılıyor: {cur} / {tot}",
+        "convert_status": "Dönüştürülüyor: {msg}",
+        "select_archive_title": "{pack} için .zip veya .7z arşivi seçin",
+        "select_mods_title": "Mod klasörünü seçin (VODKA / Larp / VIctory)",
+        "done_dialog_title": "Kurulum tamamlandı",
+        "done_dialog_body": "OStimGTA başarıyla kuruldu!\n\nKlasör: {out}\nSahne: {scenes:,}\nSüre: {sec:.1f} sn",
+        "btn_support": "♥ Destek ol",
+        "tip_support": "OStimGTA geliştirmesini destekle (Tribute)",
+        "support_title": "Yazara destek ol ♥",
+        "support_desc": "OStimGTA hoşunuza gidiyorsa geliştirmeyi Tribute üzerinden destekleyebilirsiniz:",
+        "support_open": "Tribute'u aç ↗",
+        "support_copy": "Bağlantıyı kopyala",
+        "support_copied": "Kopyalandı ✓",
+        "support_close": "Kapat",
+        "support_switch_to_en": "Uluslararası kart mı? EN bağlantısına geç",
+        "support_switch_to_ru": "Rus kartı (₽) mı? RU bağlantısına geç",
+        "tab_anims": "Animasyonlar",
+        "tab_audio": "Ses ve seslendirme",
+        "audio_imp_label": "Ses paketi içe aktar (GitHub):",
+        "audio_imp_archive": "Arşivden (.zip/.7z/.bsa/.wav)…",
+        "audio_open_voices": "Ses klasörü ↗",
+        "audio_tier_installed": "Kurulu ses paketleri (sounds\\voices\\)",
+        "audio_tier_installed_sub": "Oyun içinden seçilir: Ayarlar → Ses/Yüz → Kadın/Erkek ses paketi. Gerçek zamanlı dudak senkronu kendiliğinden çalışır.",
+        "audio_tier_gh": "Açık kaynak ses depoları (GitHub · tek tık)",
+        "audio_tier_gh_sub": "Paketi otomatik indirip sounds\\voices\\ klasörüne dönüştürmek için Kur'a tıklayın.",
+        "audio_tier_pop": "Popüler seslendirme ve ses paketleri (Nexus Mods / LoversLab)",
+        "audio_tier_pop_sub": "Arşivi mod sayfasından indirip «Arşivden…» düğmesine tıklayın — kurucu WAV dosyalarını kendisi yerleştirir (ffmpeg kuruluysa BSA açar, MP3, OGG, XWM, FUZ dönüştürür).",
+        "audio_default_name": "OStimNG temel sesleri (varsayılan)",
+        "audio_default_note": "Yerleşik OStimGTA inleme, doruk ve ritim sesleri",
+        "audio_clips_fmt": "K: {f}  •  E: {m}  •  Toplam: {tot} WAV",
+        "audio_btn_install": "⬇ Kur",
+        "audio_btn_open": "↗ Sayfayı aç",
+        "audio_tip_open": "Paket sayfasını tarayıcıda aç",
+        "audio_tip_remove": "Ses paketini sounds\\voices\\ klasöründen sil",
+        "audio_confirm_remove_title": "Ses paketi kaldırılsın mı?",
+        "audio_confirm_remove_body": "\"{name}\" ses paketi oyun klasöründen (mods\\OStimGTA\\sounds\\voices\\{name}) silinsin mi?",
+        "audio_removed": "\"{name}\" ses paketi kaldırıldı.",
+        "audio_import_ok": "\"{name}\" ses paketi kuruldu ({count} WAV).",
+        "audio_import_ok_skip": "\"{name}\" ses paketi kuruldu ({count} WAV; ffmpeg olmadığı için {skipped} dosya atlandı).",
+        "audio_import_empty": "{name}: desteklenen ses dosyası bulunamadı (.wav/.mp3/.ogg/.xwm/.fuz).",
+        "audio_import_need_ffmpeg": "{name}: yalnızca WAV olmayan dosyalar bulundu ({skipped}) ve ffmpeg kurulu değil. ffmpeg'i PATH'e ekleyin veya .wav kullanın.",
+    },
 }
 
 
@@ -1383,19 +1520,24 @@ STRINGS: Dict[str, Dict[str, str]] = {
 # ---------------------------------------------------------------------------
 
 def detect_default_language() -> str:
-    """Auto-detect Russian vs English from Windows UI language / Python locale."""
+    """Auto-detect Russian, Turkish or English from Windows UI language / Python locale."""
     if sys.platform == "win32":
         try:
             lang_id = ctypes.windll.kernel32.GetUserDefaultUILanguage()
             # Primary language ID 0x19 = LANG_RUSSIAN
             if (lang_id & 0x3FF) == 0x19:
                 return "ru"
+            # Primary language ID 0x1F = LANG_TURKISH
+            if (lang_id & 0x3FF) == 0x1F:
+                return "tr"
         except Exception:
             pass
     try:
         loc = (locale.getlocale()[0] or "").lower()
         if loc.startswith("ru"):
             return "ru"
+        if loc.startswith(("tr_", "tr-", "turkish")):
+            return "tr"
     except Exception:
         pass
     return "en"
@@ -4233,7 +4375,7 @@ class OStimLauncherApp:
     # -----------------------------------------------------------------------
 
     def _toggle_lang(self) -> None:
-        self.lang = "en" if self.lang == "ru" else "ru"
+        self.lang = {"en": "ru", "ru": "tr", "tr": "en"}[self.lang]
         self._refresh_texts()
         self._refresh_env_indicators()
         self._refresh_cache_button()

@@ -1,4 +1,4 @@
-// src/i18n.h — Header-only 12-language UTF-8 localization for OStimGTA.
+// src/i18n.h — Header-only 13-language UTF-8 localization for OStimGTA.
 //
 // Zero .tls, zero heap allocations on lookup, lock-free atomic active language.
 // Covers all 13 GTA VI language IDs (ES and ES-MX share ES) + Windows UI fallback.
@@ -17,7 +17,7 @@
 namespace ostim::i18n {
 
 // ============================================================================
-//  Supported Languages (12)
+//  Supported Languages (13)
 // ============================================================================
 enum class Lang : uint8_t {
     EN = 0,     // English            (GTA ID 0)
@@ -32,12 +32,13 @@ enum class Lang : uint8_t {
     JA,         // 日本語             (GTA ID 10)
     ZH_CN,      // 简体中文           (GTA ID 12)
     ZH_TW,      // 繁體中文           (GTA ID 9)
+    TR,         // Türkçe             (Windows UI / "tr" tag)
     COUNT
 };
 
 constexpr size_t kLangCount = static_cast<size_t>(Lang::COUNT);
 
-// Settings option count: 0 = Auto, 1..12 = explicit languages
+// Settings option count: 0 = Auto, 1..13 = explicit languages
 constexpr int kLangOptionCount = static_cast<int>(kLangCount) + 1;
 
 // Native display names for Settings selector
@@ -54,6 +55,7 @@ inline constexpr const char* kLangNativeNames[kLangCount] = {
     "日本語",
     "简体中文",
     "繁體中文",
+    "Türkçe",
 };
 
 // INI config codes
@@ -70,6 +72,7 @@ inline constexpr const char* kLangCodes[kLangCount] = {
     "ja",
     "zh-cn",
     "zh-tw",
+    "tr",
 };
 
 // Lock-free atomic language state (zero .tls)
@@ -113,6 +116,7 @@ inline Lang detectWindowsLang() {
         case LANG_SPANISH:    return Lang::ES;
         case LANG_PORTUGUESE: return Lang::PT;
         case LANG_POLISH:     return Lang::PL;
+        case LANG_TURKISH:    return Lang::TR;
         case LANG_RUSSIAN:    return Lang::RU;
         case LANG_KOREAN:     return Lang::KO;
         case LANG_JAPANESE:   return Lang::JA;
@@ -180,6 +184,11 @@ inline Lang mapGtaLanguageValue(uint32_t val, bool valid) {
         case 6u:           // legacy GTA ID 6
             return Lang::PL;
 
+        case 0x37666801u:  // joaat("tr")
+        case 0x5DC572D6u:  // joaat("tr-tr")
+        case 0x21098C8Bu:  // joaat("turkish")
+            return Lang::TR;
+
         case 0xCF079985u:  // joaat("ru")
         case 0xCC6E55BCu:  // joaat("ru-ru")
         case 0x89E75E52u:  // joaat("russian")
@@ -230,7 +239,7 @@ inline Lang initDetectedLanguage(uint32_t gtaLangVal, bool valid) {
     return det;
 }
 
-// Returns 0 for "auto"/unknown, or 1..12 for explicit language codes.
+// Returns 0 for "auto"/unknown, or 1..13 for explicit language codes.
 inline int configCodeToOptionIndex(const char* code) {
     if (!code || !*code) return 0;
     if (_stricmp(code, "auto") == 0) return 0;
@@ -759,104 +768,104 @@ constexpr size_t kStrCount = static_cast<size_t>(Str::COUNT);
 
 // ============================================================================
 //  Translation Table: [Str][Lang]
-//  Column order: EN, FR, DE, IT, ES, PT, PL, RU, KO, JA, ZH_CN, ZH_TW
+//  Column order: EN, FR, DE, IT, ES, PT, PL, RU, KO, JA, ZH_CN, ZH_TW, TR
 // ============================================================================
 inline constexpr const char* kTable[kStrCount][kLangCount] = {
     // ---- Scene Categories ----
     /* CatAll */
-    {"All", "Tous", "Alle", "Tutti", "Todos", "Todos", "Wszyst.", "Все", "전체", "すべて", "全部", "全部"},
+    {"All", "Tous", "Alle", "Tutti", "Todos", "Todos", "Wszyst.", "Все", "전체", "すべて", "全部", "全部", "Tümü"},
     /* CatIdle */
-    {"Idle", "Attente", "Ruhe", "Attesa", "Espera", "Espera", "Spocz.", "Ожидание", "대기", "待機", "待机", "待機"},
+    {"Idle", "Attente", "Ruhe", "Attesa", "Espera", "Espera", "Spocz.", "Ожидание", "대기", "待機", "待机", "待機", "Bekleme"},
     /* CatForeplay */
-    {"Foreplay", "Prél.", "Vorsp.", "Prelim.", "Previo", "Prelim.", "Wstęp", "Прелюдия", "전희", "前戯", "前戏", "前戲"},
+    {"Foreplay", "Prél.", "Vorsp.", "Prelim.", "Previo", "Prelim.", "Wstęp", "Прелюдия", "전희", "前戯", "前戏", "前戲", "Ön sev."},
     /* CatOral */
-    {"Oral", "Oral", "Oral", "Orale", "Oral", "Oral", "Oral", "Орал", "오럴", "オーラル", "口交", "口交"},
+    {"Oral", "Oral", "Oral", "Orale", "Oral", "Oral", "Oral", "Орал", "오럴", "オーラル", "口交", "口交", "Oral"},
     /* CatSex */
-    {"Sex", "Sexe", "Sex", "Sesso", "Sexo", "Sexo", "Seks", "Секс", "섹스", "セックス", "性爱", "性愛"},
+    {"Sex", "Sexe", "Sex", "Sesso", "Sexo", "Sexo", "Seks", "Секс", "섹스", "セックス", "性爱", "性愛", "Seks"},
     /* CatFurniture */
-    {"Furn.", "Meub.", "Möbel", "Mobili", "Mueble", "Móvel", "Meble", "Мебель", "가구", "家具", "家具", "家具"},
+    {"Furn.", "Meub.", "Möbel", "Mobili", "Mueble", "Móvel", "Meble", "Мебель", "가구", "家具", "家具", "家具", "Mobilya"},
     /* CatSolo */
-    {"Solo", "Solo", "Solo", "Solo", "Solo", "Solo", "Solo", "Соло", "솔로", "ソロ", "单人", "單人"},
+    {"Solo", "Solo", "Solo", "Solo", "Solo", "Solo", "Solo", "Соло", "솔로", "ソロ", "单人", "單人", "Solo"},
 
     // ---- Settings Tabs ----
     /* TabGeneral */
-    {"General", "Général", "Allg.", "Generali", "General", "Geral", "Ogólne", "Общие", "일반", "一般", "常规", "一般"},
+    {"General", "Général", "Allg.", "Generali", "General", "Geral", "Ogólne", "Общие", "일반", "一般", "常规", "一般", "Genel"},
     /* TabUndressing */
-    {"Clothes", "Habits", "Kleid.", "Abiti", "Ropa", "Roupas", "Ubiór", "Одежда", "의상", "服装", "服装", "服裝"},
+    {"Clothes", "Habits", "Kleid.", "Abiti", "Ropa", "Roupas", "Ubiór", "Одежда", "의상", "服装", "服装", "服裝", "Giysi"},
     /* TabOrgasm */
-    {"Orgasm", "Orgasme", "Orgasm.", "Orgasmo", "Orgasmo", "Orgasmo", "Orgazm", "Оргазм", "절정", "絶頂", "高潮", "高潮"},
+    {"Orgasm", "Orgasme", "Orgasm.", "Orgasmo", "Orgasmo", "Orgasmo", "Orgazm", "Оргазм", "절정", "絶頂", "高潮", "高潮", "Orgazm"},
     /* TabAutoMode */
-    {"Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Авто", "자동", "オート", "自动", "自動"},
+    {"Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Авто", "자동", "オート", "自动", "自動", "Oto"},
     /* TabAudioFacial */
-    {"Audio/Face", "Son/Vis.", "Ton/Ges.", "Audio/Vis.", "Audio/Cara", "Som/Rosto", "Dźw./Tw.", "Звук/Лицо", "소리/표정", "音/表情", "声音/表情", "聲音/表情"},
+    {"Audio/Face", "Son/Vis.", "Ton/Ges.", "Audio/Vis.", "Audio/Cara", "Som/Rosto", "Dźw./Tw.", "Звук/Лицо", "소리/표정", "音/表情", "声音/表情", "聲音/表情", "Ses/Yüz"},
     /* TabCameraHud */
-    {"Cam/HUD", "Cam/HUD", "Kam/HUD", "Cam/HUD", "Cám/HUD", "Câm/HUD", "Kam/HUD", "Кам./HUD", "카메라/HUD", "カメラ/HUD", "镜头/HUD", "鏡頭/HUD"},
+    {"Cam/HUD", "Cam/HUD", "Kam/HUD", "Cam/HUD", "Cám/HUD", "Câm/HUD", "Kam/HUD", "Кам./HUD", "카메라/HUD", "カメラ/HUD", "镜头/HUD", "鏡頭/HUD", "Kam/HUD"},
     /* TabGamepad */
-    {"Gamepad", "Manette", "Pad", "Pad", "Mando", "Pad", "Pad", "Геймпад", "패드", "パッド", "手柄", "手把"},
+    {"Gamepad", "Manette", "Pad", "Pad", "Mando", "Pad", "Pad", "Геймпад", "패드", "パッド", "手柄", "手把", "Gamepad"},
 
     // ---- Common Values, Units & Entities ----
     /* On */
-    {"ON", "OUI", "EIN", "ON", "SÍ", "ON", "WŁ", "ВКЛ", "켜짐", "オン", "开", "開"},
+    {"ON", "OUI", "EIN", "ON", "SÍ", "ON", "WŁ", "ВКЛ", "켜짐", "オン", "开", "開", "AÇIK"},
     /* Off */
-    {"OFF", "NON", "AUS", "OFF", "NO", "OFF", "WYŁ", "ВЫКЛ", "꺼짐", "オフ", "关", "關"},
+    {"OFF", "NON", "AUS", "OFF", "NO", "OFF", "WYŁ", "ВЫКЛ", "꺼짐", "オフ", "关", "關", "KAPALI"},
     /* UnitSec */
-    {"s", "s", "s", "s", "s", "s", "s", "с", "초", "秒", "秒", "秒"},
+    {"s", "s", "s", "s", "s", "s", "s", "с", "초", "秒", "秒", "秒", "sn"},
     /* UnitMeters */
-    {"m", "m", "m", "m", "m", "m", "m", "м", "m", "m", "米", "米"},
+    {"m", "m", "m", "m", "m", "m", "m", "м", "m", "m", "米", "米", "m"},
     /* UnitMetersPerSec */
-    {"m/s", "m/s", "m/s", "m/s", "m/s", "m/s", "m/s", "м/с", "m/s", "m/s", "米/秒", "米/秒"},
+    {"m/s", "m/s", "m/s", "m/s", "m/s", "m/s", "m/s", "м/с", "m/s", "m/s", "米/秒", "米/秒", "m/sn"},
     /* UnitPerSec */
-    {"/s", "/s", "/s", "/s", "/s", "/s", "/s", "/с", "/초", "/秒", "/秒", "/秒"},
+    {"/s", "/s", "/s", "/s", "/s", "/s", "/s", "/с", "/초", "/秒", "/秒", "/秒", "/sn"},
     /* LangAuto */
-    {"Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Авто", "자동", "自動", "自动", "自動"},
+    {"Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Авто", "자동", "自動", "自动", "自動", "Otomatik"},
     /* GenderFemale */
-    {"Female", "Femme", "Frau", "Donna", "Mujer", "Mulher", "Kobieta", "Женщина", "여성", "女性", "女性", "女性"},
+    {"Female", "Femme", "Frau", "Donna", "Mujer", "Mulher", "Kobieta", "Женщина", "여성", "女性", "女性", "女性", "Kadın"},
     /* GenderMale */
-    {"Male", "Homme", "Mann", "Uomo", "Hombre", "Homem", "Mężczyzna", "Мужчина", "남성", "男性", "男性", "男性"},
+    {"Male", "Homme", "Mann", "Uomo", "Hombre", "Homem", "Mężczyzna", "Мужчина", "남성", "男性", "男性", "男性", "Erkek"},
     /* GenderShortF */
-    {"F", "F", "W", "F", "M", "F", "K", "Ж", "여", "女", "女", "女"},
+    {"F", "F", "W", "F", "M", "F", "K", "Ж", "여", "女", "女", "女", "K"},
     /* GenderShortM */
-    {"M", "H", "M", "M", "H", "M", "M", "М", "남", "男", "男", "男"},
+    {"M", "H", "M", "M", "H", "M", "M", "М", "남", "男", "男", "男", "E"},
     /* ActorLabel */
-    {"Actor", "Acteur", "Akteur", "Attore", "Actor", "Ator", "Aktor", "Актёр", "배우", "アクター", "角色", "角色"},
+    {"Actor", "Acteur", "Akteur", "Attore", "Actor", "Ator", "Aktor", "Актёр", "배우", "アクター", "角色", "角色", "Oyuncu"},
     /* Partner */
-    {"Partner", "Partenaire", "Partner", "Partner", "Pareja", "Parceiro", "Partner", "Партнёр", "파트너", "パートナー", "伴侣", "伴侶"},
+    {"Partner", "Partenaire", "Partner", "Partner", "Pareja", "Parceiro", "Partner", "Партнёр", "파트너", "パートナー", "伴侣", "伴侶", "Partner"},
     /* OnGround */
-    {"On ground", "Au sol", "Am Boden", "A terra", "En el suelo", "No chão", "Na ziemi", "На земле", "바닥", "地面", "地面", "地面"},
+    {"On ground", "Au sol", "Am Boden", "A terra", "En el suelo", "No chão", "Na ziemi", "На земле", "바닥", "地面", "地面", "地面", "Yerde"},
     /* FurnBed */
-    {"Bed", "Lit", "Bett", "Letto", "Cama", "Cama", "Łóżko", "Кровать", "침대", "ベッド", "床", "床"},
+    {"Bed", "Lit", "Bett", "Letto", "Cama", "Cama", "Łóżko", "Кровать", "침대", "ベッド", "床", "床", "Yatak"},
     /* FurnBench */
-    {"Bench", "Banc", "Bank", "Panca", "Banco", "Banco", "Ławka", "Скамья", "벤치", "ベンチ", "长椅", "長椅"},
+    {"Bench", "Banc", "Bank", "Panca", "Banco", "Banco", "Ławka", "Скамья", "벤치", "ベンチ", "长椅", "長椅", "Bank"},
     /* FurnChair */
-    {"Chair", "Chaise", "Stuhl", "Sedia", "Silla", "Cadeira", "Krzesło", "Стул", "의자", "椅子", "椅子", "椅子"},
+    {"Chair", "Chaise", "Stuhl", "Sedia", "Silla", "Cadeira", "Krzesło", "Стул", "의자", "椅子", "椅子", "椅子", "Sandalye"},
     /* FurnTable */
-    {"Table", "Table", "Tisch", "Tavolo", "Mesa", "Mesa", "Stół", "Стол", "테이블", "テーブル", "桌子", "桌子"},
+    {"Table", "Table", "Tisch", "Tavolo", "Mesa", "Mesa", "Stół", "Стол", "테이블", "テーブル", "桌子", "桌子", "Masa"},
     /* FurnWall */
-    {"Wall", "Mur", "Wand", "Muro", "Pared", "Parede", "Ściana", "Стена", "벽", "壁", "墙面", "牆面"},
+    {"Wall", "Mur", "Wand", "Muro", "Pared", "Parede", "Ściana", "Стена", "벽", "壁", "墙面", "牆面", "Duvar"},
 
     // ---- HUD & Hotkey Strip ----
     /* BadgeAuto */
-    {"AUTO", "AUTO", "AUTO", "AUTO", "AUTO", "AUTO", "AUTO", "АВТО", "자동", "自動", "自动", "自動"},
+    {"AUTO", "AUTO", "AUTO", "AUTO", "AUTO", "AUTO", "AUTO", "АВТО", "자동", "自動", "自动", "自動", "OTO"},
     /* BadgeCam */
-    {"CAM", "CAM", "KAM", "CAM", "CÁM", "CÂM", "KAM", "КАМЕРА", "카메라", "カメラ", "镜头", "鏡頭"},
+    {"CAM", "CAM", "KAM", "CAM", "CÁM", "CÂM", "KAM", "КАМЕРА", "카메라", "カメラ", "镜头", "鏡頭", "KAM"},
     /* ClimaxPeak */
-    {"PEAK!", "PIC !", "PIK!", "PICCO!", "¡PICO!", "PICO!", "SZCZYT!", "ПИК!", "절정!", "絶頂!", "高潮!", "高潮!"},
+    {"PEAK!", "PIC !", "PIK!", "PICCO!", "¡PICO!", "PICO!", "SZCZYT!", "ПИК!", "절정!", "絶頂!", "高潮!", "高潮!", "DORUK!"},
     /* HudMenu */
-    {"Menu", "Menu", "Menü", "Menu", "Menú", "Menu", "Menu", "Меню", "메뉴", "メニュー", "菜单", "選單"},
+    {"Menu", "Menu", "Menü", "Menu", "Menú", "Menu", "Menu", "Меню", "메뉴", "メニュー", "菜单", "選單", "Menü"},
     /* HudSpeed */
-    {"Speed", "Vitesse", "Tempo", "Veloc.", "Veloc.", "Veloc.", "Prędk.", "Скорость", "속도", "速度", "速度", "速度"},
+    {"Speed", "Vitesse", "Tempo", "Veloc.", "Veloc.", "Veloc.", "Prędk.", "Скорость", "속도", "速度", "速度", "速度", "Hız"},
     /* HudAlign */
-    {"Move/Pos", "Pos.", "Pos.", "Sposta", "Mover", "Mover", "Pozycja", "Позиция", "이동/위치", "移動/位置", "移动/位置", "移動/位置"},
+    {"Move/Pos", "Pos.", "Pos.", "Sposta", "Mover", "Mover", "Pozycja", "Позиция", "이동/위치", "移動/位置", "移动/位置", "移動/位置", "Konum"},
     /* HudSearch */
-    {"Search", "Cherch.", "Suche", "Cerca", "Buscar", "Buscar", "Szukaj", "Поиск", "검색", "検索", "搜索", "搜尋"},
+    {"Search", "Cherch.", "Suche", "Cerca", "Buscar", "Buscar", "Szukaj", "Поиск", "검색", "検索", "搜索", "搜尋", "Ara"},
     /* HudAuto */
-    {"Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Авто", "자동", "自動", "自动", "自動"},
+    {"Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Авто", "자동", "自動", "自动", "自動", "Oto"},
     /* HudPullout */
-    {"Pullout", "Retrait", "Pullout", "Pullout", "Pullout", "Pullout", "Pullout", "Выход", "풀아웃", "プルアウト", "抽出", "抽出"},
+    {"Pullout", "Retrait", "Pullout", "Pullout", "Pullout", "Pullout", "Pullout", "Выход", "풀아웃", "プルアウト", "抽出", "抽出", "Geri çek"},
     /* HudStop */
-    {"Stop", "Stop", "Stopp", "Stop", "Parar", "Parar", "Stop", "Стоп", "종료", "終了", "停止", "停止"},
+    {"Stop", "Stop", "Stopp", "Stop", "Parar", "Parar", "Stop", "Стоп", "종료", "終了", "停止", "停止", "Durdur"},
     /* HudWheelZoom */
-    {"[Wheel] Zoom", "[Molette] Zoom", "[Rad] Zoom", "[Rotella] Zoom", "[Rueda] Zoom", "[Roda] Zoom", "[Kółko] Zoom", "[Колёсико] Зум", "[휠] 줌", "[ホイール] ズーム", "[滚轮] 缩放", "[滾輪] 縮放"},
+    {"[Wheel] Zoom", "[Molette] Zoom", "[Rad] Zoom", "[Rotella] Zoom", "[Rueda] Zoom", "[Roda] Zoom", "[Kółko] Zoom", "[Колёсико] Зум", "[휠] 줌", "[ホイール] ズーム", "[滚轮] 缩放", "[滾輪] 縮放", "[Tekerlek] Yakınlaştır"},
 
     // ---- START_MENU ----
     /* StartSubFmt */
@@ -871,19 +880,19 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면: %d (%d 팩)  |  엔진: %s",
      "シーン: %d (%d パック)  |  エンジン: %s",
      "场景: %d (%d 个包)  |  引擎: %s",
-     "場景: %d (%d 個包)  |  引擎: %s"},
+     "場景: %d (%d 個包)  |  引擎: %s", "Sahne: %d (%d paket)  |  Motor: %s"},
     /* EngineReady */
-    {"Ready", "Prêt", "Bereit", "Pronto", "Listo", "Pronto", "Gotowy", "Готов", "준비됨", "準備完了", "就绪", "就緒"},
+    {"Ready", "Prêt", "Bereit", "Pronto", "Listo", "Pronto", "Gotowy", "Готов", "준비됨", "準備完了", "就绪", "就緒", "Hazır"},
     /* EngineWaiting */
-    {"Waiting", "Attente", "Wartet", "Attesa", "Espera", "Aguard.", "Czeka", "Ожидание", "대기 중", "待機中", "等待中", "等待中"},
+    {"Waiting", "Attente", "Wartet", "Attesa", "Espera", "Aguard.", "Czeka", "Ожидание", "대기 중", "待機中", "等待中", "等待中", "Bekliyor"},
     /* NoNpcNearby */
-    {"No NPC nearby", "Aucun PNJ proche", "Kein NPC nah", "Nessun NPC", "Sin NPC cerca", "Sem NPC perto", "Brak NPC", "Нет NPC рядом", "주변 NPC 없음", "近くにNPCなし", "附近无NPC", "附近無NPC"},
+    {"No NPC nearby", "Aucun PNJ proche", "Kein NPC nah", "Nessun NPC", "Sin NPC cerca", "Sem NPC perto", "Brak NPC", "Нет NPC рядом", "주변 NPC 없음", "近くにNPCなし", "附近无NPC", "附近無NPC", "Yakında NPC yok"},
     /* Need2NpcFmt */
-    {"Need 2 NPCs (%d)", "2 PNJ requis (%d)", "2 NPCs nötig (%d)", "Servono 2 NPC (%d)", "Faltan 2 NPC (%d)", "Precisa 2 NPC (%d)", "Wymaga 2 NPC (%d)", "Нужно 2 NPC (%d)", "NPC 2명 필요 (%d)", "NPC 2人必要 (%d)", "需要2名NPC (%d)", "需要2名NPC (%d)"},
+    {"Need 2 NPCs (%d)", "2 PNJ requis (%d)", "2 NPCs nötig (%d)", "Servono 2 NPC (%d)", "Faltan 2 NPC (%d)", "Precisa 2 NPC (%d)", "Wymaga 2 NPC (%d)", "Нужно 2 NPC (%d)", "NPC 2명 필요 (%d)", "NPC 2人必要 (%d)", "需要2名NPC (%d)", "需要2名NPC (%d)", "2 NPC gerekli (%d)"},
     /* CatalogCountFmt */
-    {"%d scenes ▸", "%d scènes ▸", "%d Szenen ▸", "%d scene ▸", "%d escenas ▸", "%d cenas ▸", "%d scen ▸", "%d сцен ▸", "%d 장면 ▸", "%d シーン ▸", "%d 场景 ▸", "%d 場景 ▸"},
+    {"%d scenes ▸", "%d scènes ▸", "%d Szenen ▸", "%d scene ▸", "%d escenas ▸", "%d cenas ▸", "%d scen ▸", "%d сцен ▸", "%d 장면 ▸", "%d シーン ▸", "%d 场景 ▸", "%d 場景 ▸", "%d sahne ▸"},
     /* FurnNearbyFmt */
-    {"%zu nearby", "%zu proche(s)", "%zu nah", "%zu vicini", "%zu cerca", "%zu perto", "%zu obok", "%zu рядом", "%zu 주변", "%zu 付近", "%zu 附近", "%zu 附近"},
+    {"%zu nearby", "%zu proche(s)", "%zu nah", "%zu vicini", "%zu cerca", "%zu perto", "%zu obok", "%zu рядом", "%zu 주변", "%zu 付近", "%zu 附近", "%zu 附近", "Yakında %zu"},
     /* Start2P */
     {"Start 2P Scene (Nearest NPC)",
      "Lancer scène 2P (PNJ proche)",
@@ -896,7 +905,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "2P 장면 시작 (가장 가까운 NPC)",
      "2Pシーン開始 (最寄りNPC)",
      "开始2P场景 (最近NPC)",
-     "開始2P場景 (最近NPC)"},
+     "開始2P場景 (最近NPC)", "2 kişilik sahne (en yakın NPC)"},
     /* Start3P */
     {"Start 3P Scene (Player + 2 NPCs)",
      "Lancer scène 3P (Joueur + 2 PNJ)",
@@ -909,7 +918,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "3P 장면 시작 (플레이어 + 2 NPC)",
      "3Pシーン開始 (プレイヤー+2NPC)",
      "开始3P场景 (玩家 + 2名NPC)",
-     "開始3P場景 (玩家 + 2名NPC)"},
+     "開始3P場景 (玩家 + 2名NPC)", "3 kişilik sahne (oyuncu + 2 NPC)"},
     /* Start1P */
     {"Start 1P Solo Scene (Player)",
      "Lancer scène 1P Solo (Joueur)",
@@ -922,7 +931,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "1P 솔로 장면 시작 (플레이어)",
      "1Pソロシーン開始 (プレイヤー)",
      "开始1P单人场景 (玩家)",
-     "開始1P單人場景 (玩家)"},
+     "開始1P單人場景 (玩家)", "Solo sahne başlat (oyuncu)"},
     /* StartCatalog */
     {"Scene Catalog 1P-5P (Search)...",
      "Catalogue 1P-5P (Recherche)...",
@@ -935,7 +944,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면 카탈로그 1P-5P (검색)...",
      "シーンカタログ 1P-5P (検索)...",
      "场景目录 1P-5P (搜索)...",
-     "場景目錄 1P-5P (搜尋)..."},
+     "場景目錄 1P-5P (搜尋)...", "Sahne kataloğu 1P-5P (Ara)..."},
     /* StartFurniture */
     {"Select Nearby Furniture...",
      "Choisir un meuble proche...",
@@ -948,7 +957,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "주변 가구 선택...",
      "近くの家具を選択...",
      "选择附近家具...",
-     "選擇附近家具..."},
+     "選擇附近家具...", "Yakındaki mobilyayı seç..."},
     /* StartSettings */
     {"OStimGTA Settings...",
      "Paramètres OStimGTA...",
@@ -961,7 +970,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA 설정...",
      "OStimGTA 設定...",
      "OStimGTA 设置...",
-     "OStimGTA 設定..."},
+     "OStimGTA 設定...", "OStimGTA ayarları..."},
     /* StartKeybinds */
     {"Keybinds...",
      "Raccourcis clavier...",
@@ -974,7 +983,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "단축키 설정...",
      "キー設定...",
      "快捷键设置...",
-     "快捷鍵設定..."},
+     "快捷鍵設定...", "Tuş atamaları..."},
     /* StartDumpSkeleton */
     {"Dump Player Skeleton (JSON)",
      "Exporter squelette joueur (JSON)",
@@ -987,7 +996,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "플레이어 스켈레톤 덤프 (JSON)",
      "スケルトン出力 (JSON)",
      "导出玩家骨骼 (JSON)",
-     "匯出玩家骨骼 (JSON)"},
+     "匯出玩家骨骼 (JSON)", "Oyuncu iskeletini aktar (JSON)"},
     /* StartFooter */
     {"↑/↓ Select   Enter Start   Esc Close   Hold %s = Solo",
      "↑/↓ Choisir   Entrée Lancer   Échap Fermer   Maint. %s = Solo",
@@ -1000,33 +1009,33 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "↑/↓ 선택   Enter 시작   Esc 닫기   %s 길게 = 솔로",
      "↑/↓ 選択   Enter 開始   Esc 閉じる   %s長押し=ソロ",
      "↑/↓ 选择   Enter 开始   Esc 关闭   长按 %s = 单人",
-     "↑/↓ 選擇   Enter 開始   Esc 關閉   長按 %s = 單人"},
+     "↑/↓ 選擇   Enter 開始   Esc 關閉   長按 %s = 單人", "↑/↓ Seç   Enter Başlat   Esc Kapat   %s basılı = Solo"},
 
     // ---- SCENE_MENU ----
     /* SceneSubSpeed */
-    {"Speed", "Vitesse", "Tempo", "Velocità", "Velocidad", "Velocidade", "Prędkość", "Скорость", "속도", "速度", "速度", "速度"},
+    {"Speed", "Vitesse", "Tempo", "Velocità", "Velocidad", "Velocidade", "Prędkość", "Скорость", "속도", "速度", "速度", "速度", "Hız"},
     /* SceneSpeedAdjust */
-    {"Speed +/-", "Vitesse +/-", "Tempo +/-", "Velocità +/-", "Velocidad +/-", "Velocidade +/-", "Prędkość +/-", "Скорость +/-", "속도 +/-", "速度 +/-", "速度 +/-", "速度 +/-"},
+    {"Speed +/-", "Vitesse +/-", "Tempo +/-", "Velocità +/-", "Velocidad +/-", "Velocidade +/-", "Prędkość +/-", "Скорость +/-", "속도 +/-", "速度 +/-", "速度 +/-", "速度 +/-", "Hız +/-"},
     /* SceneUndressToggle */
-    {"Undress / Dress", "Déshabiller / Habiller", "Aus- / Anziehen", "Spoglia / Vesti", "Desvestir / Vestir", "Despir / Vestir", "Rozbierz / Ubierz", "Раздеть / Одеть", "탈의 / 착의", "脱衣 / 着衣", "脱衣 / 穿衣", "脫衣 / 穿衣"},
+    {"Undress / Dress", "Déshabiller / Habiller", "Aus- / Anziehen", "Spoglia / Vesti", "Desvestir / Vestir", "Despir / Vestir", "Rozbierz / Ubierz", "Раздеть / Одеть", "탈의 / 착의", "脱衣 / 着衣", "脱衣 / 穿衣", "脫衣 / 穿衣", "Soyun / Giyin"},
     /* StateUndressed */
-    {"UNDRESSED", "NU(S)", "NACKT", "NUDI", "DESNUDOS", "DESPIDOS", "ROZEBR.", "РАЗДЕТЫ", "탈의됨", "脱衣中", "已脱衣", "已脫衣"},
+    {"UNDRESSED", "NU(S)", "NACKT", "NUDI", "DESNUDOS", "DESPIDOS", "ROZEBR.", "РАЗДЕТЫ", "탈의됨", "脱衣中", "已脱衣", "已脫衣", "ÇIPLAK"},
     /* StateDressed */
-    {"DRESSED", "HABILLÉ", "ANGEZ.", "VESTITI", "VESTIDOS", "VESTIDOS", "UBRANI", "ОДЕТЫ", "착의됨", "着衣中", "已穿衣", "已穿衣"},
+    {"DRESSED", "HABILLÉ", "ANGEZ.", "VESTITI", "VESTIDOS", "VESTIDOS", "UBRANI", "ОДЕТЫ", "착의됨", "着衣中", "已穿衣", "已穿衣", "GİYİNİK"},
     /* SceneSwapRoles */
-    {"Swap Roles", "Échanger rôles", "Rollen tauschen", "Scambia ruoli", "Cambiar roles", "Trocar papéis", "Zamień role", "Поменять роли", "역할 바꾸기", "役割交代", "互换角色", "互換角色"},
+    {"Swap Roles", "Échanger rôles", "Rollen tauschen", "Scambia ruoli", "Cambiar roles", "Trocar papéis", "Zamień role", "Поменять роли", "역할 바꾸기", "役割交代", "互换角色", "互換角色", "Rolleri değiştir"},
     /* SceneFreeCam */
-    {"FreeCam", "Caméra libre", "Freie Kamera", "FreeCam", "Cámara libre", "Câmera livre", "Wolna kamera", "Свободная камера", "자유 카메라", "フリーカメラ", "自由镜头", "自由鏡頭"},
+    {"FreeCam", "Caméra libre", "Freie Kamera", "FreeCam", "Cámara libre", "Câmera livre", "Wolna kamera", "Свободная камера", "자유 카메라", "フリーカメラ", "自由镜头", "自由鏡頭", "Serbest kamera"},
     /* SceneAlign */
-    {"Move & Position", "Déplacer / Position", "Bewegen / Position", "Sposta / Posizione", "Mover / Posición", "Mover / Posição", "Przesuń / Pozycja", "Переместить / Позиция", "이동 및 위치", "移動 / 位置調整", "移动与位置", "移動與位置"},
+    {"Move & Position", "Déplacer / Position", "Bewegen / Position", "Sposta / Posizione", "Mover / Posición", "Mover / Posição", "Przesuń / Pozycja", "Переместить / Позиция", "이동 및 위치", "移動 / 位置調整", "移动与位置", "移動與位置", "Taşı ve konumlandır"},
     /* SceneSearch */
-    {"Browse All Scenes", "Parcourir les scènes", "Alle Szenen suchen", "Sfoglia scene", "Explorar escenas", "Explorar cenas", "Przeglądaj sceny", "Поиск всех сцен", "모든 장면 검색", "全シーン検索", "浏览所有场景", "瀏覽所有場景"},
+    {"Browse All Scenes", "Parcourir les scènes", "Alle Szenen suchen", "Sfoglia scene", "Explorar escenas", "Explorar cenas", "Przeglądaj sceny", "Поиск всех сцен", "모든 장면 검색", "全シーン検索", "浏览所有场景", "瀏覽所有場景", "Tüm sahnelere göz at"},
     /* SceneFurniture */
-    {"Select Furniture", "Choisir meuble", "Möbel wählen", "Scegli mobili", "Elegir mueble", "Escolher móvel", "Wybierz mebel", "Выбор мебели", "가구 선택", "家具選択", "选择家具", "選擇家具"},
+    {"Select Furniture", "Choisir meuble", "Möbel wählen", "Scegli mobili", "Elegir mueble", "Escolher móvel", "Wybierz mebel", "Выбор мебели", "가구 선택", "家具選択", "选择家具", "選擇家具", "Mobilya seç"},
     /* SceneAutoMode */
-    {"Auto-Mode", "Mode Auto", "Auto-Modus", "Modalità Auto", "Modo Auto", "Modo Auto", "Tryb Auto", "Авто-режим", "자동 모드", "オートモード", "自动模式", "自動模式"},
+    {"Auto-Mode", "Mode Auto", "Auto-Modus", "Modalità Auto", "Modo Auto", "Modo Auto", "Tryb Auto", "Авто-режим", "자동 모드", "オートモード", "自动模式", "自動模式", "Oto mod"},
     /* SceneEnd */
-    {"End Scene", "Terminer scène", "Szene beenden", "Termina scena", "Terminar escena", "Encerrar cena", "Zakończ scenę", "Завершить сцену", "장면 종료", "シーン終了", "结束场景", "結束場景"},
+    {"End Scene", "Terminer scène", "Szene beenden", "Termina scena", "Terminar escena", "Encerrar cena", "Zakończ scenę", "Завершить сцену", "장면 종료", "シーン終了", "结束场景", "結束場景", "Sahneyi bitir"},
     /* SceneFooterFmt */
     {"↑/↓ Navigate   Enter Select   Esc Hide   %d/%d",
      "↑/↓ Naviguer   Entrée Choisir   Échap Masquer   %d/%d",
@@ -1039,11 +1048,11 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "↑/↓ 이동   Enter 선택   Esc 숨기기   %d/%d",
      "↑/↓ 移動   Enter 選択   Esc 非表示   %d/%d",
      "↑/↓ 导航   Enter 选择   Esc 隐藏   %d/%d",
-     "↑/↓ 導覽   Enter 選擇   Esc 隱藏   %d/%d"},
+     "↑/↓ 導覽   Enter 選擇   Esc 隱藏   %d/%d", "↑/↓ Gezin   Enter Seç   Esc Gizle   %d/%d"},
 
     // ---- ALIGN_MENU ----
     /* AlignTitle */
-    {"Move & Position", "Déplacer et Position", "Bewegen & Position", "Sposta e Posizione", "Mover y Posición", "Mover e Posição", "Przesuń i Pozycja", "Перемещение и позиция", "이동 및 위치 조정", "移動・位置調整", "移动与位置调整", "移動與位置調整"},
+    {"Move & Position", "Déplacer et Position", "Bewegen & Position", "Sposta e Posizione", "Mover y Posición", "Mover e Posição", "Przesuń i Pozycja", "Перемещение и позиция", "이동 및 위치 조정", "移動・位置調整", "移动与位置调整", "移動與位置調整", "Taşı ve konumlandır"},
     /* AlignSubtitle */
     {"Move all characters or fine-tune one",
      "Déplacer tous les persos ou ajuster un",
@@ -1056,39 +1065,39 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "전체 이동 또는 개별 캐릭터 조정",
      "全員移動または個別キャラ調整",
      "整体移动角色或微调单个角色",
-     "整體移動角色或微調單一角色"},
+     "整體移動角色或微調單一角色", "Herkesi taşıyın veya birine ince ayar yapın"},
     /* AlignActor */
-    {"Target", "Cible", "Ziel", "Target", "Objetivo", "Alvo", "Cel", "Кого двигать", "대상", "対象", "目标", "目標"},
+    {"Target", "Cible", "Ziel", "Target", "Objetivo", "Alvo", "Cel", "Кого двигать", "대상", "対象", "目标", "目標", "Hedef"},
     /* AlignAllScene */
-    {"All Actors (Scene)", "Tous (Scène)", "Alle (Szene)", "Tutti (Scena)", "Todos (Escena)", "Todos (Cena)", "Wszyscy (Scena)", "Все актёры (Сцена)", "전체 배우 (장면)", "全員 (シーン)", "全部角色 (场景)", "全部角色 (場景)"},
+    {"All Actors (Scene)", "Tous (Scène)", "Alle (Szene)", "Tutti (Scena)", "Todos (Escena)", "Todos (Cena)", "Wszyscy (Scena)", "Все актёры (Сцена)", "전체 배우 (장면)", "全員 (シーン)", "全部角色 (场景)", "全部角色 (場景)", "Tüm oyuncular (sahne)"},
     /* AlignStep */
-    {"Step Size", "Pas", "Schrittweite", "Passo", "Paso", "Passo", "Krok", "Шаг смещения", "조정 단위", "調整幅", "步进", "步進"},
+    {"Step Size", "Pas", "Schrittweite", "Passo", "Paso", "Passo", "Krok", "Шаг смещения", "조정 단위", "調整幅", "步进", "步進", "Adım boyu"},
     /* AlignOffsetX */
-    {"Left / Right (X)", "Gauche / Droite (X)", "Links / Rechts (X)", "Sinistra / Destra (X)", "Izq. / Der. (X)", "Esq. / Dir. (X)", "Lewo / Prawo (X)", "Влево / Вправо (X)", "좌 / 우 (X)", "左 / 右 (X)", "左 / 右 (X)", "左 / 右 (X)"},
+    {"Left / Right (X)", "Gauche / Droite (X)", "Links / Rechts (X)", "Sinistra / Destra (X)", "Izq. / Der. (X)", "Esq. / Dir. (X)", "Lewo / Prawo (X)", "Влево / Вправо (X)", "좌 / 우 (X)", "左 / 右 (X)", "左 / 右 (X)", "左 / 右 (X)", "Sol / Sağ (X)"},
     /* AlignOffsetY */
-    {"Forward / Back (Y)", "Avant / Arrière (Y)", "Vor / Zurück (Y)", "Avanti / Indietro (Y)", "Adelante / Atrás (Y)", "Frente / Trás (Y)", "Przód / Tył (Y)", "Вперёд / Назад (Y)", "앞 / 뒤 (Y)", "前 / 後 (Y)", "前 / 后 (Y)", "前 / 後 (Y)"},
+    {"Forward / Back (Y)", "Avant / Arrière (Y)", "Vor / Zurück (Y)", "Avanti / Indietro (Y)", "Adelante / Atrás (Y)", "Frente / Trás (Y)", "Przód / Tył (Y)", "Вперёд / Назад (Y)", "앞 / 뒤 (Y)", "前 / 後 (Y)", "前 / 后 (Y)", "前 / 後 (Y)", "İleri / Geri (Y)"},
     /* AlignOffsetZ */
-    {"Up / Down (Z)", "Haut / Bas (Z)", "Hoch / Runter (Z)", "Su / Giù (Z)", "Arriba / Abajo (Z)", "Cima / Baixo (Z)", "Góra / Dół (Z)", "Вверх / Вниз (Z)", "위 / 아래 (Z)", "上 / 下 (Z)", "上 / 下 (Z)", "上 / 下 (Z)"},
+    {"Up / Down (Z)", "Haut / Bas (Z)", "Hoch / Runter (Z)", "Su / Giù (Z)", "Arriba / Abajo (Z)", "Cima / Baixo (Z)", "Góra / Dół (Z)", "Вверх / Вниз (Z)", "위 / 아래 (Z)", "上 / 下 (Z)", "上 / 下 (Z)", "上 / 下 (Z)", "Yukarı / Aşağı (Z)"},
     /* AlignRotation */
-    {"Rotation (°)", "Rotation (°)", "Drehung (°)", "Rotazione (°)", "Rotación (°)", "Rotação (°)", "Obrót (°)", "Поворот (°)", "회전 (°)", "回転 (°)", "旋转 (°)", "旋轉 (°)"},
+    {"Rotation (°)", "Rotation (°)", "Drehung (°)", "Rotazione (°)", "Rotación (°)", "Rotação (°)", "Obrót (°)", "Поворот (°)", "회전 (°)", "回転 (°)", "旋转 (°)", "旋轉 (°)", "Döndürme (°)"},
     /* AlignTiltFwd */
-    {"Body Tilt Fwd / Back (°)", "Inclin. corps Av / Arr (°)", "Körperneig. Vor / Zur (°)", "Inclin. corpo Av / Ind (°)", "Inclin. cuerpo Ad / At (°)", "Inclin. corpo Fr / Tr (°)", "Pochyl. ciała Prz / Tył (°)", "Наклон тела вперёд/назад (°)", "몸체 앞 / 뒤 기울기 (°)", "体全体の前後傾き (°)", "全身前 / 后倾斜 (°)", "全身前 / 後傾斜 (°)"},
+    {"Body Tilt Fwd / Back (°)", "Inclin. corps Av / Arr (°)", "Körperneig. Vor / Zur (°)", "Inclin. corpo Av / Ind (°)", "Inclin. cuerpo Ad / At (°)", "Inclin. corpo Fr / Tr (°)", "Pochyl. ciała Prz / Tył (°)", "Наклон тела вперёд/назад (°)", "몸체 앞 / 뒤 기울기 (°)", "体全体の前後傾き (°)", "全身前 / 后倾斜 (°)", "全身前 / 後傾斜 (°)", "Öne / arkaya eğim (°)"},
     /* AlignTiltSide */
-    {"Body Roll Left / Right (°)", "Roulis corps G / D (°)", "Körperneig. L / R (°)", "Rollio corpo S / D (°)", "Ladeo cuerpo Iz / Dr (°)", "Inclin. corpo Esq / Dir (°)", "Przechył ciała L / P (°)", "Крен тела влево/вправо (°)", "몸체 좌 / 우 기울기 (°)", "体全体の左右傾き (°)", "全身左 / 右倾斜 (°)", "全身左 / 右傾斜 (°)"},
+    {"Body Roll Left / Right (°)", "Roulis corps G / D (°)", "Körperneig. L / R (°)", "Rollio corpo S / D (°)", "Ladeo cuerpo Iz / Dr (°)", "Inclin. corpo Esq / Dir (°)", "Przechył ciała L / P (°)", "Крен тела влево/вправо (°)", "몸체 좌 / 우 기울기 (°)", "体全体の左右傾き (°)", "全身左 / 右倾斜 (°)", "全身左 / 右傾斜 (°)", "Sola / sağa yatış (°)"},
     /* AlignScale */
-    {"Scale", "Échelle", "Skalierung", "Scala", "Escala", "Escala", "Skala", "Масштаб", "크기", "スケール", "缩放", "縮放"},
+    {"Scale", "Échelle", "Skalierung", "Scala", "Escala", "Escala", "Skala", "Масштаб", "크기", "スケール", "缩放", "縮放", "Ölçek"},
     /* AlignSosBend */
-    {"SoS Bend", "Angle SoS", "SoS-Winkel", "Angolo SoS", "Ángulo SoS", "Ângulo SoS", "Kąt SoS", "Угол члена (SoS)", "SoS 각도", "SoS 角度", "SoS 角度", "SoS 角度"},
+    {"SoS Bend", "Angle SoS", "SoS-Winkel", "Angolo SoS", "Ángulo SoS", "Ângulo SoS", "Kąt SoS", "Угол члена (SoS)", "SoS 각도", "SoS 角度", "SoS 角度", "SoS 角度", "SoS eğimi"},
     /* AlignSosFlaccid */
-    {"Flaccid (-10)", "Flasque (-10)", "Schlaff (-10)", "Flaccido (-10)", "Flácido (-10)", "Flácido (-10)", "Wiotki (-10)", "Вялый (-10)", "이완 (-10)", "弛緩 (-10)", "松弛 (-10)", "鬆弛 (-10)"},
+    {"Flaccid (-10)", "Flasque (-10)", "Schlaff (-10)", "Flaccido (-10)", "Flácido (-10)", "Flácido (-10)", "Wiotki (-10)", "Вялый (-10)", "이완 (-10)", "弛緩 (-10)", "松弛 (-10)", "鬆弛 (-10)", "Gevşek (-10)"},
     /* AlignReset */
-    {"Reset Pose", "Réinitialiser pose", "Pose zurücksetzen", "Ripristina posa", "Restablecer pose", "Redefinir pose", "Resetuj pozę", "Сбросить позу", "포즈 초기화", "ポーズ初期化", "重置姿势", "重置姿勢"},
+    {"Reset Pose", "Réinitialiser pose", "Pose zurücksetzen", "Ripristina posa", "Restablecer pose", "Redefinir pose", "Resetuj pozę", "Сбросить позу", "포즈 초기화", "ポーズ初期化", "重置姿势", "重置姿勢", "Pozu sıfırla"},
     /* AlignResetScene */
-    {"Reset Scene Position", "Réinit. position scène", "Szenenposition zurücks.", "Ripristina pos. scena", "Restablecer posición", "Redefinir pos. cena", "Resetuj pozycję sceny", "Сбросить позицию сцены", "장면 위치 초기화", "シーン位置をリセット", "重置场景位置", "重設場景位置"},
+    {"Reset Scene Position", "Réinit. position scène", "Szenenposition zurücks.", "Ripristina pos. scena", "Restablecer posición", "Redefinir pos. cena", "Resetuj pozycję sceny", "Сбросить позицию сцены", "장면 위치 초기화", "シーン位置をリセット", "重置场景位置", "重設場景位置", "Sahne konumunu sıfırla"},
     /* AlignCopyStages */
-    {"Copy to All Stages", "Copier à toutes les étapes", "Auf alle Stufen kopieren", "Copia in tutte le fasi", "Copiar a todas las fases", "Copiar p/ todas as fases", "Kopiuj do wszystkich etapów", "Копировать во все стадии", "모든 단계에 복사", "全ステージにコピー", "复制到所有阶段", "複製到所有階段"},
+    {"Copy to All Stages", "Copier à toutes les étapes", "Auf alle Stufen kopieren", "Copia in tutte le fasi", "Copiar a todas las fases", "Copiar p/ todas as fases", "Kopiuj do wszystkich etapów", "Копировать во все стадии", "모든 단계에 복사", "全ステージにコピー", "复制到所有阶段", "複製到所有階段", "Tüm aşamalara kopyala"},
     /* AlignSave */
-    {"Save to alignment.json", "Enreg. alignment.json", "In alignment.json sp.", "Salva alignment.json", "Guardar alignment.json", "Salvar alignment.json", "Zapisz alignment.json", "Сохранить в alignment.json", "alignment.json 저장", "alignment.json に保存", "保存到 alignment.json", "儲存到 alignment.json"},
+    {"Save to alignment.json", "Enreg. alignment.json", "In alignment.json sp.", "Salva alignment.json", "Guardar alignment.json", "Salvar alignment.json", "Zapisz alignment.json", "Сохранить в alignment.json", "alignment.json 저장", "alignment.json に保存", "保存到 alignment.json", "儲存到 alignment.json", "alignment.json'a kaydet"},
     /* AlignFooter */
     {"↑/↓ Row  ←/→ Move  Shift+←/→ 5×  Esc Back",
      "↑/↓ Ligne  ←/→ Bouger  Shift+←/→ 5×  Échap Retour",
@@ -1101,11 +1110,11 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "↑/↓ 항목  ←/→ 이동  Shift+←/→ 5×  Esc 뒤로",
      "↑/↓ 項目  ←/→ 移動  Shift+←/→ 5×  Esc 戻る",
      "↑/↓ 行  ←/→ 移动  Shift+←/→ 5×  Esc 返回",
-     "↑/↓ 列  ←/→ 移動  Shift+←/→ 5×  Esc 返回"},
+     "↑/↓ 列  ←/→ 移動  Shift+←/→ 5×  Esc 返回", "↑/↓ Satır  ←/→ Taşı  Shift+←/→ 5×  Esc Geri"},
 
     // ---- SEARCH_MENU ----
     /* SearchTitle */
-    {"OStim Scene Browser", "Navigateur de scènes OStim", "OStim-Szenenbrowser", "Browser scene OStim", "Buscador de escenas OStim", "Navegador de cenas OStim", "Przeglądarka scen OStim", "Поиск сцен OStim", "OStim 장면 브라우저", "OStim シーン検索", "OStim 场景浏览", "OStim 場景瀏覽"},
+    {"OStim Scene Browser", "Navigateur de scènes OStim", "OStim-Szenenbrowser", "Browser scene OStim", "Buscador de escenas OStim", "Navegador de cenas OStim", "Przeglądarka scen OStim", "Поиск сцен OStim", "OStim 장면 브라우저", "OStim シーン検索", "OStim 场景浏览", "OStim 場景瀏覽", "OStim sahne tarayıcısı"},
     /* SearchSubActiveFmt */
     {"Category: %s  •  Found: %d  •  Filter: %dP",
      "Catégorie : %s  •  Trouvé : %d  •  Filtre : %dP",
@@ -1118,7 +1127,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "분류: %s  •  검색됨: %d  •  필터: %dP",
      "分類: %s  •  件数: %d  •  フィルタ: %dP",
      "分类: %s  •  找到: %d  •  筛选: %dP",
-     "分類: %s  •  找到: %d  •  篩選: %dP"},
+     "分類: %s  •  找到: %d  •  篩選: %dP", "Kategori: %s  •  Bulunan: %d  •  Filtre: %dP"},
     /* SearchSubIdleFmt */
     {"Category: %s  •  Found: %d  •  All (1P-5P)",
      "Catégorie : %s  •  Trouvé : %d  •  Tous (1P-5P)",
@@ -1131,9 +1140,9 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "분류: %s  •  검색됨: %d  •  전체 (1P-5P)",
      "分類: %s  •  件数: %d  •  すべて (1P-5P)",
      "分类: %s  •  找到: %d  •  全部 (1P-5P)",
-     "分類: %s  •  找到: %d  •  全部 (1P-5P)"},
+     "分類: %s  •  找到: %d  •  全部 (1P-5P)", "Kategori: %s  •  Bulunan: %d  •  Tümü (1P-5P)"},
     /* SearchLabel */
-    {"Search", "Recherche", "Suche", "Cerca", "Buscar", "Buscar", "Szukaj", "Поиск", "검색", "検索", "搜索", "搜尋"},
+    {"Search", "Recherche", "Suche", "Cerca", "Buscar", "Buscar", "Szukaj", "Поиск", "검색", "検索", "搜索", "搜尋", "Arama"},
     /* SearchPlaceholder */
     {"Search: [ / or F to type name ]",
      "Recherche : [ / ou F pour taper ]",
@@ -1146,17 +1155,17 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "검색: [ / 또는 F 입력 ]",
      "検索: [ / または F で入力 ]",
      "搜索: [ 按 / 或 F 输入名称 ]",
-     "搜尋: [ 按 / 或 F 輸入名稱 ]"},
+     "搜尋: [ 按 / 或 F 輸入名稱 ]", "Ara: [ ad yazmak için / veya F ]"},
     /* SearchMatchesTypingFmt */
-    {"%d matches  •  TYPING", "%d rés.  •  SAISIE", "%d Treffer  •  TIPPEN", "%d ris.  •  DIGITA", "%d coinc.  •  ESCR.", "%d res.  •  DIGIT.", "%d wyn.  •  WPIS.", "%d совп.  •  ВВОД", "%d 일치  •  입력 중", "%d件  •  入力中", "%d 匹配  •  输入中", "%d 符合  •  輸入中"},
+    {"%d matches  •  TYPING", "%d rés.  •  SAISIE", "%d Treffer  •  TIPPEN", "%d ris.  •  DIGITA", "%d coinc.  •  ESCR.", "%d res.  •  DIGIT.", "%d wyn.  •  WPIS.", "%d совп.  •  ВВОД", "%d 일치  •  입력 중", "%d件  •  入力中", "%d 匹配  •  输入中", "%d 符合  •  輸入中", "%d eşleşme  •  YAZILIYOR"},
     /* SearchMatchesClearFmt */
-    {"%d matches  [Del clear]", "%d rés.  [Suppr eff.]", "%d Treffer  [Entf leer]", "%d ris.  [Canc pul.]", "%d coinc.  [Supr limp.]", "%d res.  [Del limp.]", "%d wyn.  [Del czyść]", "%d совп.  [Del сброс]", "%d 일치  [Del 지우기]", "%d件  [Del クリア]", "%d 匹配  [Del 清除]", "%d 符合  [Del 清除]"},
+    {"%d matches  [Del clear]", "%d rés.  [Suppr eff.]", "%d Treffer  [Entf leer]", "%d ris.  [Canc pul.]", "%d coinc.  [Supr limp.]", "%d res.  [Del limp.]", "%d wyn.  [Del czyść]", "%d совп.  [Del сброс]", "%d 일치  [Del 지우기]", "%d件  [Del クリア]", "%d 匹配  [Del 清除]", "%d 符合  [Del 清除]", "%d eşleşme  [Del temizle]"},
     /* SearchTotalFmt */
-    {"Total: %d", "Total : %d", "Gesamt: %d", "Totale: %d", "Total: %d", "Total: %d", "Razem: %d", "Всего: %d", "전체: %d", "合計: %d", "总计: %d", "總計: %d"},
+    {"Total: %d", "Total : %d", "Gesamt: %d", "Totale: %d", "Total: %d", "Total: %d", "Razem: %d", "Всего: %d", "전체: %d", "合計: %d", "总计: %d", "總計: %d", "Toplam: %d"},
     /* SearchPackFmt — pack, scenes found with the current query/filters, (pack total) */
-    {"◄ Pack: %s — %d (%d) ►", "◄ Pack : %s — %d (%d) ►", "◄ Pack: %s — %d (%d) ►", "◄ Pack: %s — %d (%d) ►", "◄ Pack: %s — %d (%d) ►", "◄ Pacote: %s — %d (%d) ►", "◄ Paczka: %s — %d (%d) ►", "◄ Пак: %s — %d (%d) ►", "◄ 팩: %s — %d (%d) ►", "◄ パック: %s — %d (%d) ►", "◄ 动作包: %s — %d (%d) ►", "◄ 動作包: %s — %d (%d) ►"},
+    {"◄ Pack: %s — %d (%d) ►", "◄ Pack : %s — %d (%d) ►", "◄ Pack: %s — %d (%d) ►", "◄ Pack: %s — %d (%d) ►", "◄ Pack: %s — %d (%d) ►", "◄ Pacote: %s — %d (%d) ►", "◄ Paczka: %s — %d (%d) ►", "◄ Пак: %s — %d (%d) ►", "◄ 팩: %s — %d (%d) ►", "◄ パック: %s — %d (%d) ►", "◄ 动作包: %s — %d (%d) ►", "◄ 動作包: %s — %d (%d) ►", "◄ Paket: %s — %d (%d) ►"},
     /* SearchPackFallbackFmt */
-    {"Pack: %s — %d (%d)", "Pack : %s — %d (%d)", "Pack: %s — %d (%d)", "Pack: %s — %d (%d)", "Pack: %s — %d (%d)", "Pacote: %s — %d (%d)", "Paczka: %s — %d (%d)", "Пак: %s — %d (%d)", "팩: %s — %d (%d)", "パック: %s — %d (%d)", "动作包: %s — %d (%d)", "動作包: %s — %d (%d)"},
+    {"Pack: %s — %d (%d)", "Pack : %s — %d (%d)", "Pack: %s — %d (%d)", "Pack: %s — %d (%d)", "Pack: %s — %d (%d)", "Pacote: %s — %d (%d)", "Paczka: %s — %d (%d)", "Пак: %s — %d (%d)", "팩: %s — %d (%d)", "パック: %s — %d (%d)", "动作包: %s — %d (%d)", "動作包: %s — %d (%d)", "Paket: %s — %d (%d)"},
     /* SearchPackHint */
     {"Q/E — pack  |  PgUp/PgDn — page",
      "Q/E — pack  |  PgUp/PgDn — page",
@@ -1169,7 +1178,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "Q/E — 팩 전환  |  PgUp/PgDn — 페이지",
      "Q/E — パック切替  |  PgUp/Dn — ページ",
      "Q/E — 切换包  |  PgUp/PgDn — 翻页",
-     "Q/E — 切換包  |  PgUp/PgDn — 翻頁"},
+     "Q/E — 切換包  |  PgUp/PgDn — 翻頁", "Q/E — paket  |  PgUp/PgDn — sayfa"},
     /* SearchEmptyQueryFmt */
     {"No scenes matching \"%s\"",
      "Aucune scène pour « %s »",
@@ -1182,7 +1191,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "\"%s\"에 맞는 장면 없음",
      "「%s」に一致するシーンなし",
      "未找到匹配“%s”的场景",
-     "找不到符合「%s」的場景"},
+     "找不到符合「%s」的場景", "\"%s\" ile eşleşen sahne yok"},
     /* SearchEmptyFilter */
     {"No scenes for selected pack & category",
      "Aucune scène pour ce pack et catégorie",
@@ -1195,7 +1204,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "선택한 팩과 분류에 장면 없음",
      "選択したパック・分類にシーンなし",
      "所选动作包和分类下无场景",
-     "所選動作包和分類下無場景"},
+     "所選動作包和分類下無場景", "Seçili paket ve kategoride sahne yok"},
     /* SearchFooterTyping */
     {"Typing  Bksp Del  Del Clear  ↑/↓ List  Enter/Esc Done",
      "Saisie  Retour Eff.  Suppr Vider  ↑/↓ Liste  Entrée/Échap OK",
@@ -1208,7 +1217,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "입력 중  Bksp 삭제  Del 지우기  ↑/↓ 목록  Enter/Esc 완료",
      "入力中  Bksp 削除  Del クリア  ↑/↓ 一覧  Enter/Esc 完了",
      "输入中  Bksp 删除  Del 清空  ↑/↓ 列表  Enter/Esc 完成",
-     "輸入中  Bksp 刪除  Del 清空  ↑/↓ 清單  Enter/Esc 完成"},
+     "輸入中  Bksp 刪除  Del 清空  ↑/↓ 清單  Enter/Esc 完成", "Yazılıyor  Bksp Sil  Del Temizle  ↑/↓ Liste  Enter/Esc Bitti"},
     /* SearchFooterQueryFmt (Del clears: shown in the search bar) */
     {"F Search  ←/→ Cat.  Q/E Pack  R Stage  X Expand  Enter Start  %d/%d",
      "F Cherch.  ←/→ Cat.  Q/E Pack  R Étape  X Déplier  Entrée OK  %d/%d",
@@ -1221,7 +1230,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "F 검색  ←/→ 분류  Q/E 팩  R 단계  X 펼치기  Enter 시작  %d/%d",
      "F 検索  ←/→ 分類  Q/E パック  R 段階  X 展開  Enter 開始  %d/%d",
      "F 搜索  ←/→ 分类  Q/E 包  R 阶段  X 展开  Enter 开始  %d/%d",
-     "F 搜尋  ←/→ 分類  Q/E 包  R 階段  X 展開  Enter 開始  %d/%d"},
+     "F 搜尋  ←/→ 分類  Q/E 包  R 階段  X 展開  Enter 開始  %d/%d", "F Ara  ←/→ Kat.  Q/E Paket  R Aşama  X Genişlet  Enter Başlat  %d/%d"},
     /* SearchFooterDefaultFmt (PgUp/PgDn: shown in the pack bar) */
     {"F Search  ←/→ Cat.  Q/E Pack  R Stage  X Expand  Enter Start  %d/%d",
      "F Cherch.  ←/→ Cat.  Q/E Pack  R Étape  X Déplier  Entrée OK  %d/%d",
@@ -1234,15 +1243,15 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "F 검색  ←/→ 분류  Q/E 팩  R 단계  X 펼치기  Enter 시작  %d/%d",
      "F 検索  ←/→ 分類  Q/E パック  R 段階  X 展開  Enter 開始  %d/%d",
      "F 搜索  ←/→ 分类  Q/E 包  R 阶段  X 展开  Enter 开始  %d/%d",
-     "F 搜尋  ←/→ 分類  Q/E 包  R 階段  X 展開  Enter 開始  %d/%d"},
+     "F 搜尋  ←/→ 分類  Q/E 包  R 階段  X 展開  Enter 開始  %d/%d", "F Ara  ←/→ Kat.  Q/E Paket  R Aşama  X Genişlet  Enter Başlat  %d/%d"},
     /* SearchStageAll — stage tabs: position in a pack's ordered "Next" sequence */
-    {"All stages", "Toutes", "Alle Phasen", "Tutte le fasi", "Todas", "Todas", "Wszystkie", "Все этапы", "모든 단계", "全段階", "全部阶段", "全部階段"},
+    {"All stages", "Toutes", "Alle Phasen", "Tutte le fasi", "Todas", "Todas", "Wszystkie", "Все этапы", "모든 단계", "全段階", "全部阶段", "全部階段", "Tüm aşamalar"},
     /* SearchStageFirst */
-    {"First", "Débuts", "Anfang", "Inizi", "Inicios", "Inícios", "Początki", "Первые", "처음", "最初", "开头", "開頭"},
+    {"First", "Débuts", "Anfang", "Inizi", "Inicios", "Inícios", "Początki", "Первые", "처음", "最初", "开头", "開頭", "Başlangıç"},
     /* SearchStageMiddle */
-    {"Middle", "Milieu", "Mitte", "Intermedie", "Intermedias", "Intermediárias", "Środkowe", "Промежуточные", "중간", "途中", "中间", "中間"},
+    {"Middle", "Milieu", "Mitte", "Intermedie", "Intermedias", "Intermediárias", "Środkowe", "Промежуточные", "중간", "途中", "中间", "中間", "Orta"},
     /* SearchStageLast */
-    {"Endings", "Fins", "Enden", "Finali", "Finales", "Finais", "Zakończenia", "Окончания", "마무리", "終わり", "结尾", "結尾"},
+    {"Endings", "Fins", "Enden", "Finali", "Finales", "Finais", "Zakończenia", "Окончания", "마무리", "終わり", "结尾", "結尾", "Bitişler"},
     /* SearchEmptyStage */
     {"No scenes at this stage: no Next-chains here",
      "Aucune scène à cette étape : pas de chaîne « Suivant »",
@@ -1255,11 +1264,11 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "이 단계의 장면 없음: '다음' 연결 없음",
      "この段階のシーンなし:「次へ」の連続なし",
      "此阶段无场景:没有“下一步”链",
-     "此階段無場景:沒有「下一步」鏈"},
+     "此階段無場景:沒有「下一步」鏈", "Bu aşamada sahne yok: burada Sonraki zinciri yok"},
 
     // ---- FURNITURE_MENU ----
     /* FurnTitle */
-    {"Select Furniture", "Choisir un meuble", "Möbel wählen", "Seleziona mobili", "Elegir mueble", "Escolher móvel", "Wybierz mebel", "Выбор мебели", "가구 선택", "家具を選択", "选择家具", "選擇家具"},
+    {"Select Furniture", "Choisir un meuble", "Möbel wählen", "Seleziona mobili", "Elegir mueble", "Escolher móvel", "Wybierz mebel", "Выбор мебели", "가구 선택", "家具を選択", "选择家具", "選擇家具", "Mobilya seç"},
     /* FurnSubFmt */
     {"Nearby objects detected: %d",
      "Objets détectés à proximité : %d",
@@ -1272,7 +1281,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "감지된 주변 가구: %d",
      "検出された近くの家具: %d",
      "附近检测到的家具: %d",
-     "附近偵測到的家具: %d"},
+     "附近偵測到的家具: %d", "Algılanan yakın nesne: %d"},
     /* FurnGroundPos */
     {"On ground (current position)",
      "Au sol (position actuelle)",
@@ -1285,7 +1294,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "바닥 (현재 위치)",
      "地面 (現在位置)",
      "地面 (当前位置)",
-     "地面 (目前位置)"},
+     "地面 (目前位置)", "Yerde (mevcut konum)"},
     /* FurnRescan */
     {"↻ Scan nearby furniture",
      "↻ Scanner les meubles proches",
@@ -1298,7 +1307,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "↻ 주변 가구 다시 검색",
      "↻ 近くの家具を再スキャン",
      "↻ 重新扫描附近家具",
-     "↻ 重新掃描附近家具"},
+     "↻ 重新掃描附近家具", "↻ Yakındaki mobilyaları tara"},
     /* FurnFooter */
     {"↑/↓ Select   Enter Apply   Esc Back",
      "↑/↓ Choisir   Entrée Appliquer   Échap Retour",
@@ -1311,11 +1320,11 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "↑/↓ 선택   Enter 적용   Esc 뒤로",
      "↑/↓ 選択   Enter 適用   Esc 戻る",
      "↑/↓ 选择   Enter 应用   Esc 返回",
-     "↑/↓ 選擇   Enter 套用   Esc 返回"},
+     "↑/↓ 選擇   Enter 套用   Esc 返回", "↑/↓ Seç   Enter Uygula   Esc Geri"},
 
     // ---- SETTINGS_MENU Chrome & Actions ----
     /* SettingsTitle */
-    {"OStimGTA Settings", "Paramètres OStimGTA", "OStimGTA-Einstellungen", "Impostazioni OStimGTA", "Ajustes de OStimGTA", "Configurações OStimGTA", "Ustawienia OStimGTA", "Настройки OStimGTA", "OStimGTA 설정", "OStimGTA 設定", "OStimGTA 设置", "OStimGTA 設定"},
+    {"OStimGTA Settings", "Paramètres OStimGTA", "OStimGTA-Einstellungen", "Impostazioni OStimGTA", "Ajustes de OStimGTA", "Configurações OStimGTA", "Ustawienia OStimGTA", "Настройки OStimGTA", "OStimGTA 설정", "OStimGTA 設定", "OStimGTA 设置", "OStimGTA 設定", "OStimGTA Ayarları"},
     /* SettingsSubFmt */
     {"Tab: %s (%d)  •  Instant  •  OStimGTA.ini",
      "Onglet : %s (%d)  •  Direct  •  OStimGTA.ini",
@@ -1328,11 +1337,11 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "탭: %s (%d)  •  즉시 적용  •  OStimGTA.ini",
      "タブ: %s (%d)  •  即時反映  •  OStimGTA.ini",
      "分页: %s (%d)  •  即时生效  •  OStimGTA.ini",
-     "分頁: %s (%d)  •  即時生效  •  OStimGTA.ini"},
+     "分頁: %s (%d)  •  即時生效  •  OStimGTA.ini", "Sekme: %s (%d)  •  Anında  •  OStimGTA.ini"},
     /* SettingsSaveIni */
-    {"Save to OStimGTA.ini", "Enreg. dans OStimGTA.ini", "In OStimGTA.ini speichern", "Salva in OStimGTA.ini", "Guardar en OStimGTA.ini", "Salvar em OStimGTA.ini", "Zapisz do OStimGTA.ini", "Сохранить в OStimGTA.ini", "OStimGTA.ini에 저장", "OStimGTA.ini に保存", "保存到 OStimGTA.ini", "儲存到 OStimGTA.ini"},
+    {"Save to OStimGTA.ini", "Enreg. dans OStimGTA.ini", "In OStimGTA.ini speichern", "Salva in OStimGTA.ini", "Guardar en OStimGTA.ini", "Salvar em OStimGTA.ini", "Zapisz do OStimGTA.ini", "Сохранить в OStimGTA.ini", "OStimGTA.ini에 저장", "OStimGTA.ini に保存", "保存到 OStimGTA.ini", "儲存到 OStimGTA.ini", "OStimGTA.ini'ye kaydet"},
     /* SettingsResetDefaults */
-    {"Reset to Defaults", "Réinitialiser par défaut", "Auf Standard zurücksetzen", "Ripristina predefiniti", "Restablecer valores", "Restaurar padrões", "Przywróć domyślne", "Сбросить настройки по умолчанию", "기본값으로 초기화", "デフォルトに戻す", "恢复默认设置", "重設為預設值"},
+    {"Reset to Defaults", "Réinitialiser par défaut", "Auf Standard zurücksetzen", "Ripristina predefiniti", "Restablecer valores", "Restaurar padrões", "Przywróć domyślne", "Сбросить настройки по умолчанию", "기본값으로 초기화", "デフォルトに戻す", "恢复默认设置", "重設為預設值", "Varsayılanlara sıfırla"},
     /* SettingsFooter */
     {"Q/E Tab | ↑/↓ Item | ←/→ Change | Esc Back",
      "Q/E Onglet | ↑/↓ Option | ←/→ Changer | Échap Retour",
@@ -1345,163 +1354,163 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "Q/E 탭 | ↑/↓ 항목 | ←/→ 변경 | Esc 뒤로",
      "Q/E タブ | ↑/↓ 項目 | ←/→ 変更 | Esc 戻る",
      "Q/E 分页 | ↑/↓ 选项 | ←/→ 更改 | Esc 返回",
-     "Q/E 分頁 | ↑/↓ 選項 | ←/→ 變更 | Esc 返回"},
+     "Q/E 分頁 | ↑/↓ 選項 | ←/→ 變更 | Esc 返回", "Q/E Sekme | ↑/↓ Öğe | ←/→ Değiştir | Esc Geri"},
 
     // ---- Settings Tab 1: General ----
     /* SetLanguage */
-    {"Language", "Langue", "Sprache", "Lingua", "Idioma", "Idioma", "Język", "Язык", "언어", "言語", "语言", "語言"},
+    {"Language", "Langue", "Sprache", "Lingua", "Idioma", "Idioma", "Język", "Язык", "언어", "言語", "语言", "語言", "Dil"},
     /* SetResetPosOnEnd */
-    {"Reset position on end", "Rétablir position à la fin", "Position am Ende zurücks.", "Ripristina pos. alla fine", "Restablecer pos. al final", "Restaurar pos. no final", "Przywróć pozycję na końcu", "Возврат позиции в конце", "종료 시 위치 복원", "終了時に位置を戻す", "结束时还原位置", "結束時還原位置"},
+    {"Reset position on end", "Rétablir position à la fin", "Position am Ende zurücks.", "Ripristina pos. alla fine", "Restablecer pos. al final", "Restaurar pos. no final", "Przywróć pozycję na końcu", "Возврат позиции в конце", "종료 시 위치 복원", "終了時に位置を戻す", "结束时还原位置", "結束時還原位置", "Bitince konumu sıfırla"},
     /* SetAutoScaleActors */
-    {"Auto-scale actors", "Échelle auto des acteurs", "Akteure auto-skalieren", "Scala auto attori", "Auto-escalar actores", "Auto-escala de atores", "Auto-skalowanie aktorów", "Авто-масштаб актёров", "배우 자동 크기 조절", "アクター自動スケール", "自动缩放角色", "自動縮放角色"},
+    {"Auto-scale actors", "Échelle auto des acteurs", "Akteure auto-skalieren", "Scala auto attori", "Auto-escalar actores", "Auto-escala de atores", "Auto-skalowanie aktorów", "Авто-масштаб актёров", "배우 자동 크기 조절", "アクター自動スケール", "自动缩放角色", "自動縮放角色", "Oyuncuları oto ölçekle"},
     /* SetContactIK */
-    {"Hand-to-body contact (IK)", "IK de contact (Contact IK)", "Kontakt-IK (Contact IK)", "IK di contatto (Contact IK)", "IK de contacto (Contact IK)", "IK de contato (Contact IK)", "Kontaktowe IK (Contact IK)", "Контакт рук с телом", "접촉 IK (Contact IK)", "コンタクトIK", "接触逆运动学 (Contact IK)", "接觸逆運動學 (Contact IK)"},
+    {"Hand-to-body contact (IK)", "IK de contact (Contact IK)", "Kontakt-IK (Contact IK)", "IK di contatto (Contact IK)", "IK de contacto (Contact IK)", "IK de contato (Contact IK)", "Kontaktowe IK (Contact IK)", "Контакт рук с телом", "접촉 IK (Contact IK)", "コンタクトIK", "接触逆运动学 (Contact IK)", "接觸逆運動學 (Contact IK)", "El-vücut teması (IK)"},
     /* SetHeadIK */
-    {"Head & neck tracking", "IK tête et cou", "Kopf- & Nacken-IK", "IK testa e collo", "IK de cabeza y cuello", "IK de cabeça e pescoço", "IK głowy i szyi", "Поворот головы и шеи", "머리·목 IK", "頭・首IK", "头颈IK", "頭頸IK"},
+    {"Head & neck tracking", "IK tête et cou", "Kopf- & Nacken-IK", "IK testa e collo", "IK de cabeza y cuello", "IK de cabeça e pescoço", "IK głowy i szyi", "Поворот головы и шеи", "머리·목 IK", "頭・首IK", "头颈IK", "頭頸IK", "Baş ve boyun takibi"},
     /* SetLegIK */
-    {"Planted feet on floor", "IK des pieds au sol", "Fuß-Boden-IK", "IK piedi a terra", "IK de pies apoyados", "IK de pés apoiados", "IK stóp na podłożu", "Упор ног на пол", "발 고정 IK", "接地足IK", "脚部着地IK", "腳部著地IK"},
+    {"Planted feet on floor", "IK des pieds au sol", "Fuß-Boden-IK", "IK piedi a terra", "IK de pies apoyados", "IK de pés apoiados", "IK stóp na podłożu", "Упор ног на пол", "발 고정 IK", "接地足IK", "脚部着地IK", "腳部著地IK", "Ayakları yere sabitle"},
     /* SetBodyPhysics */
-    {"Body physics", "Physique du corps", "Körperphysik", "Fisica del corpo", "Física corporal", "Física corporal", "Fizyka ciała", "Физика тел", "바디 물리", "ボディ物理", "身体物理", "身體物理"},
+    {"Body physics", "Physique du corps", "Körperphysik", "Fisica del corpo", "Física corporal", "Física corporal", "Fizyka ciała", "Физика тел", "바디 물리", "ボディ物理", "身体物理", "身體物理", "Vücut fiziği"},
     /* SetBodyPhysStrength */
-    {"Body physics strength", "Intensité physique corps", "Körperphysik-Stärke", "Intensità fisica corpo", "Intensidad física corp.", "Intensidade física corp.", "Siła fizyki ciała", "Сила физики тел", "바디 물리 강도", "ボディ物理の強さ", "身体物理强度", "身體物理強度"},
+    {"Body physics strength", "Intensité physique corps", "Körperphysik-Stärke", "Intensità fisica corpo", "Intensidad física corp.", "Intensidade física corp.", "Siła fizyki ciała", "Сила физики тел", "바디 물리 강도", "ボディ物理の強さ", "身体物理强度", "身體物理強度", "Vücut fiziği gücü"},
     /* SetHairBaldFix */
-    {"Hair baldness fix", "Correctif cheveux (calvitie)", "Haar-Glatzen-Fix", "Fix calvizie capelli", "Corrección calvicie", "Correção de calvície", "Poprawka łysienia włosów", "Фикс лысины волос", "헤어 탈모 수정", "ヘア禿げ修正", "头发秃顶修复", "頭髮禿頂修復"},
+    {"Hair baldness fix", "Correctif cheveux (calvitie)", "Haar-Glatzen-Fix", "Fix calvizie capelli", "Corrección calvicie", "Correção de calvície", "Poprawka łysienia włosów", "Фикс лысины волос", "헤어 탈모 수정", "ヘア禿げ修正", "头发秃顶修复", "頭髮禿頂修復", "Saç kelliği düzeltmesi"},
     /* SetNpcSearchRadius */
-    {"NPC search radius", "Rayon recherche PNJ", "NPC-Suchradius", "Raggio ricerca NPC", "Radio búsqueda NPC", "Raio de busca NPC", "Promień szukania NPC", "Радиус поиска NPC", "NPC 검색 반경", "NPC検索半径", "NPC搜索半径", "NPC搜尋半徑"},
+    {"NPC search radius", "Rayon recherche PNJ", "NPC-Suchradius", "Raggio ricerca NPC", "Radio búsqueda NPC", "Raio de busca NPC", "Promień szukania NPC", "Радиус поиска NPC", "NPC 검색 반경", "NPC検索半径", "NPC搜索半径", "NPC搜尋半徑", "NPC arama yarıçapı"},
     /* SetFurnSearchRadius */
-    {"Furniture search radius", "Rayon recherche meubles", "Möbel-Suchradius", "Raggio ricerca mobili", "Radio búsqueda muebles", "Raio de busca móveis", "Promień szukania mebli", "Радиус поиска мебели", "가구 검색 반경", "家具検索半径", "家具搜索半径", "家具搜尋半徑"},
+    {"Furniture search radius", "Rayon recherche meubles", "Möbel-Suchradius", "Raggio ricerca mobili", "Radio búsqueda muebles", "Raio de busca móveis", "Promień szukania mebli", "Радиус поиска мебели", "가구 검색 반경", "家具検索半径", "家具搜索半径", "家具搜尋半徑", "Mobilya arama yarıçapı"},
     /* SetAutoUseFurniture */
-    {"Auto-select furniture", "Choix auto de meuble", "Möbel auto-wählen", "Scelta auto mobili", "Auto-elegir mueble", "Auto-escolher móvel", "Auto-wybór mebli", "Авто-выбор мебели", "가구 자동 선택", "家具を自動選択", "自动选择家具", "自動選擇家具"},
+    {"Auto-select furniture", "Choix auto de meuble", "Möbel auto-wählen", "Scelta auto mobili", "Auto-elegir mueble", "Auto-escolher móvel", "Auto-wybór mebli", "Авто-выбор мебели", "가구 자동 선택", "家具を自動選択", "自动选择家具", "自動選擇家具", "Mobilyayı oto seç"},
     /* SetSuppressWanted */
-    {"Suppress wanted level", "Bloquer indice de recherche", "Fahndungslevel unterdrücken", "Disattiva livello sospetto", "Suprimir nivel de búsqueda", "Suprimir nível de procurado", "Blokuj poziom pościgu", "Подавлять розыск в сцене", "수배 레벨 억제", "手配度を抑制", "场景中屏蔽通缉", "場景中屏蔽通緝"},
+    {"Suppress wanted level", "Bloquer indice de recherche", "Fahndungslevel unterdrücken", "Disattiva livello sospetto", "Suprimir nivel de búsqueda", "Suprimir nível de procurado", "Blokuj poziom pościgu", "Подавлять розыск в сцене", "수배 레벨 억제", "手配度を抑制", "场景中屏蔽通缉", "場景中屏蔽通緝", "Aranma seviyesini bastır"},
     /* SetPenetrationAim */
-    {"Penetration aiming", "Visée de pénétration", "Penetrations-Ausrichtung", "Mira penetrazione", "Guía de penetración", "Mira de penetração", "Celowanie penetracji", "Наведение при проникновении", "삽입 조준", "挿入の照準", "插入对准", "插入對準"},
+    {"Penetration aiming", "Visée de pénétration", "Penetrations-Ausrichtung", "Mira penetrazione", "Guía de penetración", "Mira de penetração", "Celowanie penetracji", "Наведение при проникновении", "삽입 조준", "挿入の照準", "插入对准", "插入對準", "Penetrasyon hizalama"},
     /* SetMaxPartnerScale */
-    {"Max partner resize", "Redim. max du partenaire", "Max. Partner-Skalierung", "Ridimens. max partner", "Escala máx. de pareja", "Escala máx. do parceiro", "Maks. skalowanie partnera", "Макс. изменение роста партнёра", "파트너 최대 크기 변경", "相手の最大サイズ変更", "伴侣最大缩放", "伴侶最大縮放"},
+    {"Max partner resize", "Redim. max du partenaire", "Max. Partner-Skalierung", "Ridimens. max partner", "Escala máx. de pareja", "Escala máx. do parceiro", "Maks. skalowanie partnera", "Макс. изменение роста партнёра", "파트너 최대 크기 변경", "相手の最大サイズ変更", "伴侣最大缩放", "伴侶最大縮放", "Azami partner ölçekleme"},
 
     // ---- Settings Tab 2: Undressing ----
     /* SetAutoUndress */
-    {"Auto-undress", "Déshabillage auto", "Auto-Ausziehen", "Spogliazione auto", "Desvestido automático", "Despir automaticamente", "Auto-rozbieranie", "Авто-раздевание", "자동 탈의", "自動脱衣", "自动脱衣", "自動脫衣"},
+    {"Auto-undress", "Déshabillage auto", "Auto-Ausziehen", "Spogliazione auto", "Desvestido automático", "Despir automaticamente", "Auto-rozbieranie", "Авто-раздевание", "자동 탈의", "自動脱衣", "自动脱衣", "自動脫衣", "Otomatik soyunma"},
     /* SetUndressAtStart */
-    {"Undress at scene start", "Déshabiller au début", "Zu Beginn ausziehen", "Spoglia all'inizio", "Desvestir al inicio", "Despir no início", "Rozbierz na początku", "Раздевать в начале сцены", "장면 시작 시 탈의", "シーン開始時に脱衣", "场景开始时脱衣", "場景開始時脫衣"},
+    {"Undress at scene start", "Déshabiller au début", "Zu Beginn ausziehen", "Spoglia all'inizio", "Desvestir al inicio", "Despir no início", "Rozbierz na początku", "Раздевать в начале сцены", "장면 시작 시 탈의", "シーン開始時に脱衣", "场景开始时脱衣", "場景開始時脫衣", "Sahne başında soyun"},
     /* SetPartialUndress */
-    {"Partial undressing", "Déshabillage partiel", "Teilweises Ausziehen", "Spogliazione parziale", "Desvestido parcial", "Despir parcialmente", "Częściowe rozbieranie", "Частичное раздевание", "부분 탈의", "部分脱衣", "部分脱衣", "部分脫衣"},
+    {"Partial undressing", "Déshabillage partiel", "Teilweises Ausziehen", "Spogliazione parziale", "Desvestido parcial", "Despir parcialmente", "Częściowe rozbieranie", "Частичное раздевание", "부분 탈의", "部分脱衣", "部分脱衣", "部分脫衣", "Kısmi soyunma"},
     /* SetApplyAnatomy */
-    {"Anatomy", "Anatomie", "Anatomie", "Anatomia", "Anatomía", "Anatomia", "Anatomia", "Анатомия", "신체 디테일", "ボディ詳細", "身体细节", "身體細節"},
+    {"Anatomy", "Anatomie", "Anatomie", "Anatomia", "Anatomía", "Anatomia", "Anatomia", "Анатомия", "신체 디테일", "ボディ詳細", "身体细节", "身體細節", "Anatomi"},
     /* SetRedressOnEnd */
-    {"Redress on end", "Rhabiller à la fin", "Am Ende anziehen", "Rivesti alla fine", "Vestir al terminar", "Vestir ao encerrar", "Ubierz na końcu", "Одевать при завершении", "종료 시 착의", "終了時に着衣", "结束时穿回衣物", "結束時穿回衣物"},
+    {"Redress on end", "Rhabiller à la fin", "Am Ende anziehen", "Rivesti alla fine", "Vestir al terminar", "Vestir ao encerrar", "Ubierz na końcu", "Одевать при завершении", "종료 시 착의", "終了時に着衣", "结束时穿回衣物", "結束時穿回衣物", "Bitince giyin"},
     /* SetNoDirt */
-    {"Don't get dirty", "Ne pas se salir", "Nicht schmutzig werden", "Non sporcarsi", "No ensuciarse", "Não se sujar", "Nie brudzić się", "Не пачкаться (смывать грязь)", "더러워지지 않기", "汚れない", "不沾污垢", "不沾汙垢"},
+    {"Don't get dirty", "Ne pas se salir", "Nicht schmutzig werden", "Non sporcarsi", "No ensuciarse", "Não se sujar", "Nie brudzić się", "Не пачкаться (смывать грязь)", "더러워지지 않기", "汚れない", "不沾污垢", "不沾汙垢", "Kirlenme"},
 
     // ---- Settings Tab 3: Orgasm ----
     /* SetMaleExcMult */
-    {"Excitement rate (M)", "Vitesse excitation (H)", "Erregungsrate (M)", "Velocità eccit. (M)", "Vel. excitación (H)", "Taxa excitação (M)", "Tempo podniec. (M)", "Скорость возб. (М)", "흥분 속도 (남)", "興奮速度 (男)", "兴奋速度 (男)", "興奮速度 (男)"},
+    {"Excitement rate (M)", "Vitesse excitation (H)", "Erregungsrate (M)", "Velocità eccit. (M)", "Vel. excitación (H)", "Taxa excitação (M)", "Tempo podniec. (M)", "Скорость возб. (М)", "흥분 속도 (남)", "興奮速度 (男)", "兴奋速度 (男)", "興奮速度 (男)", "Tahrik hızı (E)"},
     /* SetFemaleExcMult */
-    {"Excitement rate (F)", "Vitesse excitation (F)", "Erregungsrate (W)", "Velocità eccit. (F)", "Vel. excitación (M)", "Taxa excitação (F)", "Tempo podniec. (K)", "Скорость возб. (Ж)", "흥분 속도 (여)", "興奮速度 (女)", "兴奋速度 (女)", "興奮速度 (女)"},
+    {"Excitement rate (F)", "Vitesse excitation (F)", "Erregungsrate (W)", "Velocità eccit. (F)", "Vel. excitación (M)", "Taxa excitação (F)", "Tempo podniec. (K)", "Скорость возб. (Ж)", "흥분 속도 (여)", "興奮速度 (女)", "兴奋速度 (女)", "興奮速度 (女)", "Tahrik hızı (K)"},
     /* SetExcDecayRate */
-    {"Excitement decay", "Baisse d'excitation", "Erregungsabfall", "Calo eccitazione", "Caída de excitación", "Queda de excitação", "Spadek podniecenia", "Спад возбуждения", "흥분 감소율", "興奮減衰率", "兴奋衰减率", "興奮衰減率"},
+    {"Excitement decay", "Baisse d'excitation", "Erregungsabfall", "Calo eccitazione", "Caída de excitación", "Queda de excitação", "Spadek podniecenia", "Спад возбуждения", "흥분 감소율", "興奮減衰率", "兴奋衰减率", "興奮衰減率", "Tahrik azalması"},
     /* SetPostOrgasmExc */
-    {"Post-orgasm excitement", "Excitation post-orgasme", "Erregung nach Orgasmus", "Eccit. post-orgasmo", "Excit. post-orgasmo", "Excitação pós-orgasmo", "Podniec. po orgazmie", "Возб. после оргазма", "절정 후 흥분도", "絶頂後の興奮度", "高潮后剩余兴奋", "高潮後剩餘興奮"},
+    {"Post-orgasm excitement", "Excitation post-orgasme", "Erregung nach Orgasmus", "Eccit. post-orgasmo", "Excit. post-orgasmo", "Excitação pós-orgasmo", "Podniec. po orgazmie", "Возб. после оргазма", "절정 후 흥분도", "絶頂後の興奮度", "高潮后剩余兴奋", "高潮後剩餘興奮", "Orgazm sonrası tahrik"},
     /* SetClimaxDuration */
-    {"Climax duration", "Durée de l'orgasme", "Orgasmus-Dauer", "Durata orgasmo", "Duración del clímax", "Duração do clímax", "Czas trwania orgazmu", "Длительность кульминации", "절정 지속 시간", "絶頂持続時間", "高潮持续时间", "高潮持續時間"},
+    {"Climax duration", "Durée de l'orgasme", "Orgasmus-Dauer", "Durata orgasmo", "Duración del clímax", "Duração do clímax", "Czas trwania orgazmu", "Длительность кульминации", "절정 지속 시간", "絶頂持続時間", "高潮持续时间", "高潮持續時間", "Doruk süresi"},
     /* SetAutoClimaxAnims */
-    {"Auto climax animations", "Anim. d'orgasme auto", "Auto-Orgasmus-Anims", "Anim. orgasmo auto", "Anim. clímax auto", "Anim. clímax auto", "Auto-animacja orgazmu", "Авто-анимация оргазма", "자동 절정 애니메이션", "自動絶頂アニメ", "自动高潮动画", "自動高潮動畫"},
+    {"Auto climax animations", "Anim. d'orgasme auto", "Auto-Orgasmus-Anims", "Anim. orgasmo auto", "Anim. clímax auto", "Anim. clímax auto", "Auto-animacja orgazmu", "Авто-анимация оргазма", "자동 절정 애니메이션", "自動絶頂アニメ", "自动高潮动画", "自動高潮動畫", "Oto doruk animasyonları"},
     /* SetEndOnPlayerOrgasm */
-    {"End on player orgasm", "Fin à l'orgasme joueur", "Ende bei Spieler-Org.", "Fine a orgasmo gioc.", "Fin al orgasmo jugador", "Fim no orgasmo jogador", "Koniec po org. gracza", "Конец при оргазме игрока", "플레이어 절정 시 종료", "プレイヤー絶頂で終了", "玩家高潮时结束", "玩家高潮時結束"},
+    {"End on player orgasm", "Fin à l'orgasme joueur", "Ende bei Spieler-Org.", "Fine a orgasmo gioc.", "Fin al orgasmo jugador", "Fim no orgasmo jogador", "Koniec po org. gracza", "Конец при оргазме игрока", "플레이어 절정 시 종료", "プレイヤー絶頂で終了", "玩家高潮时结束", "玩家高潮時結束", "Oyuncu orgazmında bitir"},
     /* SetEndOnAllOrgasm */
-    {"End on all orgasms", "Fin quand tous jouissent", "Ende wenn alle fertig", "Fine a tutti orgasmi", "Fin al orgasmo de todos", "Fim no orgasmo de todos", "Koniec po org. wszystkich", "Конец при оргазме всех", "모두 절정 시 종료", "全員絶頂で終了", "全部高潮时结束", "全部高潮時結束"},
+    {"End on all orgasms", "Fin quand tous jouissent", "Ende wenn alle fertig", "Fine a tutti orgasmi", "Fin al orgasmo de todos", "Fim no orgasmo de todos", "Koniec po org. wszystkich", "Конец при оргазме всех", "모두 절정 시 종료", "全員絶頂で終了", "全部高潮时结束", "全部高潮時結束", "Herkes orgazm olunca bitir"},
 
     // ---- Settings Tab 4: AutoMode ----
     /* SetAutoModeDefault */
-    {"Auto-Mode by default", "Mode Auto par défaut", "Auto-Modus als Standard", "Modo Auto predefinito", "Modo Auto por defecto", "Modo Auto padrão", "Tryb Auto domyślnie", "Авто-режим по умолчанию", "기본 자동 모드", "デフォルトでオート", "默认开启自动模式", "預設開啟自動模式"},
+    {"Auto-Mode by default", "Mode Auto par défaut", "Auto-Modus als Standard", "Modo Auto predefinito", "Modo Auto por defecto", "Modo Auto padrão", "Tryb Auto domyślnie", "Авто-режим по умолчанию", "기본 자동 모드", "デフォルトでオート", "默认开启自动模式", "預設開啟自動模式", "Oto mod varsayılan"},
     /* SetAutoSpeedControl */
-    {"Auto speed control", "Contrôle vitesse auto", "Auto-Tempokontrolle", "Controllo veloc. auto", "Control velocidad auto", "Controle veloc. auto", "Auto-kontrola prędkości", "Авто-контроль скорости", "자동 속도 조절", "自動速度制御", "自动速度控制", "自動速度控制"},
+    {"Auto speed control", "Contrôle vitesse auto", "Auto-Tempokontrolle", "Controllo veloc. auto", "Control velocidad auto", "Controle veloc. auto", "Auto-kontrola prędkości", "Авто-контроль скорости", "자동 속도 조절", "自動速度制御", "自动速度控制", "自動速度控制", "Otomatik hız kontrolü"},
     /* SetAutoNextStage */
-    {"Auto-Next stage", "Étape suivante auto", "Auto-Weiter (Stufe)", "Avanzamento auto (Next)", "Avance auto (Next)", "Avanço auto (Next)", "Auto-następny etap", "Авто-переход Next", "자동 다음 단계 (Next)", "自動Next進行", "自动下一阶段 (Next)", "自動下一階段 (Next)"},
+    {"Auto-Next stage", "Étape suivante auto", "Auto-Weiter (Stufe)", "Avanzamento auto (Next)", "Avance auto (Next)", "Avanço auto (Next)", "Auto-następny etap", "Авто-переход Next", "자동 다음 단계 (Next)", "自動Next進行", "自动下一阶段 (Next)", "自動下一階段 (Next)", "Aşamayı oto ilerlet"},
     /* SetAutoNextLoops */
-    {"Loops before Auto-Next", "Boucles avant Auto-Next", "Loops vor Auto-Weiter", "Cicli prima di Auto-Next", "Ciclos antes Auto-Next", "Ciclos antes Auto-Next", "Pętle przed Auto-Next", "Циклов до Auto-Next", "자동 전환 전 반복", "自動Next前のループ数", "自动切换前循环次数", "自動切換前循環次數"},
+    {"Loops before Auto-Next", "Boucles avant Auto-Next", "Loops vor Auto-Weiter", "Cicli prima di Auto-Next", "Ciclos antes Auto-Next", "Ciclos antes Auto-Next", "Pętle przed Auto-Next", "Циклов до Auto-Next", "자동 전환 전 반복", "自動Next前のループ数", "自动切换前循环次数", "自動切換前循環次數", "Oto geçiş öncesi döngü"},
     /* SetTransitionBlend */
-    {"Stage transition blend", "Fondu de transition", "Übergangs-Blending", "Sfumatura transizione", "Mezcla de transición", "Suavização transição", "Płynność przejść", "Плавность переходов", "단계 전환 블렌딩", "ステージ遷移ブレンド", "阶段过渡平滑", "階段過渡平滑"},
+    {"Stage transition blend", "Fondu de transition", "Übergangs-Blending", "Sfumatura transizione", "Mezcla de transición", "Suavização transição", "Płynność przejść", "Плавность переходов", "단계 전환 블렌딩", "ステージ遷移ブレンド", "阶段过渡平滑", "階段過渡平滑", "Aşama geçiş yumuşatma"},
     /* SetAutoAnimDur */
-    {"Scene duration (Auto)", "Durée scène (Auto)", "Szenendauer (Auto)", "Durata scena (Auto)", "Duración escena (Auto)", "Duração cena (Auto)", "Czas sceny (Auto)", "Длительность сцены (Авто)", "장면 지속 시간 (자동)", "シーン時間 (オート)", "场景时长 (自动)", "場景時長 (自動)"},
+    {"Scene duration (Auto)", "Durée scène (Auto)", "Szenendauer (Auto)", "Durata scena (Auto)", "Duración escena (Auto)", "Duração cena (Auto)", "Czas sceny (Auto)", "Длительность сцены (Авто)", "장면 지속 시간 (자동)", "シーン時間 (オート)", "场景时长 (自动)", "場景時長 (自動)", "Sahne süresi (Oto)"},
     /* SetAutoForeplayThresh */
-    {"Foreplay threshold", "Seuil préliminaires", "Vorspiel-Schwelle", "Soglia preliminari", "Umbral preliminares", "Limite preliminares", "Próg gry wstępnej", "Порог прелюдии", "전희 임계값", "前戯しきい値", "前戏阈值", "前戲閾值"},
+    {"Foreplay threshold", "Seuil préliminaires", "Vorspiel-Schwelle", "Soglia preliminari", "Umbral preliminares", "Limite preliminares", "Próg gry wstępnej", "Порог прелюдии", "전희 임계값", "前戯しきい値", "前戏阈值", "前戲閾值", "Ön sevişme eşiği"},
     /* SetAutoForeplayDur */
-    {"Foreplay duration", "Durée préliminaires", "Vorspiel-Dauer", "Durata preliminari", "Duración preliminares", "Duração preliminares", "Czas gry wstępnej", "Длительность прелюдии", "전희 지속 시간", "前戯時間", "前戏时长", "前戲時長"},
+    {"Foreplay duration", "Durée préliminaires", "Vorspiel-Dauer", "Durata preliminari", "Duración preliminares", "Duração preliminares", "Czas gry wstępnej", "Длительность прелюдии", "전희 지속 시간", "前戯時間", "前戏时长", "前戲時長", "Ön sevişme süresi"},
     /* SetAutoPullout */
-    {"Auto-pullout before climax", "Retrait auto (Pullout)", "Auto-Pullout", "Pullout automatico", "Pullout automático", "Pullout automático", "Auto-Pullout", "Авто-финиш снаружи", "자동 풀아웃 (Pullout)", "自動プルアウト", "自动抽出 (Pullout)", "自動抽出 (Pullout)"},
+    {"Auto-pullout before climax", "Retrait auto (Pullout)", "Auto-Pullout", "Pullout automatico", "Pullout automático", "Pullout automático", "Auto-Pullout", "Авто-финиш снаружи", "자동 풀아웃 (Pullout)", "自動プルアウト", "自动抽出 (Pullout)", "自動抽出 (Pullout)", "Doruktan önce oto geri çek"},
     /* SetAutoPulloutThresh */
-    {"Auto-pullout threshold", "Seuil Pullout", "Pullout-Schwelle", "Soglia Pullout", "Umbral Pullout", "Limite Pullout", "Próg Pullout", "Порог авто-финиша", "풀아웃 임계값", "プルアウト閾値", "抽出阈值", "抽出閾值"},
+    {"Auto-pullout threshold", "Seuil Pullout", "Pullout-Schwelle", "Soglia Pullout", "Umbral Pullout", "Limite Pullout", "Próg Pullout", "Порог авто-финиша", "풀아웃 임계값", "プルアウト閾値", "抽出阈值", "抽出閾值", "Oto geri çekme eşiği"},
 
     // ---- Settings Tab 5: Audio & Facial ----
     /* SetEnableAudio */
-    {"OStim audio", "Audio OStim", "OStim-Audio", "Audio OStim", "Audio OStim", "Áudio OStim", "Dźwięk OStim", "Звуки OStim", "OStim 오디오", "OStim 音声", "OStim 音效", "OStim 音效"},
+    {"OStim audio", "Audio OStim", "OStim-Audio", "Audio OStim", "Audio OStim", "Áudio OStim", "Dźwięk OStim", "Звуки OStim", "OStim 오디오", "OStim 音声", "OStim 音效", "OStim 音效", "OStim sesleri"},
     /* SetAudioVolume */
-    {"Master volume", "Volume général", "Gesamtlautstärke", "Volume principale", "Volumen general", "Volume geral", "Głośność główna", "Общая громкость", "마스터 볼륨", "マスター音量", "主音量", "主音量"},
+    {"Master volume", "Volume général", "Gesamtlautstärke", "Volume principale", "Volumen general", "Volume geral", "Głośność główna", "Общая громкость", "마스터 볼륨", "マスター音量", "主音量", "主音量", "Ana ses düzeyi"},
     /* SetMoanVolume */
-    {"Moan volume", "Volume gémissements", "Stöhn-Lautstärke", "Volume gemiti", "Volumen gemidos", "Volume gemidos", "Głośność jęków", "Громкость стонов", "신음 볼륨", "喘ぎ声音量", "呻吟音量", "呻吟音量"},
+    {"Moan volume", "Volume gémissements", "Stöhn-Lautstärke", "Volume gemiti", "Volumen gemidos", "Volume gemidos", "Głośność jęków", "Громкость стонов", "신음 볼륨", "喘ぎ声音量", "呻吟音量", "呻吟音量", "İnleme sesi"},
     /* SetSfxVolume */
-    {"SFX volume", "Volume effets (SFX)", "Effekt-Lautstärke (SFX)", "Volume effetti (SFX)", "Volumen efectos (SFX)", "Volume efeitos (SFX)", "Głośność efektów (SFX)", "Громкость эффектов (SFX)", "효과음 볼륨 (SFX)", "効果音音量 (SFX)", "特效音量 (SFX)", "特效音量 (SFX)"},
+    {"SFX volume", "Volume effets (SFX)", "Effekt-Lautstärke (SFX)", "Volume effetti (SFX)", "Volumen efectos (SFX)", "Volume efeitos (SFX)", "Głośność efektów (SFX)", "Громкость эффектов (SFX)", "효과음 볼륨 (SFX)", "効果音音量 (SFX)", "特效音量 (SFX)", "特效音量 (SFX)", "Efekt sesi"},
     /* SetMoanInterval */
-    {"Moan interval", "Intervalle gémissements", "Stöhn-Intervall", "Intervallo gemiti", "Intervalo gemidos", "Intervalo gemidos", "Interwał jęków", "Интервал стонов", "신음 간격", "喘ぎ声間隔", "呻吟间隔", "呻吟間隔"},
+    {"Moan interval", "Intervalle gémissements", "Stöhn-Intervall", "Intervallo gemiti", "Intervalo gemidos", "Intervalo gemidos", "Interwał jęków", "Интервал стонов", "신음 간격", "喘ぎ声間隔", "呻吟间隔", "呻吟間隔", "İnleme aralığı"},
     /* SetStrokeFoley */
-    {"Rhythm & skin slap SFX", "Sons de rythme (Foley)", "Rhythmus-Foley", "Suoni ritmo (Foley)", "Sonidos ritmo (Foley)", "Sons de ritmo (Foley)", "Dźwięki rytmu (Foley)", "Звуки ритма и шлепков", "리듬 효과음 (Foley)", "リズム効果音 (Foley)", "节奏拟音 (Foley)", "節奏擬音 (Foley)"},
+    {"Rhythm & skin slap SFX", "Sons de rythme (Foley)", "Rhythmus-Foley", "Suoni ritmo (Foley)", "Sonidos ritmo (Foley)", "Sons de ritmo (Foley)", "Dźwięki rytmu (Foley)", "Звуки ритма и шлепков", "리듬 효과음 (Foley)", "リズム効果音 (Foley)", "节奏拟音 (Foley)", "節奏擬音 (Foley)", "Ritim ve ten sesi efekti"},
     /* SetEnableFacial */
-    {"Facial expressions", "Expressions faciales", "Gesichtsausdrücke", "Espressioni facciali", "Expresiones faciales", "Expressões faciais", "Mimika twarzy", "Мимика лица", "얼굴 표정", "表情アニメ", "面部表情", "面部表情"},
+    {"Facial expressions", "Expressions faciales", "Gesichtsausdrücke", "Espressioni facciali", "Expresiones faciales", "Expressões faciais", "Mimika twarzy", "Мимика лица", "얼굴 표정", "表情アニメ", "面部表情", "面部表情", "Yüz ifadeleri"},
     /* SetUseNativeMood */
-    {"Base GTA facial mood", "Humeur PNJ (Native)", "NPC-Stimmung (Native)", "Umore NPC (Native)", "Ánimo NPC (Native)", "Humor NPC (Native)", "Nastrój NPC (Native)", "Базовые эмоции лица NPC", "NPC 기분 (Native)", "NPCムード (Native)", "NPC情绪 (Native)", "NPC情緒 (Native)"},
+    {"Base GTA facial mood", "Humeur PNJ (Native)", "NPC-Stimmung (Native)", "Umore NPC (Native)", "Ánimo NPC (Native)", "Humor NPC (Native)", "Nastrój NPC (Native)", "Базовые эмоции лица NPC", "NPC 기분 (Native)", "NPCムード (Native)", "NPC情绪 (Native)", "NPC情緒 (Native)", "GTA temel yüz ifadesi"},
     /* SetFacialIntensity */
-    {"Facial intensity", "Intensité faciale", "Mimik-Intensität", "Intensità facciale", "Intensidad facial", "Intensidade facial", "Intensywność mimiki", "Интенсивность мимики", "표정 강도", "表情の強度", "表情强度", "表情強度"},
+    {"Facial intensity", "Intensité faciale", "Mimik-Intensität", "Intensità facciale", "Intensidad facial", "Intensidade facial", "Intensywność mimiki", "Интенсивность мимики", "표정 강도", "表情の強度", "表情强度", "表情強度", "Yüz ifadesi yoğunluğu"},
 
     // ---- Settings Tab 6: Camera & HUD ----
     /* SetFreeCamAutoStart */
-    {"Auto FreeCam on start", "FreeCam auto au début", "Auto-FreeCam beim Start", "FreeCam auto all'avvio", "FreeCam auto al iniciar", "FreeCam auto ao iniciar", "Auto FreeCam na starcie", "Авто FreeCam при старте", "시작 시 자동 FreeCam", "開始時にFreeCam自動", "开始时自动自由镜头", "開始時自動自由鏡頭"},
+    {"Auto FreeCam on start", "FreeCam auto au début", "Auto-FreeCam beim Start", "FreeCam auto all'avvio", "FreeCam auto al iniciar", "FreeCam auto ao iniciar", "Auto FreeCam na starcie", "Авто FreeCam при старте", "시작 시 자동 FreeCam", "開始時にFreeCam自動", "开始时自动自由镜头", "開始時自動自由鏡頭", "Başlarken serbest kamera"},
     /* SetFreeCamOrbit */
-    {"FreeCam: orbit around scene", "FreeCam en mode Orbite", "FreeCam im Orbit-Modus", "FreeCam modalità Orbita", "FreeCam modo Órbita", "FreeCam modo Órbita", "FreeCam w trybie Orbit", "FreeCam: вращение вокруг сцены", "FreeCam 궤도 모드", "FreeCam オービット", "自由镜头环绕模式", "自由鏡頭環繞模式"},
+    {"FreeCam: orbit around scene", "FreeCam en mode Orbite", "FreeCam im Orbit-Modus", "FreeCam modalità Orbita", "FreeCam modo Órbita", "FreeCam modo Órbita", "FreeCam w trybie Orbit", "FreeCam: вращение вокруг сцены", "FreeCam 궤도 모드", "FreeCam オービット", "自由镜头环绕模式", "自由鏡頭環繞模式", "Serbest kamera: yörünge"},
     /* SetFreeCamSpeed */
-    {"FreeCam speed", "Vitesse FreeCam", "FreeCam-Tempo", "Velocità FreeCam", "Velocidad FreeCam", "Velocidade FreeCam", "Prędkość FreeCam", "Скорость FreeCam", "FreeCam 속도", "FreeCam 速度", "自由镜头速度", "自由鏡頭速度"},
+    {"FreeCam speed", "Vitesse FreeCam", "FreeCam-Tempo", "Velocità FreeCam", "Velocidad FreeCam", "Velocidade FreeCam", "Prędkość FreeCam", "Скорость FreeCam", "FreeCam 속도", "FreeCam 速度", "自由镜头速度", "自由鏡頭速度", "Serbest kamera hızı"},
     /* SetFreeCamFov */
-    {"Camera FOV", "FOV caméra", "Kamera-FOV", "FOV telecamera", "FOV cámara", "FOV da câmera", "FOV kamery", "FOV камеры", "카메라 FOV", "カメラFOV", "镜头视野 (FOV)", "鏡頭視野 (FOV)"},
+    {"Camera FOV", "FOV caméra", "Kamera-FOV", "FOV telecamera", "FOV cámara", "FOV da câmera", "FOV kamery", "FOV камеры", "카메라 FOV", "カメラFOV", "镜头视野 (FOV)", "鏡頭視野 (FOV)", "Kamera FOV"},
     /* SetShowExcBars */
-    {"Excitement bars", "Barres d'excitation", "Erregungsbalken", "Barre eccitazione", "Barras de excitación", "Barras de excitação", "Paski podniecenia", "Полосы возбуждения", "흥분도 게이지", "興奮度バー", "兴奋度条", "興奮度條"},
+    {"Excitement bars", "Barres d'excitation", "Erregungsbalken", "Barre eccitazione", "Barras de excitación", "Barras de excitação", "Paski podniecenia", "Полосы возбуждения", "흥분도 게이지", "興奮度バー", "兴奋度条", "興奮度條", "Tahrik çubukları"},
     /* SetMatchBarColor */
-    {"Gender bar colors", "Couleur par genre", "Balkenfarbe nach Geschl.", "Colori barre per sesso", "Color barras por sexo", "Cor barras por gênero", "Kolor pasków wg płci", "Цвет полос по полу", "성별별 게이지 색상", "性別ごとのバー色", "按性别着色进度条", "按性別著色進度條"},
+    {"Gender bar colors", "Couleur par genre", "Balkenfarbe nach Geschl.", "Colori barre per sesso", "Color barras por sexo", "Cor barras por gênero", "Kolor pasków wg płci", "Цвет полос по полу", "성별별 게이지 색상", "性別ごとのバー色", "按性别着色进度条", "按性別著色進度條", "Cinsiyete göre çubuk rengi"},
     /* SetShowKeyHints */
-    {"Key hints (65%)", "Aide touches (65%)", "Tastenhinweise (65%)", "Suggerimenti tasti (65%)", "Ayuda de teclas (65%)", "Dicas de teclas (65%)", "Podpowiedzi klawiszy", "Подсказки клавиш (65%)", "단축키 힌트 (65%)", "キーヒント (65%)", "按键提示 (65%)", "按鍵提示 (65%)"},
+    {"Key hints (65%)", "Aide touches (65%)", "Tastenhinweise (65%)", "Suggerimenti tasti (65%)", "Ayuda de teclas (65%)", "Dicas de teclas (65%)", "Podpowiedzi klawiszy", "Подсказки клавиш (65%)", "단축키 힌트 (65%)", "キーヒント (65%)", "按键提示 (65%)", "按鍵提示 (65%)", "Tuş ipuçları (%65)"},
     /* SetGamepadEnabled */
-    {"Gamepad support", "Manette", "Controller", "Controller", "Mando", "Controle", "Kontroler", "Поддержка геймпада", "게임패드 지원", "コントローラー対応", "手柄支持", "手把支援"},
+    {"Gamepad support", "Manette", "Controller", "Controller", "Mando", "Controle", "Kontroler", "Поддержка геймпада", "게임패드 지원", "コントローラー対応", "手柄支持", "手把支援", "Gamepad desteği"},
     /* SetGamepadStickSens */
-    {"Gamepad stick sens.", "Sensibilité stick", "Stick-Empfindl.", "Sensibilità stick", "Sensib. stick", "Sensib. analógico", "Czułość drążka", "Чувствит. стика", "스틱 감도", "スティック感度", "摇杆灵敏度", "搖桿靈敏度"},
+    {"Gamepad stick sens.", "Sensibilité stick", "Stick-Empfindl.", "Sensibilità stick", "Sensib. stick", "Sensib. analógico", "Czułość drążka", "Чувствит. стика", "스틱 감도", "スティック感度", "摇杆灵敏度", "搖桿靈敏度", "Çubuk hassasiyeti"},
     /* SetGamepadDeadzone */
-    {"Gamepad deadzone", "Zone morte stick", "Stick-Totzone", "Zona morta stick", "Zona muerta", "Zona morta", "Martwa strefa", "Мёртвая зона стика", "스틱 데드존", "デッドゾーン", "摇杆死区", "搖桿死區"},
+    {"Gamepad deadzone", "Zone morte stick", "Stick-Totzone", "Zona morta stick", "Zona muerta", "Zona morta", "Martwa strefa", "Мёртвая зона стика", "스틱 데드존", "デッドゾーン", "摇杆死区", "搖桿死區", "Gamepad ölü bölgesi"},
     /* SetGamepadInvertY */
-    {"Gamepad invert Y", "Inverser axe Y", "Y-Achse invertieren", "Inverti asse Y", "Invertir eje Y", "Inverter eixo Y", "Odwróć oś Y", "Инверсия оси Y", "Y축 반전", "Y軸反転", "反转Y轴", "反轉Y軸"},
+    {"Gamepad invert Y", "Inverser axe Y", "Y-Achse invertieren", "Inverti asse Y", "Invertir eje Y", "Inverter eixo Y", "Odwróć oś Y", "Инверсия оси Y", "Y축 반전", "Y軸反転", "反转Y轴", "反轉Y軸", "Gamepad Y ekseni ters"},
     /* SetGamepadMenuChord */
-    {"Menu open chord", "Accord ouv. menu", "Menü-Tastenkombi", "Combo apri menu", "Combo abrir menú", "Combo abrir menu", "Skrót menu", "Комбинация меню", "메뉴 열기 조합", "メニュー開閉組合せ", "打开菜单组合键", "開啟選單組合鍵"},
+    {"Menu open chord", "Accord ouv. menu", "Menü-Tastenkombi", "Combo apri menu", "Combo abrir menú", "Combo abrir menu", "Skrót menu", "Комбинация меню", "메뉴 열기 조합", "メニュー開閉組合せ", "打开菜单组合键", "開啟選單組合鍵", "Menü açma kombinasyonu"},
     /* SetGamepadEndScene */
-    {"End scene bind", "Fin de scène", "Szene beenden", "Termina scena", "Finalizar escena", "Encerrar cena", "Zakończ scenę", "Завершить сцену", "장면 종료 버튼", "シーン終了操作", "结束场景按键", "結束場景按鍵"},
+    {"End scene bind", "Fin de scène", "Szene beenden", "Termina scena", "Finalizar escena", "Encerrar cena", "Zakończ scenę", "Завершить сцену", "장면 종료 버튼", "シーン終了操作", "结束场景按键", "結束場景按鍵", "Sahne bitirme ataması"},
     /* SetGamepadBindSpeed */
-    {"Speed - / + bind", "Vitesse - / +", "Tempo - / +", "Velocità - / +", "Velocidad - / +", "Velocidade - / +", "Tempo - / +", "Скорость - / +", "속도 - / + 버튼", "速度 - / + 操作", "速度 - / + 按键", "速度 - / + 按鍵"},
+    {"Speed - / + bind", "Vitesse - / +", "Tempo - / +", "Velocità - / +", "Velocidad - / +", "Velocidade - / +", "Tempo - / +", "Скорость - / +", "속도 - / + 버튼", "速度 - / + 操作", "速度 - / + 按键", "速度 - / + 按鍵", "Hız - / + ataması"},
     /* SetGamepadBindAutoMode */
-    {"Auto-Mode bind", "Mode Auto", "Auto-Modus", "Modalità Auto", "Modo Auto", "Modo Auto", "Tryb Auto", "Авто-режим", "자동 모드 버튼", "オートモード", "自动模式按键", "自動模式按鍵"},
+    {"Auto-Mode bind", "Mode Auto", "Auto-Modus", "Modalità Auto", "Modo Auto", "Modo Auto", "Tryb Auto", "Авто-режим", "자동 모드 버튼", "オートモード", "自动模式按键", "自動模式按鍵", "Oto mod ataması"},
     /* SetGamepadBindPullout */
-    {"Pullout / Climax", "Retrait / Org.", "Rückzug / Org.", "Ritiro / Climax", "Retirada / Clímax", "Retirada / Clímax", "Finał / Orgazm", "Финал / Оргазм", "절정 / 빼기 버튼", "絶頂 / フィニッシュ", "高潮 / 抽出按键", "高潮 / 抽出按鍵"},
+    {"Pullout / Climax", "Retrait / Org.", "Rückzug / Org.", "Ritiro / Climax", "Retirada / Clímax", "Retirada / Clímax", "Finał / Orgazm", "Финал / Оргазм", "절정 / 빼기 버튼", "絶頂 / フィニッシュ", "高潮 / 抽出按键", "高潮 / 抽出按鍵", "Geri çek / Doruk"},
     /* SetGamepadBindFreeCam */
-    {"FreeCam bind", "Caméra libre", "Freie Kamera", "Telecam. libera", "Cámara libre", "Câmera livre", "Wolna kamera", "Свободн. камера", "자유 카메라 버튼", "フリーカメラ", "自由镜头按键", "自由鏡頭按鍵"},
+    {"FreeCam bind", "Caméra libre", "Freie Kamera", "Telecam. libera", "Cámara libre", "Câmera livre", "Wolna kamera", "Свободн. камера", "자유 카메라 버튼", "フリーカメラ", "自由镜头按键", "自由鏡頭按鍵", "Serbest kamera ataması"},
     /* SetGamepadBindCineCam */
-    {"Cinematic / POV", "Cinéma / POV", "Kino / POV", "Cinema / POV", "Cine / POV", "Cinema / POV", "Kino / POV", "Кино / POV", "시네마틱 / POV", "シネマ / POV", "电影 / POV 按键", "電影 / POV 按鍵"},
+    {"Cinematic / POV", "Cinéma / POV", "Kino / POV", "Cinema / POV", "Cine / POV", "Cinema / POV", "Kino / POV", "Кино / POV", "시네마틱 / POV", "シネマ / POV", "电影 / POV 按键", "電影 / POV 按鍵", "Sinematik / POV"},
     /* SetGamepadBindSwapRoles */
-    {"Swap roles bind", "Inverser rôles", "Rollen tauschen", "Scambia ruoli", "Cambiar roles", "Trocar papéis", "Zamień role", "Смена ролей", "역할 전환 버튼", "役割切替", "切换角色按键", "切換角色按鍵"},
+    {"Swap roles bind", "Inverser rôles", "Rollen tauschen", "Scambia ruoli", "Cambiar roles", "Trocar papéis", "Zamień role", "Смена ролей", "역할 전환 버튼", "役割切替", "切换角色按键", "切換角色按鍵", "Rol değiştirme ataması"},
     /* SetGamepadBindSearchMenu */
-    {"Scene browser", "Parcourir scènes", "Szenen-Browser", "Sfoglia scene", "Buscar escenas", "Explorar cenas", "Przegląd scen", "Поиск сцен", "장면 검색 버튼", "シーン検索", "场景浏览按键", "場景瀏覽按鍵"},
+    {"Scene browser", "Parcourir scènes", "Szenen-Browser", "Sfoglia scene", "Buscar escenas", "Explorar cenas", "Przegląd scen", "Поиск сцен", "장면 검색 버튼", "シーン検索", "场景浏览按键", "場景瀏覽按鍵", "Sahne tarayıcısı"},
     /* SetGamepadBindToggleHud */
-    {"Toggle HUD bind", "Afficher HUD", "HUD umschalten", "Mostra/Nascondi HUD", "Mostrar HUD", "Alternar HUD", "Przełącz HUD", "Скрыть / Пок. HUD", "HUD 전환 버튼", "HUD切替", "切换 HUD 按键", "切換 HUD 按鍵"},
+    {"Toggle HUD bind", "Afficher HUD", "HUD umschalten", "Mostra/Nascondi HUD", "Mostrar HUD", "Alternar HUD", "Przełącz HUD", "Скрыть / Пок. HUD", "HUD 전환 버튼", "HUD切替", "切换 HUD 按键", "切換 HUD 按鍵", "HUD aç/kapat ataması"},
     /* SetGamepadQuickAlign */
-    {"Quick-Align (closed menu)", "Align. rapide (menu fermé)", "Schnell-Ausrichten", "Allin. rapido (chiuso)", "Alineación rápida", "Alinhamento rápido", "Szybkie wyrównanie", "Быстр. выравнивание", "빠른 정렬 (메뉴 닫힘)", "クイック調整 (閉メニュー)", "快速对齐 (关菜单)", "快速對齊 (關選單)"},
+    {"Quick-Align (closed menu)", "Align. rapide (menu fermé)", "Schnell-Ausrichten", "Allin. rapido (chiuso)", "Alineación rápida", "Alinhamento rápido", "Szybkie wyrównanie", "Быстр. выравнивание", "빠른 정렬 (메뉴 닫힘)", "クイック調整 (閉メニュー)", "快速对齐 (关菜单)", "快速對齊 (關選單)", "Hızlı hizalama (menü kapalı)"},
 
     // ---- KEYBINDS_MENU ----
     /* KeybindsTitle */
-    {"Keybinds", "Raccourcis clavier", "Tastenbelegung", "Tasti rapidi", "Atajos de teclado", "Teclas de atalho", "Skróty klawiszowe", "Клавиши (бинды)", "단축키 설정", "キー設定", "快捷键设置", "快捷鍵設定"},
+    {"Keybinds", "Raccourcis clavier", "Tastenbelegung", "Tasti rapidi", "Atajos de teclado", "Teclas de atalho", "Skróty klawiszowe", "Клавиши (бинды)", "단축키 설정", "キー設定", "快捷键设置", "快捷鍵設定", "Tuş atamaları"},
     /* KeybindsSubtitle */
     {"Enter to rebind • Instant • OStimGTA.ini",
      "Entrée changer • Direct • OStimGTA.ini",
@@ -1514,31 +1523,31 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "Enter 변경 • 즉시 적용 • OStimGTA.ini",
      "Enter 変更 • 即時反映 • OStimGTA.ini",
      "Enter 更改 • 即时生效 • OStimGTA.ini",
-     "Enter 變更 • 即時生效 • OStimGTA.ini"},
+     "Enter 變更 • 即時生效 • OStimGTA.ini", "Atamak için Enter • Anında • OStimGTA.ini"},
     /* KbMenuStart */
-    {"Menu / Start", "Menu / Lancer", "Menü / Start", "Menu / Avvia", "Menú / Iniciar", "Menu / Iniciar", "Menu / Start", "Меню / Старт", "메뉴 / 시작", "メニュー / 開始", "菜单 / 开始", "選單 / 開始"},
+    {"Menu / Start", "Menu / Lancer", "Menü / Start", "Menu / Avvia", "Menú / Iniciar", "Menu / Iniciar", "Menu / Start", "Меню / Старт", "메뉴 / 시작", "メニュー / 開始", "菜单 / 开始", "選單 / 開始", "Menü / Başlat"},
     /* KbEndScene */
-    {"End Scene", "Terminer scène", "Szene beenden", "Termina scena", "Terminar escena", "Encerrar cena", "Zakończ scenę", "Завершить сцену", "장면 종료", "シーン終了", "结束场景", "結束場景"},
+    {"End Scene", "Terminer scène", "Szene beenden", "Termina scena", "Terminar escena", "Encerrar cena", "Zakończ scenę", "Завершить сцену", "장면 종료", "シーン終了", "结束场景", "結束場景", "Sahneyi bitir"},
     /* KbFreeCam */
-    {"FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "自由镜头", "自由鏡頭"},
+    {"FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "FreeCam", "自由镜头", "自由鏡頭", "Serbest kamera"},
     /* KbSpeedDown */
-    {"Speed −", "Vitesse −", "Tempo −", "Velocità −", "Velocidad −", "Velocidade −", "Prędkość −", "Скорость −", "속도 −", "速度 −", "速度 −", "速度 −"},
+    {"Speed −", "Vitesse −", "Tempo −", "Velocità −", "Velocidad −", "Velocidade −", "Prędkość −", "Скорость −", "속도 −", "速度 −", "速度 −", "速度 −", "Hız −"},
     /* KbSpeedUp */
-    {"Speed +", "Vitesse +", "Tempo +", "Velocità +", "Velocidad +", "Velocidade +", "Prędkość +", "Скорость +", "속도 +", "速度 +", "速度 +", "速度 +"},
+    {"Speed +", "Vitesse +", "Tempo +", "Velocità +", "Velocidad +", "Velocidade +", "Prędkość +", "Скорость +", "속도 +", "速度 +", "速度 +", "速度 +", "Hız +"},
     /* KbAlignMenu */
-    {"Move & Position", "Déplacer / Position", "Bewegen / Position", "Sposta / Posizione", "Mover / Posición", "Mover / Posição", "Przesuń / Pozycja", "Перемещение / Позиция", "이동 및 위치", "移動・位置調整", "移动与位置", "移動與位置"},
+    {"Move & Position", "Déplacer / Position", "Bewegen / Position", "Sposta / Posizione", "Mover / Posición", "Mover / Posição", "Przesuń / Pozycja", "Перемещение / Позиция", "이동 및 위치", "移動・位置調整", "移动与位置", "移動與位置", "Taşı ve konumlandır"},
     /* KbSearchMenu */
-    {"Scene Search", "Recherche scènes", "Szenensuche", "Ricerca scene", "Buscar escenas", "Buscar cenas", "Szukaj scen", "Поиск сцен", "장면 검색", "シーン検索", "场景搜索", "場景搜尋"},
+    {"Scene Search", "Recherche scènes", "Szenensuche", "Ricerca scene", "Buscar escenas", "Buscar cenas", "Szukaj scen", "Поиск сцен", "장면 검색", "シーン検索", "场景搜索", "場景搜尋", "Sahne arama"},
     /* KbAutoMode */
-    {"Auto-Mode", "Mode Auto", "Auto-Modus", "Modalità Auto", "Modo Auto", "Modo Auto", "Tryb Auto", "Авто-режим", "자동 모드", "オートモード", "自动模式", "自動模式"},
+    {"Auto-Mode", "Mode Auto", "Auto-Modus", "Modalità Auto", "Modo Auto", "Modo Auto", "Tryb Auto", "Авто-режим", "자동 모드", "オートモード", "自动模式", "自動模式", "Oto mod"},
     /* KbPullout */
-    {"Pullout / Climax", "Retrait / Orgasme", "Pullout / Orgasmus", "Pullout / Orgasmo", "Pullout / Clímax", "Pullout / Clímax", "Pullout / Orgazm", "Pullout / кульминация", "풀아웃 / 절정", "プルアウト / 絶頂", "抽出 / 高潮", "抽出 / 高潮"},
+    {"Pullout / Climax", "Retrait / Orgasme", "Pullout / Orgasmus", "Pullout / Orgasmo", "Pullout / Clímax", "Pullout / Clímax", "Pullout / Orgazm", "Pullout / кульминация", "풀아웃 / 절정", "プルアウト / 絶頂", "抽出 / 高潮", "抽出 / 高潮", "Geri çek / Doruk"},
     /* KbToggleHud */
-    {"Toggle HUD", "Afficher/masquer HUD", "HUD ein/aus", "Mostra/nascondi HUD", "Mostrar/ocultar HUD", "Mostrar/ocultar HUD", "Pokaż/ukryj HUD", "Показать/скрыть HUD", "HUD 표시/숨기기", "HUD 表示切替", "显示/隐藏 HUD", "顯示/隱藏 HUD"},
+    {"Toggle HUD", "Afficher/masquer HUD", "HUD ein/aus", "Mostra/nascondi HUD", "Mostrar/ocultar HUD", "Mostrar/ocultar HUD", "Pokaż/ukryj HUD", "Показать/скрыть HUD", "HUD 표시/숨기기", "HUD 表示切替", "显示/隐藏 HUD", "顯示/隱藏 HUD", "HUD aç/kapat"},
     /* KbPressKey */
-    {"‹press a key›", "‹appuyez touche›", "‹Taste drücken›", "‹premi un tasto›", "‹pulsa una tecla›", "‹aperte tecla›", "‹naciśnij klawisz›", "‹нажмите клавишу›", "‹키를 누르세요›", "‹キーを押す›", "‹请按键›", "‹請按鍵›"},
+    {"‹press a key›", "‹appuyez touche›", "‹Taste drücken›", "‹premi un tasto›", "‹pulsa una tecla›", "‹aperte tecla›", "‹naciśnij klawisz›", "‹нажмите клавишу›", "‹키를 누르세요›", "‹キーを押す›", "‹请按键›", "‹請按鍵›", "‹bir tuşa basın›"},
     /* KbResetDefaults */
-    {"Reset to Defaults", "Réinitialiser défaut", "Standard herstellen", "Ripristina predefiniti", "Restablecer defecto", "Restaurar padrões", "Przywróć domyślne", "Сбросить по умолчанию", "기본값으로 초기화", "デフォルトに戻す", "恢复默认", "重設為預設"},
+    {"Reset to Defaults", "Réinitialiser défaut", "Standard herstellen", "Ripristina predefiniti", "Restablecer defecto", "Restaurar padrões", "Przywróć domyślne", "Сбросить по умолчанию", "기본값으로 초기화", "デフォルトに戻す", "恢复默认", "重設為預設", "Varsayılanlara sıfırla"},
     /* KbFooterCapture */
     {"Press new key…   Esc Cancel",
      "Nouvelle touche…   Échap Annuler",
@@ -1551,7 +1560,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "새 키를 누르세요…   Esc 취소",
      "新しいキーを押す…   Esc キャンセル",
      "请按新按键…   Esc 取消",
-     "請按新按鍵…   Esc 取消"},
+     "請按新按鍵…   Esc 取消", "Yeni tuşa basın…   Esc İptal"},
     /* KbFooterDefault */
     {"↑/↓ Select   Enter Rebind   Esc Back",
      "↑/↓ Choisir   Entrée Changer   Échap Retour",
@@ -1564,7 +1573,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "↑/↓ 선택   Enter 변경   Esc 뒤로",
      "↑/↓ 選択   Enter 変更   Esc 戻る",
      "↑/↓ 选择   Enter 更改   Esc 返回",
-     "↑/↓ 選擇   Enter 變更   Esc 返回"},
+     "↑/↓ 選擇   Enter 變更   Esc 返回", "↑/↓ Seç   Enter Ata   Esc Geri"},
 
     // ---- Notifications & Toasts ----
     /* MsgFurnFoundFmt */
@@ -1579,7 +1588,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "주변 가구 발견: %zu",
      "近くの家具を発見: %zu",
      "附近发现家具: %zu",
-     "附近發現家具: %zu"},
+     "附近發現家具: %zu", "Yakında bulunan mobilya: %zu"},
     /* MsgEngineNotReadyDump */
     {"Engine 1.0.2.1 not ready for skeleton dump",
      "Moteur 1.0.2.1 non prêt pour le dump",
@@ -1592,7 +1601,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "엔진 1.0.2.1 스켈레톤 덤프 준비 안 됨",
      "エンジン1.0.2.1はスケルトン出力未準備",
      "引擎 1.0.2.1 尚未就绪，无法导出骨骼",
-     "引擎 1.0.2.1 尚未就緒，無法匯出骨骼"},
+     "引擎 1.0.2.1 尚未就緒，無法匯出骨骼", "İskelet aktarımı için 1.0.2.1 motoru hazır değil"},
     /* MsgPlayerNotFoundDump */
     {"Player not found for skeleton dump",
      "Joueur introuvable pour le dump",
@@ -1605,7 +1614,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "스켈레톤 덤프할 플레이어 없음",
      "スケルトン出力用のプレイヤー未検出",
      "未找到玩家，无法导出骨骼",
-     "找不到玩家，無法匯出骨骼"},
+     "找不到玩家，無法匯出骨骼", "İskelet aktarımı için oyuncu bulunamadı"},
     /* MsgSkeletonSavedFmt */
     {"Skeleton saved: %d bones -> OStimGTA_skeleton_dump.json",
      "Squelette sauvé : %d os -> OStimGTA_skeleton_dump.json",
@@ -1618,7 +1627,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "스켈레톤 저장됨: %d 본 -> OStimGTA_skeleton_dump.json",
      "スケルトン保存完了: %d ボーン -> OStimGTA_skeleton_dump.json",
      "骨骼已保存: %d 根骨骼 -> OStimGTA_skeleton_dump.json",
-     "骨骼已儲存: %d 根骨骼 -> OStimGTA_skeleton_dump.json"},
+     "骨骼已儲存: %d 根骨骼 -> OStimGTA_skeleton_dump.json", "İskelet kaydedildi: %d kemik -> OStimGTA_skeleton_dump.json"},
     /* MsgSkeletonSaveErr */
     {"Failed to save OStimGTA_skeleton_dump.json",
      "Échec sauvegarde OStimGTA_skeleton_dump.json",
@@ -1631,7 +1640,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA_skeleton_dump.json 저장 실패",
      "OStimGTA_skeleton_dump.json の保存に失敗",
      "保存 OStimGTA_skeleton_dump.json 失败",
-     "儲存 OStimGTA_skeleton_dump.json 失敗"},
+     "儲存 OStimGTA_skeleton_dump.json 失敗", "OStimGTA_skeleton_dump.json kaydedilemedi"},
     /* MsgEngineRequired */
     {"OStimGTA: GTA VI 1.0.2.1 required (engine disabled)",
      "OStimGTA : GTA VI 1.0.2.1 requis (moteur désactivé)",
@@ -1644,7 +1653,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA: GTA VI 1.0.2.1 필요 (엔진 비활성화)",
      "OStimGTA: GTA VI 1.0.2.1 が必要です (エンジン無効)",
      "OStimGTA: 需要 GTA VI 1.0.2.1 (引擎已禁用)",
-     "OStimGTA: 需要 GTA VI 1.0.2.1 (引擎已停用)"},
+     "OStimGTA: 需要 GTA VI 1.0.2.1 (引擎已停用)", "OStimGTA: GTA VI 1.0.2.1 gerekli (motor devre dışı)"},
     /* MsgNoScenesLoaded */
     {"OStimGTA: No scenes loaded (check OStimGTA\\data\\scenes)",
      "OStimGTA : Aucune scène chargée (vérifiez OStimGTA\\data\\scenes)",
@@ -1657,7 +1666,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA: 로드된 장면 없음 (OStimGTA\\data\\scenes 확인)",
      "OStimGTA: シーン未読込 (OStimGTA\\data\\scenes を確認)",
      "OStimGTA: 未加载场景 (请检查 OStimGTA\\data\\scenes)",
-     "OStimGTA: 未載入場景 (請檢查 OStimGTA\\data\\scenes)"},
+     "OStimGTA: 未載入場景 (請檢查 OStimGTA\\data\\scenes)", "OStimGTA: Sahne yüklenmedi (OStimGTA\\data\\scenes klasörünü denetleyin)"},
     /* MsgPoseHookErr */
     {"OStimGTA: Failed to install skeleton hook (0x04DA5740)",
      "OStimGTA : Échec du hook squelette (0x04DA5740)",
@@ -1670,7 +1679,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA: 스켈레톤 훅 설치 실패 (0x04DA5740)",
      "OStimGTA: スケルトンフックのインストール失敗 (0x04DA5740)",
      "OStimGTA: 骨骼钩子安装失败 (0x04DA5740)",
-     "OStimGTA: 骨骼掛鉤安裝失敗 (0x04DA5740)"},
+     "OStimGTA: 骨骼掛鉤安裝失敗 (0x04DA5740)", "OStimGTA: İskelet kancası kurulamadı (0x04DA5740)"},
     /* MsgAdultOnlyBlocked */
     {"OStimGTA: Blocked invalid ped (adults only)",
      "OStimGTA : PNJ invalide bloqué (adultes uniquement)",
@@ -1683,7 +1692,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA: 부적합한 NPC 차단됨 (성인만 허용)",
      "OStimGTA: 無効なNPCをブロック (成人のみ)",
      "OStimGTA: 已拦截无效角色 (仅限成年NPC)",
-     "OStimGTA: 已攔截無效角色 (僅限成年NPC)"},
+     "OStimGTA: 已攔截無效角色 (僅限成年NPC)", "OStimGTA: Geçersiz karakter engellendi (yalnızca yetişkinler)"},
     /* MsgNoCompatScene */
     {"OStimGTA: No compatible scene found for selected actors",
      "OStimGTA : Aucune scène compatible pour ces acteurs",
@@ -1696,7 +1705,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA: 선택한 배우에 호환되는 장면 없음",
      "OStimGTA: 選択したアクターに互換シーンなし",
      "OStimGTA: 未找到适用于所选角色的兼容场景",
-     "OStimGTA: 找不到適用於所選角色的相容場景"},
+     "OStimGTA: 找不到適用於所選角色的相容場景", "OStimGTA: Seçili oyunculara uygun sahne bulunamadı"},
     /* MsgPlayerNotReady */
     {"OStimGTA: Player not ready",
      "OStimGTA : Joueur non prêt",
@@ -1709,7 +1718,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA: 플레이어 준비 안 됨",
      "OStimGTA: プレイヤー準備未完了",
      "OStimGTA: 玩家尚未就绪",
-     "OStimGTA: 玩家尚未就緒"},
+     "OStimGTA: 玩家尚未就緒", "OStimGTA: Oyuncu hazır değil"},
     /* MsgUnsupportedActorsFmt */
     {"Unsupported actor count: %dP (max %dP)",
      "Nombre d'acteurs non supporté : %dP (max %dP)",
@@ -1722,7 +1731,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "지원하지 않는 배우 수: %dP (최대 %dP)",
      "非対応のアクター数: %dP (最大 %dP)",
      "不支持的角色数量: %dP (最多 %dP)",
-     "不支援的角色數量: %dP (最多 %dP)"},
+     "不支援的角色數量: %dP (最多 %dP)", "Desteklenmeyen oyuncu sayısı: %dP (azami %dP)"},
     /* MsgNeedMoreNpcsFmt */
     {"Need %d more NPC(s) nearby (within %.0fm) for %dP scene",
      "%d PNJ de plus requis (dans %.0fm) pour scène %dP",
@@ -1735,7 +1744,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "%dP 장면에 주변(%.0fm 이내) NPC %d명 더 필요",
      "%dPシーンには周囲%.0fm以内にあと%d人のNPCが必要",
      "%dP场景还需附近(%.0f米内)%d名NPC",
-     "%dP場景還需附近(%.0f米內)%d名NPC"},
+     "%dP場景還需附近(%.0f米內)%d名NPC", "Yakında %d NPC daha gerekli (%.0fm içinde, %dP sahne için)"},
     /* MsgSceneRequiresActorsFmt */
     {"Scene '%s' requires %dP (current: %dP)",
      "La scène '%s' requiert %dP (actuel : %dP)",
@@ -1748,9 +1757,9 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "'%s' 장면은 %dP 필요 (현재: %dP)",
      "シーン '%s' は %dP 必要 (現在: %dP)",
      "场景 '%s' 需要 %dP (当前: %dP)",
-     "場景 '%s' 需要 %dP (目前: %dP)"},
+     "場景 '%s' 需要 %dP (目前: %dP)", "'%s' sahnesi %dP gerektiriyor (şu an: %dP)"},
     /* MsgFreeCamOff */
-    {"FreeCam: OFF", "FreeCam : DÉSACTIVÉE", "FreeCam: AUS", "FreeCam: OFF", "FreeCam: DESACTIVADA", "FreeCam: DESLIGADA", "FreeCam: WYŁ.", "FreeCam: ВЫКЛ", "FreeCam: 꺼짐", "FreeCam: オフ", "自由镜头: 关", "自由鏡頭: 關"},
+    {"FreeCam: OFF", "FreeCam : DÉSACTIVÉE", "FreeCam: AUS", "FreeCam: OFF", "FreeCam: DESACTIVADA", "FreeCam: DESLIGADA", "FreeCam: WYŁ.", "FreeCam: ВЫКЛ", "FreeCam: 꺼짐", "FreeCam: オフ", "自由镜头: 关", "自由鏡頭: 關", "Serbest kamera: KAPALI"},
     /* MsgFreeCamOrbitHint */
     {"FreeCam: Orbit  (Tab/O — FreeFly, Wheel — Zoom, Z/X — FOV)",
      "FreeCam : Orbite  (Tab/O — Libre, Molette — Zoom, Z/X — FOV)",
@@ -1763,7 +1772,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "FreeCam: 궤도  (Tab/O — 자유, 휠 — 줌, Z/X — FOV)",
      "FreeCam: オービット  (Tab/O — 自由, ホイール — ズーム, Z/X — FOV)",
      "自由镜头: 环绕  (Tab/O — 自由, 滚轮 — 缩放, Z/X — FOV)",
-     "自由鏡頭: 環繞  (Tab/O — 自由, 滾輪 — 縮放, Z/X — FOV)"},
+     "自由鏡頭: 環繞  (Tab/O — 自由, 滾輪 — 縮放, Z/X — FOV)", "Serbest kamera: Yörünge  (Tab/O — Uçuş, Tekerlek — Yakınlık, Z/X — FOV)"},
     /* MsgFreeCamFreeFlyHint */
     {"FreeCam: FreeFly  (Tab/O — Orbit, Wheel — Zoom, Z/X — FOV)",
      "FreeCam : Libre  (Tab/O — Orbite, Molette — Zoom, Z/X — FOV)",
@@ -1776,23 +1785,23 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "FreeCam: 자유  (Tab/O — 궤도, 휠 — 줌, Z/X — FOV)",
      "FreeCam: 自由  (Tab/O — オービット, ホイール — ズーム, Z/X — FOV)",
      "自由镜头: 自由  (Tab/O — 环绕, 滚轮 — 缩放, Z/X — FOV)",
-     "自由鏡頭: 自由  (Tab/O — 環繞, 滾輪 — 縮放, Z/X — FOV)"},
+     "自由鏡頭: 自由  (Tab/O — 環繞, 滾輪 — 縮放, Z/X — FOV)", "Serbest kamera: Uçuş  (Tab/O — Yörünge, Tekerlek — Yakınlık, Z/X — FOV)"},
     /* MsgSurfaceGround */
-    {"Surface: On ground", "Surface : Au sol", "Fläche: Am Boden", "Superficie: A terra", "Superficie: En el suelo", "Superfície: No chão", "Powierzchnia: Na ziemi", "Поверхность: На земле", "표면: 바닥", "場所: 地面", "表面: 地面", "表面: 地面"},
+    {"Surface: On ground", "Surface : Au sol", "Fläche: Am Boden", "Superficie: A terra", "Superficie: En el suelo", "Superfície: No chão", "Powierzchnia: Na ziemi", "Поверхность: На земле", "표면: 바닥", "場所: 地面", "表面: 地面", "表面: 地面", "Yüzey: Yerde"},
     /* MsgFurnitureSelected */
-    {"Selected furniture: ", "Meuble sélectionné : ", "Gewähltes Möbel: ", "Mobile selezionato: ", "Mueble seleccionado: ", "Móvel selecionado: ", "Wybrany mebel: ", "Выбрана мебель: ", "선택한 가구: ", "選択した家具: ", "已选家具: ", "已選家具: "},
+    {"Selected furniture: ", "Meuble sélectionné : ", "Gewähltes Möbel: ", "Mobile selezionato: ", "Mueble seleccionado: ", "Móvel selecionado: ", "Wybrany mebel: ", "Выбрана мебель: ", "선택한 가구: ", "選択した家具: ", "已选家具: ", "已選家具: ", "Seçilen mobilya: "},
     /* MsgAlignReset */
-    {"Alignment reset", "Alignement réinitialisé", "Ausrichtung zurückgesetzt", "Allineamento ripristinato", "Alineación restablecida", "Alinhamento redefinido", "Wyrównanie zresetowane", "Выравнивание сброшено", "위치 정렬 초기화됨", "位置調整をリセット", "对齐已重置", "對齊已重設"},
+    {"Alignment reset", "Alignement réinitialisé", "Ausrichtung zurückgesetzt", "Allineamento ripristinato", "Alineación restablecida", "Alinhamento redefinido", "Wyrównanie zresetowane", "Выравнивание сброшено", "위치 정렬 초기화됨", "位置調整をリセット", "对齐已重置", "對齊已重設", "Hizalama sıfırlandı"},
     /* MsgScenePosReset */
-    {"Scene position reset", "Position de la scène réinit.", "Szenenposition zurückgesetzt", "Posizione scena ripristinata", "Posición de escena restablecida", "Posição da cena redefinida", "Pozycja sceny zresetowana", "Позиция сцены сброшена", "장면 위치 초기화됨", "シーン位置をリセットしました", "场景位置已重置", "場景位置已重設"},
+    {"Scene position reset", "Position de la scène réinit.", "Szenenposition zurückgesetzt", "Posizione scena ripristinata", "Posición de escena restablecida", "Posição da cena redefinida", "Pozycja sceny zresetowana", "Позиция сцены сброшена", "장면 위치 초기화됨", "シーン位置をリセットしました", "场景位置已重置", "場景位置已重設", "Sahne konumu sıfırlandı"},
     /* MsgAlignSaved */
-    {"Alignment saved to alignment.json", "Alignement sauvé dans alignment.json", "Ausrichtung in alignment.json gespeichert", "Allineamento salvato in alignment.json", "Alineación guardada en alignment.json", "Alinhamento salvo em alignment.json", "Wyrównanie zapisane w alignment.json", "Выравнивание сохранено в alignment.json", "alignment.json에 정렬 저장됨", "alignment.json に保存しました", "对齐已保存到 alignment.json", "對齊已儲存至 alignment.json"},
+    {"Alignment saved to alignment.json", "Alignement sauvé dans alignment.json", "Ausrichtung in alignment.json gespeichert", "Allineamento salvato in alignment.json", "Alineación guardada en alignment.json", "Alinhamento salvo em alignment.json", "Wyrównanie zapisane w alignment.json", "Выравнивание сохранено в alignment.json", "alignment.json에 정렬 저장됨", "alignment.json に保存しました", "对齐已保存到 alignment.json", "對齊已儲存至 alignment.json", "Hizalama alignment.json dosyasına kaydedildi"},
     /* MsgAlignSaveErr */
-    {"Failed to save alignment.json", "Échec sauvegarde alignment.json", "Fehler beim Speichern von alignment.json", "Errore salvataggio alignment.json", "Error al guardar alignment.json", "Erro ao salvar alignment.json", "Błąd zapisu alignment.json", "Ошибка сохранения alignment.json", "alignment.json 저장 실패", "alignment.json の保存に失敗", "保存 alignment.json 失败", "儲存 alignment.json 失敗"},
+    {"Failed to save alignment.json", "Échec sauvegarde alignment.json", "Fehler beim Speichern von alignment.json", "Errore salvataggio alignment.json", "Error al guardar alignment.json", "Erro ao salvar alignment.json", "Błąd zapisu alignment.json", "Ошибка сохранения alignment.json", "alignment.json 저장 실패", "alignment.json の保存に失敗", "保存 alignment.json 失败", "儲存 alignment.json 失敗", "alignment.json kaydedilemedi"},
     /* MsgConfigSaved */
-    {"Settings saved to OStimGTA.ini", "Paramètres sauvés dans OStimGTA.ini", "Einstellungen in OStimGTA.ini gespeichert", "Impostazioni salvate in OStimGTA.ini", "Ajustes guardados en OStimGTA.ini", "Configurações salvas em OStimGTA.ini", "Ustawienia zapisane w OStimGTA.ini", "Настройки сохранены в OStimGTA.ini", "OStimGTA.ini에 설정 저장됨", "OStimGTA.ini に設定を保存しました", "设置已保存到 OStimGTA.ini", "設定已儲存至 OStimGTA.ini"},
+    {"Settings saved to OStimGTA.ini", "Paramètres sauvés dans OStimGTA.ini", "Einstellungen in OStimGTA.ini gespeichert", "Impostazioni salvate in OStimGTA.ini", "Ajustes guardados en OStimGTA.ini", "Configurações salvas em OStimGTA.ini", "Ustawienia zapisane w OStimGTA.ini", "Настройки сохранены в OStimGTA.ini", "OStimGTA.ini에 설정 저장됨", "OStimGTA.ini に設定を保存しました", "设置已保存到 OStimGTA.ini", "設定已儲存至 OStimGTA.ini", "Ayarlar OStimGTA.ini dosyasına kaydedildi"},
     /* MsgConfigSaveErr */
-    {"Failed to save OStimGTA.ini", "Échec sauvegarde OStimGTA.ini", "Fehler beim Speichern von OStimGTA.ini", "Errore salvataggio OStimGTA.ini", "Error al guardar OStimGTA.ini", "Erro ao salvar OStimGTA.ini", "Błąd zapisu OStimGTA.ini", "Ошибка сохранения OStimGTA.ini", "OStimGTA.ini 저장 실패", "OStimGTA.ini の保存に失敗", "保存 OStimGTA.ini 失败", "儲存 OStimGTA.ini 失敗"},
+    {"Failed to save OStimGTA.ini", "Échec sauvegarde OStimGTA.ini", "Fehler beim Speichern von OStimGTA.ini", "Errore salvataggio OStimGTA.ini", "Error al guardar OStimGTA.ini", "Erro ao salvar OStimGTA.ini", "Błąd zapisu OStimGTA.ini", "Ошибка сохранения OStimGTA.ini", "OStimGTA.ini 저장 실패", "OStimGTA.ini の保存に失敗", "保存 OStimGTA.ini 失败", "儲存 OStimGTA.ini 失敗", "OStimGTA.ini kaydedilemedi"},
     /* MsgLoadedFmt */
     {"OStimGTA loaded: %zu scenes (%s — menu, hold — solo)",
      "OStimGTA chargé : %zu scènes (%s — menu, maint. — solo)",
@@ -1805,7 +1814,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA 로드됨: %zu 장면 (%s — 메뉴, 길게 — 솔로)",
      "OStimGTA 読込完了: %zu シーン (%s — メニュー, 長押し — ソロ)",
      "OStimGTA 已加载: %zu 个场景 (%s — 菜单, 长按 — 单人)",
-     "OStimGTA 已載入: %zu 個場景 (%s — 選單, 長按 — 單人)"},
+     "OStimGTA 已載入: %zu 個場景 (%s — 選單, 長按 — 單人)", "OStimGTA yüklendi: %zu sahne (%s — menü, basılı tut — solo)"},
     /* MsgAssetsNotFound */
     {"OStimGTA: Assets OStimGTA\\ not found (check OStimGTA.ini)",
      "OStimGTA : Fichiers OStimGTA\\ introuvables (vérifiez OStimGTA.ini)",
@@ -1818,71 +1827,71 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA: OStimGTA\\ 에셋을 찾을 수 없음 (OStimGTA.ini 확인)",
      "OStimGTA: OStimGTA\\ アセット未検出 (OStimGTA.ini を確認)",
      "OStimGTA: 未找到 OStimGTA\\ 资源目录 (请检查 OStimGTA.ini)",
-     "OStimGTA: 找不到 OStimGTA\\ 資源目錄 (請檢查 OStimGTA.ini)"},
+     "OStimGTA: 找不到 OStimGTA\\ 資源目錄 (請檢查 OStimGTA.ini)", "OStimGTA: OStimGTA\\ varlıkları bulunamadı (OStimGTA.ini'yi denetleyin)"},
     /* MsgThreadNoActors */
-    {"OStim: No actors selected.", "OStim : Aucun acteur sélectionné.", "OStim: Keine Akteure gewählt.", "OStim: Nessun attore selezionato.", "OStim: Sin actores seleccionados.", "OStim: Nenhum ator selecionado.", "OStim: Nie wybrano aktorów.", "OStim: Актёры не выбраны.", "OStim: 선택된 배우 없음.", "OStim: アクター未選択。", "OStim: 未选择角色。", "OStim: 未選擇角色。"},
+    {"OStim: No actors selected.", "OStim : Aucun acteur sélectionné.", "OStim: Keine Akteure gewählt.", "OStim: Nessun attore selezionato.", "OStim: Sin actores seleccionados.", "OStim: Nenhum ator selecionado.", "OStim: Nie wybrano aktorów.", "OStim: Актёры не выбраны.", "OStim: 선택된 배우 없음.", "OStim: アクター未選択。", "OStim: 未选择角色。", "OStim: 未選擇角色。", "OStim: Oyuncu seçilmedi."},
     /* MsgThreadSceneStarted */
-    {"OStim started: ", "OStim lancé : ", "OStim gestartet: ", "OStim avviato: ", "OStim iniciado: ", "OStim iniciado: ", "OStim uruchomiono: ", "Сцена OStim: ", "OStim 시작: ", "OStim 開始: ", "OStim 已开始: ", "OStim 已開始: "},
+    {"OStim started: ", "OStim lancé : ", "OStim gestartet: ", "OStim avviato: ", "OStim iniciado: ", "OStim iniciado: ", "OStim uruchomiono: ", "Сцена OStim: ", "OStim 시작: ", "OStim 開始: ", "OStim 已开始: ", "OStim 已開始: ", "OStim başladı: "},
     /* MsgThreadSceneEnded */
-    {"OStim scene ended.", "Scène OStim terminée.", "OStim-Szene beendet.", "Scena OStim terminata.", "Escena OStim terminada.", "Cena OStim encerrada.", "Scena OStim zakończona.", "Сцена OStim завершена.", "OStim 장면 종료됨.", "OStim シーン終了。", "OStim 场景已结束。", "OStim 場景已結束。"},
+    {"OStim scene ended.", "Scène OStim terminée.", "OStim-Szene beendet.", "Scena OStim terminata.", "Escena OStim terminada.", "Cena OStim encerrada.", "Scena OStim zakończona.", "Сцена OStim завершена.", "OStim 장면 종료됨.", "OStim シーン終了。", "OStim 场景已结束。", "OStim 場景已結束。", "OStim sahnesi bitti."},
     /* MsgThreadAutoOn */
-    {"OStim AutoMode: ON", "Mode Auto OStim : ACTIVÉ", "OStim Auto-Modus: EIN", "OStim Auto: ON", "OStim Modo Auto: SÍ", "OStim Modo Auto: ON", "OStim Tryb Auto: WŁ.", "Авто-режим OStim: ВКЛ", "OStim 자동 모드: 켜짐", "OStim オート: オン", "OStim 自动模式: 开", "OStim 自動模式: 開"},
+    {"OStim AutoMode: ON", "Mode Auto OStim : ACTIVÉ", "OStim Auto-Modus: EIN", "OStim Auto: ON", "OStim Modo Auto: SÍ", "OStim Modo Auto: ON", "OStim Tryb Auto: WŁ.", "Авто-режим OStim: ВКЛ", "OStim 자동 모드: 켜짐", "OStim オート: オン", "OStim 自动模式: 开", "OStim 自動模式: 開", "OStim oto modu: AÇIK"},
     /* MsgThreadAutoOff */
-    {"OStim AutoMode: OFF", "Mode Auto OStim : DÉSACTIVÉ", "OStim Auto-Modus: AUS", "OStim Auto: OFF", "OStim Modo Auto: NO", "OStim Modo Auto: OFF", "OStim Tryb Auto: WYŁ.", "Авто-режим OStim: ВЫКЛ", "OStim 자동 모드: 꺼짐", "OStim オート: オフ", "OStim 自动模式: 关", "OStim 自動模式: 關"},
+    {"OStim AutoMode: OFF", "Mode Auto OStim : DÉSACTIVÉ", "OStim Auto-Modus: AUS", "OStim Auto: OFF", "OStim Modo Auto: NO", "OStim Modo Auto: OFF", "OStim Tryb Auto: WYŁ.", "Авто-режим OStim: ВЫКЛ", "OStim 자동 모드: 꺼짐", "OStim オート: オフ", "OStim 自动模式: 关", "OStim 自動模式: 關", "OStim oto modu: KAPALI"},
     /* MsgThreadClimaxFmt */
-    {"%s reached climax!", "%s atteint l'orgasme !", "%s erreicht Höhepunkt!", "%s ha raggiunto il culmine!", "¡%s alcanzó el clímax!", "%s atingiu o clímax!", "%s osiąga orgazm!", "%s: оргазм!", "%s 절정 도달!", "%s 絶頂!", "%s 达到高潮!", "%s 達到高潮!"},
+    {"%s reached climax!", "%s atteint l'orgasme !", "%s erreicht Höhepunkt!", "%s ha raggiunto il culmine!", "¡%s alcanzó el clímax!", "%s atingiu o clímax!", "%s osiąga orgazm!", "%s: оргазм!", "%s 절정 도달!", "%s 絶頂!", "%s 达到高潮!", "%s 達到高潮!", "%s doruğa ulaştı!"},
     /* MsgThreadSwapped */
-    {"OStim: Swapped actor roles.", "OStim : Rôles échangés.", "OStim: Rollen getauscht.", "OStim: Ruoli scambiati.", "OStim: Roles intercambiados.", "OStim: Papéis trocados.", "OStim: Zamieniono role.", "OStim: Роли актёров поменяны.", "OStim: 배우 역할 교체됨.", "OStim: アクター役割を交代。", "OStim: 已互换角色。", "OStim: 已互換角色。"},
+    {"OStim: Swapped actor roles.", "OStim : Rôles échangés.", "OStim: Rollen getauscht.", "OStim: Ruoli scambiati.", "OStim: Roles intercambiados.", "OStim: Papéis trocados.", "OStim: Zamieniono role.", "OStim: Роли актёров поменяны.", "OStim: 배우 역할 교체됨.", "OStim: アクター役割を交代。", "OStim: 已互换角色。", "OStim: 已互換角色。", "OStim: Roller değiştirildi."},
     /* MsgThreadDressed */
-    {"OStim: Actors dressed.", "OStim : Acteurs habillés.", "OStim: Akteure angezogen.", "OStim: Attori vestiti.", "OStim: Actores vestidos.", "OStim: Atores vestidos.", "OStim: Aktorzy ubrani.", "OStim: Актёры одеты.", "OStim: 배우 착의 완료.", "OStim: アクター着衣。", "OStim: 角色已穿衣。", "OStim: 角色已穿衣。"},
+    {"OStim: Actors dressed.", "OStim : Acteurs habillés.", "OStim: Akteure angezogen.", "OStim: Attori vestiti.", "OStim: Actores vestidos.", "OStim: Atores vestidos.", "OStim: Aktorzy ubrani.", "OStim: Актёры одеты.", "OStim: 배우 착의 완료.", "OStim: アクター着衣。", "OStim: 角色已穿衣。", "OStim: 角色已穿衣。", "OStim: Oyuncular giyindi."},
     /* MsgThreadUndressed */
-    {"OStim: Actors undressed.", "OStim : Acteurs déshabillés.", "OStim: Akteure ausgezogen.", "OStim: Attori spogliati.", "OStim: Actores desvestidos.", "OStim: Atores despidos.", "OStim: Aktorzy rozebrani.", "OStim: Актёры раздеты.", "OStim: 배우 탈의 완료.", "OStim: アクター脱衣。", "OStim: 角色已脱衣。", "OStim: 角色已脫衣。"},
+    {"OStim: Actors undressed.", "OStim : Acteurs déshabillés.", "OStim: Akteure ausgezogen.", "OStim: Attori spogliati.", "OStim: Actores desvestidos.", "OStim: Atores despidos.", "OStim: Aktorzy rozebrani.", "OStim: Актёры раздеты.", "OStim: 배우 탈의 완료.", "OStim: アクター脱衣。", "OStim: 角色已脱衣。", "OStim: 角色已脫衣。", "OStim: Oyuncular soyundu."},
 
     // ---- Common Scene Navigation Labels ----
     /* NavReturn */
-    {"Return", "Retour", "Zurück", "Indietro", "Volver", "Voltar", "Powrót", "Назад", "돌아가기", "戻る", "返回", "返回"},
+    {"Return", "Retour", "Zurück", "Indietro", "Volver", "Voltar", "Powrót", "Назад", "돌아가기", "戻る", "返回", "返回", "Dön"},
     /* NavBack */
-    {"Back", "Retour", "Zurück", "Indietro", "Atrás", "Voltar", "Wstecz", "Назад", "뒤로", "戻る", "返回", "返回"},
+    {"Back", "Retour", "Zurück", "Indietro", "Atrás", "Voltar", "Wstecz", "Назад", "뒤로", "戻る", "返回", "返回", "Geri"},
     /* NavNext */
-    {"Next", "Suivant", "Weiter", "Avanti", "Siguiente", "Próximo", "Dalej", "Далее", "다음", "次へ", "下一步", "下一步"},
+    {"Next", "Suivant", "Weiter", "Avanti", "Siguiente", "Próximo", "Dalej", "Далее", "다음", "次へ", "下一步", "下一步", "Sonraki"},
     /* NavNextClimax */
-    {"Next (Climax)", "Suivant (Orgasme)", "Weiter (Orgasmus)", "Avanti (Orgasmo)", "Siguiente (Clímax)", "Próximo (Clímax)", "Dalej (Orgazm)", "Далее (Кульминация)", "다음 (절정)", "次へ (絶頂)", "下一步 (高潮)", "下一步 (高潮)"},
+    {"Next (Climax)", "Suivant (Orgasme)", "Weiter (Orgasmus)", "Avanti (Orgasmo)", "Siguiente (Clímax)", "Próximo (Clímax)", "Dalej (Orgazm)", "Далее (Кульминация)", "다음 (절정)", "次へ (絶頂)", "下一步 (高潮)", "下一步 (高潮)", "Sonraki (Doruk)"},
     /* NavSwitchBedSide */
-    {"Switch Bed Side", "Changer côté du lit", "Bettseite wechseln", "Cambia lato letto", "Cambiar lado cama", "Trocar lado da cama", "Zmień stronę łóżka", "Сменить сторону кровати", "침대 방향 전환", "ベッドの向き変更", "切换床边方向", "切換床邊方向"},
+    {"Switch Bed Side", "Changer côté du lit", "Bettseite wechseln", "Cambia lato letto", "Cambiar lado cama", "Trocar lado da cama", "Zmień stronę łóżka", "Сменить сторону кровати", "침대 방향 전환", "ベッドの向き変更", "切换床边方向", "切換床邊方向", "Yatağın tarafını değiştir"},
     /* NavExit */
-    {"Exit", "Quitter", "Beenden", "Esci", "Salir", "Sair", "Wyjście", "Выход", "나가기", "終了", "退出", "退出"},
+    {"Exit", "Quitter", "Beenden", "Esci", "Salir", "Sair", "Wyjście", "Выход", "나가기", "終了", "退出", "退出", "Çık"},
     /* NavContinue */
-    {"Continue", "Continuer", "Weiter", "Continua", "Continuar", "Continuar", "Kontynuuj", "Продолжить", "계속", "続ける", "继续", "繼續"},
+    {"Continue", "Continuer", "Weiter", "Continua", "Continuar", "Continuar", "Kontynuuj", "Продолжить", "계속", "続ける", "继续", "繼續", "Devam et"},
     /* NavFinish */
-    {"Finish", "Terminer", "Beenden", "Finisci", "Terminar", "Finalizar", "Zakończ", "Завершить", "마무리", "完了", "结束", "結束"},
+    {"Finish", "Terminer", "Beenden", "Finisci", "Terminar", "Finalizar", "Zakończ", "Завершить", "마무리", "完了", "结束", "結束", "Bitir"},
     /* NavStop */
-    {"Stop", "Arrêter", "Stopp", "Ferma", "Detener", "Parar", "Stop", "Стоп", "중지", "停止", "停止", "停止"},
+    {"Stop", "Arrêter", "Stopp", "Ferma", "Detener", "Parar", "Stop", "Стоп", "중지", "停止", "停止", "停止", "Durdur"},
     /* NavUndress */
-    {"Undress", "Déshabiller", "Ausziehen", "Spoglia", "Desvestir", "Despir", "Rozbierz", "Раздеть", "탈의", "脱衣", "脱衣", "脫衣"},
+    {"Undress", "Déshabiller", "Ausziehen", "Spoglia", "Desvestir", "Despir", "Rozbierz", "Раздеть", "탈의", "脱衣", "脱衣", "脫衣", "Soyun"},
     /* NavClimax */
-    {"Climax", "Orgasme", "Orgasmus", "Orgasmo", "Clímax", "Clímax", "Orgazm", "Кульминация", "절정", "絶頂", "高潮", "高潮"},
+    {"Climax", "Orgasme", "Orgasmus", "Orgasmo", "Clímax", "Clímax", "Orgazm", "Кульминация", "절정", "絶頂", "高潮", "高潮", "Doruk"},
     /* NavPullout */
-    {"Pullout", "Retrait", "Pullout", "Pullout", "Retirar", "Retirar", "Pullout", "Выход (Pullout)", "풀아웃", "プルアウト", "抽出", "抽出"},
+    {"Pullout", "Retrait", "Pullout", "Pullout", "Retirar", "Retirar", "Pullout", "Выход (Pullout)", "풀아웃", "プルアウト", "抽出", "抽出", "Geri çek"},
     /* NavIdle */
-    {"Idle", "Attente", "Ruhepose", "Attesa", "Espera", "Espera", "Spoczynek", "Ожидание", "대기", "待機", "待机", "待機"},
+    {"Idle", "Attente", "Ruhepose", "Attesa", "Espera", "Espera", "Spoczynek", "Ожидание", "대기", "待機", "待机", "待機", "Bekleme"},
     /* NavRegular */
-    {"Regular", "Normal", "Normal", "Normale", "Normal", "Normal", "Zwykły", "Обычный", "일반", "通常", "常规", "常規"},
+    {"Regular", "Normal", "Normal", "Normale", "Normal", "Normal", "Zwykły", "Обычный", "일반", "通常", "常规", "常規", "Normal"},
     /* NavStandUp */
-    {"Stand up", "Se lever", "Aufstehen", "Alzarsi", "Levantarse", "Levantar", "Wstań", "Встать", "일어서기", "立つ", "站起", "站起"},
+    {"Stand up", "Se lever", "Aufstehen", "Alzarsi", "Levantarse", "Levantar", "Wstań", "Встать", "일어서기", "立つ", "站起", "站起", "Ayağa kalk"},
     /* NavSitDown */
-    {"Sit down", "S'asseoir", "Hinsetzen", "Sedersi", "Sentarse", "Sentar", "Usiądź", "Сесть", "앉기", "座る", "坐下", "坐下"},
+    {"Sit down", "S'asseoir", "Hinsetzen", "Sedersi", "Sentarse", "Sentar", "Usiądź", "Сесть", "앉기", "座る", "坐下", "坐下", "Otur"},
     /* NavLieDown */
-    {"Lie down", "S'allonger", "Hinlegen", "Sdraiarsi", "Acostarse", "Deitar", "Połóż się", "Лечь", "눕기", "横になる", "躺下", "躺下"},
+    {"Lie down", "S'allonger", "Hinlegen", "Sdraiarsi", "Acostarse", "Deitar", "Połóż się", "Лечь", "눕기", "横になる", "躺下", "躺下", "Uzan"},
     /* NavTurnAround */
-    {"Turn around", "Se retourner", "Umdrehen", "Girarsi", "Darse la vuelta", "Virar-se", "Obróć się", "Повернуться", "돌아서기", "振り向く", "转身", "轉身"},
+    {"Turn around", "Se retourner", "Umdrehen", "Girarsi", "Darse la vuelta", "Virar-se", "Obróć się", "Повернуться", "돌아서기", "振り向く", "转身", "轉身", "Arkanı dön"},
     /* NavSwitchPos */
-    {"Switch positions", "Changer positions", "Position wechseln", "Cambia posizioni", "Cambiar posiciones", "Trocar posições", "Zmień pozycje", "Сменить позиции", "자세 바꾸기", "体位変更", "切换姿势", "切換姿勢"},
+    {"Switch positions", "Changer positions", "Position wechseln", "Cambia posizioni", "Cambiar posiciones", "Trocar posições", "Zmień pozycje", "Сменить позиции", "자세 바꾸기", "体位変更", "切换姿势", "切換姿勢", "Pozisyon değiştir"},
     /* NavApproach */
-    {"Approach", "Approcher", "Annähern", "Avvicinarsi", "Acercarse", "Aproximar", "Podejdź", "Подойти", "다가가기", "近づく", "靠近", "靠近"},
+    {"Approach", "Approcher", "Annähern", "Avvicinarsi", "Acercarse", "Aproximar", "Podejdź", "Подойти", "다가가기", "近づく", "靠近", "靠近", "Yaklaş"},
     /* NavUndressingMenu */
-    {"Undressing menu", "Menu déshabillage", "Auszieh-Menü", "Menu spogliazione", "Menú desvestir", "Menu de roupas", "Menu rozbierania", "Меню раздевания", "탈의 메뉴", "脱衣メニュー", "脱衣菜单", "脫衣選單"},
+    {"Undressing menu", "Menu déshabillage", "Auszieh-Menü", "Menu spogliazione", "Menú desvestir", "Menu de roupas", "Menu rozbierania", "Меню раздевания", "탈의 메뉴", "脱衣メニュー", "脱衣菜单", "脫衣選單", "Soyunma menüsü"},
     /* NavBathingMenu */
-    {"Bathing menu", "Menu bain", "Bade-Menü", "Menu bagno", "Menú baño", "Menu banho", "Menu kąpieli", "Меню купания", "목욕 메뉴", "入浴メニュー", "沐浴菜单", "沐浴選單"},
+    {"Bathing menu", "Menu bain", "Bade-Menü", "Menu bagno", "Menú baño", "Menu banho", "Menu kąpieli", "Меню купания", "목욕 메뉴", "入浴メニュー", "沐浴菜单", "沐浴選單", "Yıkanma menüsü"},
 
     // ---- APPEARANCE_MENU (Appearance / Anatomy) ----
     /* StartAppearance */
@@ -1897,7 +1906,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "외형 / 해부학...",
      "外見 / 身体設定...",
      "外观 / 身体细节...",
-     "外觀 / 身體細節..."},
+     "外觀 / 身體細節...", "Görünüm / Anatomi..."},
     /* SceneAppearance */
     {"Appearance / Anatomy",
      "Apparence / Anatomie",
@@ -1910,7 +1919,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "외형 / 해부학",
      "外見 / 身体設定",
      "外观 / 身体细节",
-     "外觀 / 身體細節"},
+     "外觀 / 身體細節", "Görünüm / Anatomi"},
     /* AppTitle */
     {"Appearance / Anatomy",
      "Apparence / Anatomie",
@@ -1923,7 +1932,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "외형 / 해부학",
      "外見 / 身体設定",
      "外观 / 身体细节",
-     "外觀 / 身體細節"},
+     "外觀 / 身體細節", "Görünüm / Anatomi"},
     /* AppSubInScene */
     {"In-Scene (Live Preview)",
      "En scène (aperçu direct)",
@@ -1936,7 +1945,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면 내 (실시간 적용)",
      "シーン内 (リアルタイム)",
      "场景中 (实时预览)",
-     "場景中 (即時預覽)"},
+     "場景中 (即時預覽)", "Sahne içi (canlı önizleme)"},
     /* AppSubDefault */
     {"Default Settings",
      "Paramètres par défaut",
@@ -1949,7 +1958,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "기본 설정",
      "デフォルト設定",
      "默认设置",
-     "預設設定"},
+     "預設設定", "Varsayılan ayarlar"},
     /* AppTargetFemale */
     {"Female Characters (F)",
      "Personnages féminins (F)",
@@ -1962,7 +1971,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "여성 캐릭터 (여)",
      "女性キャラクター (女)",
      "女性角色 (女)",
-     "女性角色 (女)"},
+     "女性角色 (女)", "Kadın karakterler (K)"},
     /* AppTargetMale */
     {"Male Characters (M)",
      "Personnages masculins (H)",
@@ -1975,77 +1984,77 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "남성 캐릭터 (남)",
      "男性キャラクター (男)",
      "男性角色 (男)",
-     "男性角色 (男)"},
+     "男性角色 (男)", "Erkek karakterler (E)"},
     /* AppRowActor */
-    {"Character", "Personnage", "Charakter", "Personaggio", "Personaje", "Personagem", "Postać", "Персонаж", "캐릭터", "キャラクター", "角色", "角色"},
+    {"Character", "Personnage", "Charakter", "Personaggio", "Personaje", "Personagem", "Postać", "Персонаж", "캐릭터", "キャラクター", "角色", "角色", "Karakter"},
     /* AppRowNipples */
-    {"Nipples", "Mamelons", "Brustwarzen", "Capezzoli", "Pezones", "Mamilos", "Sutki", "Соски", "유두", "乳首", "乳头", "乳頭"},
+    {"Nipples", "Mamelons", "Brustwarzen", "Capezzoli", "Pezones", "Mamilos", "Sutki", "Соски", "유두", "乳首", "乳头", "乳頭", "Meme uçları"},
     /* AppRowAreolas */
-    {"Areolas", "Aréoles", "Warzenhöfe", "Areole", "Areolas", "Aréolas", "Otoczki", "Ареолы", "유륜", "乳輪", "乳晕", "乳暈"},
+    {"Areolas", "Aréoles", "Warzenhöfe", "Areole", "Areolas", "Aréolas", "Otoczki", "Ареолы", "유륜", "乳輪", "乳晕", "乳暈", "Areolalar"},
     /* AppRowGenitals */
-    {"Genitals", "Organes génitaux", "Genitalien", "Genitali", "Genitales", "Genitais", "Genitalia", "Гениталии", "성기", "性器", "生殖器", "生殖器"},
+    {"Genitals", "Organes génitaux", "Genitalien", "Genitali", "Genitales", "Genitais", "Genitalia", "Гениталии", "성기", "性器", "生殖器", "生殖器", "Cinsel organlar"},
     /* AppRowGenitalPack */
-    {"Variant (NPC)", "Variante (PNJ)", "Variante (NPC)", "Variante (NPC)", "Variante (NPC)", "Variante (NPC)", "Wariant (NPC)", "Вариант (NPC)", "변형 (NPC)", "バリエーション (NPC)", "样式变体 (NPC)", "樣式變體 (NPC)"},
+    {"Variant (NPC)", "Variante (PNJ)", "Variante (NPC)", "Variante (NPC)", "Variante (NPC)", "Variante (NPC)", "Wariant (NPC)", "Вариант (NPC)", "변형 (NPC)", "バリエーション (NPC)", "样式变体 (NPC)", "樣式變體 (NPC)", "Varyant (NPC)"},
     /* AppRowPubicHair */
-    {"Pubic Hair", "Poils pubiens", "Schambehaarung", "Peli pubici", "Vello púbico", "Pelos pubianos", "Owłosienie łonowe", "Лобковые волосы", "음모", "陰毛", "阴毛", "陰毛"},
+    {"Pubic Hair", "Poils pubiens", "Schambehaarung", "Peli pubici", "Vello púbico", "Pelos pubianos", "Owłosienie łonowe", "Лобковые волосы", "음모", "陰毛", "阴毛", "陰毛", "Kasık kılı"},
     /* AppRowRemember */
-    {"Remember Settings", "Mémoriser les réglages", "Einstellungen merken", "Ricorda impostazioni", "Recordar ajustes", "Lembrar configurações", "Zapamiętaj ustawienia", "Запоминать настройки", "설정 기억", "設定を記憶", "记住设置", "記住設定"},
+    {"Remember Settings", "Mémoriser les réglages", "Einstellungen merken", "Ricorda impostazioni", "Recordar ajustes", "Lembrar configurações", "Zapamiętaj ustawienia", "Запоминать настройки", "설정 기억", "設定を記憶", "记住设置", "記住設定", "Ayarları hatırla"},
     /* AppRowPreset */
-    {"Preset", "Préréglage", "Vorlage", "Preset", "Preajuste", "Predefinição", "Preset", "Пресет", "프리셋", "プリセット", "预设", "預設"},
+    {"Preset", "Préréglage", "Vorlage", "Preset", "Preajuste", "Predefinição", "Preset", "Пресет", "프리셋", "プリセット", "预设", "預設", "Ön ayar"},
     /* AppRowSaveNewPreset */
-    {"Save New Preset", "Enregistrer nouveau préréglage", "Als neue Vorlage speichern", "Salva nuovo preset", "Guardar nuevo preajuste", "Salvar nova predefinição", "Zapisz nowy preset", "Сохранить новый пресет", "새 프리셋 저장", "新規プリセット保存", "保存为新预设", "儲存為新預設"},
+    {"Save New Preset", "Enregistrer nouveau préréglage", "Als neue Vorlage speichern", "Salva nuovo preset", "Guardar nuevo preajuste", "Salvar nova predefinição", "Zapisz nowy preset", "Сохранить новый пресет", "새 프리셋 저장", "新規プリセット保存", "保存为新预设", "儲存為新預設", "Yeni ön ayar kaydet"},
     /* AppRowOverwritePreset */
-    {"Overwrite Preset", "Écraser le préréglage", "Vorlage überschreiben", "Sovrascrivi preset", "Sobrescribir preajuste", "Sobrescrever predefinição", "Nadpisz preset", "Перезаписать пресет", "프리셋 덮어쓰기", "プリセット上書き", "覆盖当前预设", "覆蓋目前預設"},
+    {"Overwrite Preset", "Écraser le préréglage", "Vorlage überschreiben", "Sovrascrivi preset", "Sobrescribir preajuste", "Sobrescrever predefinição", "Nadpisz preset", "Перезаписать пресет", "프리셋 덮어쓰기", "プリセット上書き", "覆盖当前预设", "覆蓋目前預設", "Ön ayarın üzerine yaz"},
     /* AppRowDeletePreset */
-    {"Delete Preset", "Supprimer le préréglage", "Vorlage löschen", "Elimina preset", "Eliminar preajuste", "Excluir predefinição", "Usuń preset", "Удалить пресет", "프리셋 삭제", "プリセット削除", "删除预设", "刪除預設"},
+    {"Delete Preset", "Supprimer le préréglage", "Vorlage löschen", "Elimina preset", "Eliminar preajuste", "Excluir predefinição", "Usuń preset", "Удалить пресет", "프리셋 삭제", "プリセット削除", "删除预设", "刪除預設", "Ön ayarı sil"},
     /* AppRowApplyAllF */
-    {"Apply to All (F)", "Appliquer à toutes (F)", "Auf alle (W) anwenden", "Applica a tutte (F)", "Aplicar a todas (M)", "Aplicar a todas (F)", "Zastosuj dla wszystkich (K)", "Применить ко всем (Ж)", "모든 여성에 적용 (여)", "全女性に適用 (女)", "应用到所有女性 (女)", "套用到所有女性 (女)"},
+    {"Apply to All (F)", "Appliquer à toutes (F)", "Auf alle (W) anwenden", "Applica a tutte (F)", "Aplicar a todas (M)", "Aplicar a todas (F)", "Zastosuj dla wszystkich (K)", "Применить ко всем (Ж)", "모든 여성에 적용 (여)", "全女性に適用 (女)", "应用到所有女性 (女)", "套用到所有女性 (女)", "Tümüne uygula (K)"},
     /* AppRowApplyAllM */
-    {"Apply to All (M)", "Appliquer à tous (H)", "Auf alle (M) anwenden", "Applica a tutti (M)", "Aplicar a todos (H)", "Aplicar a todos (M)", "Zastosuj dla wszystkich (M)", "Применить ко всем (М)", "모든 남성에 적용 (남)", "全男性に適用 (男)", "应用到所有男性 (男)", "套用到所有男性 (男)"},
+    {"Apply to All (M)", "Appliquer à tous (H)", "Auf alle (M) anwenden", "Applica a tutti (M)", "Aplicar a todos (H)", "Aplicar a todos (M)", "Zastosuj dla wszystkich (M)", "Применить ко всем (М)", "모든 남성에 적용 (남)", "全男性に適用 (男)", "应用到所有男性 (男)", "套用到所有男性 (男)", "Tümüne uygula (E)"},
     /* AppAreolaAutoSkin */
-    {"Auto (by skin)", "Auto (selon peau)", "Auto (nach Haut)", "Auto (per pelle)", "Auto (según piel)", "Auto (por pele)", "Auto (do skóry)", "Авто (по коже)", "자동 (피부색)", "自動 (肌色連動)", "自动 (随肤色)", "自動 (隨膚色)"},
+    {"Auto (by skin)", "Auto (selon peau)", "Auto (nach Haut)", "Auto (per pelle)", "Auto (según piel)", "Auto (por pele)", "Auto (do skóry)", "Авто (по коже)", "자동 (피부색)", "自動 (肌色連動)", "自动 (随肤色)", "自動 (隨膚色)", "Oto (tene göre)"},
     /* AppAreolaNativeLucia */
-    {"Native (Lucia)", "Origine (Lucia)", "Original (Lucia)", "Originale (Lucia)", "Original (Lucia)", "Original (Lucia)", "Oryginalne (Lucia)", "Родные (Lucia)", "기본 (Lucia)", "固有 (Lucia)", "原生 (Lucia)", "原生 (Lucia)"},
+    {"Native (Lucia)", "Origine (Lucia)", "Original (Lucia)", "Originale (Lucia)", "Original (Lucia)", "Original (Lucia)", "Oryginalne (Lucia)", "Родные (Lucia)", "기본 (Lucia)", "固有 (Lucia)", "原生 (Lucia)", "原生 (Lucia)", "Özgün (Lucia)"},
     /* AppAreola0 */
-    {"1. Light Pink", "1. Rose clair", "1. Hellrosa", "1. Rosa chiaro", "1. Rosa claro", "1. Rosa claro", "1. Jasnoróżowe", "1. Светло-розовые", "1. 연한 분홍", "1. 明るいピンク", "1. 浅粉色", "1. 淺粉色"},
+    {"1. Light Pink", "1. Rose clair", "1. Hellrosa", "1. Rosa chiaro", "1. Rosa claro", "1. Rosa claro", "1. Jasnoróżowe", "1. Светло-розовые", "1. 연한 분홍", "1. 明るいピンク", "1. 浅粉色", "1. 淺粉色", "1. Açık pembe"},
     /* AppAreola1 */
-    {"2. Light Natural", "2. Naturel clair", "2. Hell natürlich", "2. Chiaro naturale", "2. Claro natural", "2. Claro natural", "2. Jasnonaturalne", "2. Светло-натуральные", "2. 연한 자연색", "2. 明るいナチュラル", "2. 浅自然色", "2. 淺自然色"},
+    {"2. Light Natural", "2. Naturel clair", "2. Hell natürlich", "2. Chiaro naturale", "2. Claro natural", "2. Claro natural", "2. Jasnonaturalne", "2. Светло-натуральные", "2. 연한 자연색", "2. 明るいナチュラル", "2. 浅自然色", "2. 淺自然色", "2. Açık doğal"},
     /* AppAreola2 */
-    {"3. Classic", "3. Classique", "3. Klassisch", "3. Classico", "3. Clásico", "3. Clássico", "3. Klasyczne", "3. Классические", "3. 클래식", "3. クラシック", "3. 经典色", "3. 經典色"},
+    {"3. Classic", "3. Classique", "3. Klassisch", "3. Classico", "3. Clásico", "3. Clássico", "3. Klasyczne", "3. Классические", "3. 클래식", "3. クラシック", "3. 经典色", "3. 經典色", "3. Klasik"},
     /* AppAreola3 */
-    {"4. Warm Tan", "4. Hâlé chaud", "4. Warm gebräunt", "4. Ambrato caldo", "4. Bronceado cálido", "4. Bronzeado quente", "4. Ciepły brąz", "4. Тёплые смуглые", "4. 따뜻한 갈색", "4. 温かみのある褐色", "4. 暖小麦色", "4. 暖小麥色"},
+    {"4. Warm Tan", "4. Hâlé chaud", "4. Warm gebräunt", "4. Ambrato caldo", "4. Bronceado cálido", "4. Bronzeado quente", "4. Ciepły brąz", "4. Тёплые смуглые", "4. 따뜻한 갈색", "4. 温かみのある褐色", "4. 暖小麦色", "4. 暖小麥色", "4. Sıcak bronz"},
     /* AppAreola4 */
-    {"5. Soft Olive", "5. Olive doux", "5. Sanftes Oliv", "5. Olivo morbido", "5. Oliva suave", "5. Oliva suave", "5. Miękka oliwka", "5. Мягкие оливковые", "5. 부드러운 올리브", "5. ソフトオリーブ", "5. 柔和橄榄色", "5. 柔和橄欖色"},
+    {"5. Soft Olive", "5. Olive doux", "5. Sanftes Oliv", "5. Olivo morbido", "5. Oliva suave", "5. Oliva suave", "5. Miękka oliwka", "5. Мягкие оливковые", "5. 부드러운 올리브", "5. ソフトオリーブ", "5. 柔和橄榄色", "5. 柔和橄欖色", "5. Yumuşak buğday"},
     /* AppAreola5 */
-    {"6. Dark", "6. Foncé", "6. Dunkel", "6. Scuro", "6. Oscuro", "6. Escuro", "6. Ciemne", "6. Тёмные", "6. 어두운 색", "6. ダーク", "6. 深色", "6. 深色"},
+    {"6. Dark", "6. Foncé", "6. Dunkel", "6. Scuro", "6. Oscuro", "6. Escuro", "6. Ciemne", "6. Тёмные", "6. 어두운 색", "6. ダーク", "6. 深色", "6. 深色", "6. Koyu"},
     /* AppPackAuto */
-    {"Auto (per character)", "Auto (par perso)", "Auto (je Charakter)", "Auto (per personaggio)", "Auto (por personaje)", "Auto (por personagem)", "Auto (wg postaci)", "Авто (по персонажу)", "자동 (캐릭터별)", "自動 (キャラ別)", "自动 (按角色)", "自動 (依角色)"},
+    {"Auto (per character)", "Auto (par perso)", "Auto (je Charakter)", "Auto (per personaggio)", "Auto (por personaje)", "Auto (por personagem)", "Auto (wg postaci)", "Авто (по персонажу)", "자동 (캐릭터별)", "自動 (キャラ別)", "自动 (按角色)", "自動 (依角色)", "Oto (karaktere göre)"},
     /* AppPack1 */
-    {"Variant 1", "Variante 1", "Variante 1", "Variante 1", "Variante 1", "Variante 1", "Wariant 1", "Вариант 1", "변형 1", "バリエーション 1", "样式 1", "樣式 1"},
+    {"Variant 1", "Variante 1", "Variante 1", "Variante 1", "Variante 1", "Variante 1", "Wariant 1", "Вариант 1", "변형 1", "バリエーション 1", "样式 1", "樣式 1", "Varyant 1"},
     /* AppPack2 */
-    {"Variant 2", "Variante 2", "Variante 2", "Variante 2", "Variante 2", "Variante 2", "Wariant 2", "Вариант 2", "변형 2", "バリエーション 2", "样式 2", "樣式 2"},
+    {"Variant 2", "Variante 2", "Variante 2", "Variante 2", "Variante 2", "Variante 2", "Wariant 2", "Вариант 2", "변형 2", "バリエーション 2", "样式 2", "樣式 2", "Varyant 2"},
     /* AppPack3 */
-    {"Variant 3", "Variante 3", "Variante 3", "Variante 3", "Variante 3", "Variante 3", "Wariant 3", "Вариант 3", "변형 3", "バリエーション 3", "样式 3", "樣式 3"},
+    {"Variant 3", "Variante 3", "Variante 3", "Variante 3", "Variante 3", "Variante 3", "Wariant 3", "Вариант 3", "변형 3", "バリエーション 3", "样式 3", "樣式 3", "Varyant 3"},
     /* AppPackNativeLucia */
-    {"Native (Lucia)", "Origine (Lucia)", "Original (Lucia)", "Originale (Lucia)", "Original (Lucia)", "Original (Lucia)", "Oryginalne (Lucia)", "Родные (Lucia)", "기본 (Lucia)", "固有 (Lucia)", "原生 (Lucia)", "原生 (Lucia)"},
+    {"Native (Lucia)", "Origine (Lucia)", "Original (Lucia)", "Originale (Lucia)", "Original (Lucia)", "Original (Lucia)", "Oryginalne (Lucia)", "Родные (Lucia)", "기본 (Lucia)", "固有 (Lucia)", "原生 (Lucia)", "原生 (Lucia)", "Özgün (Lucia)"},
     /* AppPubicAuto */
-    {"Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Авто", "자동", "自動", "自动", "自動"},
+    {"Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Авто", "자동", "自動", "自动", "自動", "Otomatik"},
     /* AppPubicShaved */
-    {"Shaved (Smooth)", "Rasé (lisse)", "Rasiert (glatt)", "Rasato (liscio)", "Afeitado (suave)", "Depilado (liso)", "Gładko ogolone", "Брито (гладко)", "제모 (매끈함)", "パイパン (無毛)", "全剃 (光滑)", "全剃 (光滑)"},
+    {"Shaved (Smooth)", "Rasé (lisse)", "Rasiert (glatt)", "Rasato (liscio)", "Afeitado (suave)", "Depilado (liso)", "Gładko ogolone", "Брито (гладко)", "제모 (매끈함)", "パイパン (無毛)", "全剃 (光滑)", "全剃 (光滑)", "Tıraşlı (pürüzsüz)"},
     /* AppPubicLight */
-    {"Light (Trimmed)", "Léger (taillé)", "Leicht (getrimmt)", "Leggero (curato)", "Ligero (recortado)", "Leve (aparado)", "Lekkie (przycięte)", "Лёгкие (подстриж.)", "가벼움 (정리됨)", "薄め (整え)", "稀疏 (修剪)", "稀疏 (修剪)"},
+    {"Light (Trimmed)", "Léger (taillé)", "Leicht (getrimmt)", "Leggero (curato)", "Ligero (recortado)", "Leve (aparado)", "Lekkie (przycięte)", "Лёгкие (подстриж.)", "가벼움 (정리됨)", "薄め (整え)", "稀疏 (修剪)", "稀疏 (修剪)", "Hafif (kısaltılmış)"},
     /* AppPubic3D1 */
-    {"Full 3D — #1", "Fourni 3D — #1", "Voll 3D — #1", "Folto 3D — #1", "Denso 3D — #1", "Cheio 3D — #1", "Gęste 3D — #1", "Густые 3D — #1", "풍성한 3D — #1", "濃密 3D — #1", "浓密 3D — #1", "濃密 3D — #1"},
+    {"Full 3D — #1", "Fourni 3D — #1", "Voll 3D — #1", "Folto 3D — #1", "Denso 3D — #1", "Cheio 3D — #1", "Gęste 3D — #1", "Густые 3D — #1", "풍성한 3D — #1", "濃密 3D — #1", "浓密 3D — #1", "濃密 3D — #1", "Tam 3D — #1"},
     /* AppPubic3D2 */
-    {"Full 3D — #2", "Fourni 3D — #2", "Voll 3D — #2", "Folto 3D — #2", "Denso 3D — #2", "Cheio 3D — #2", "Gęste 3D — #2", "Густые 3D — #2", "풍성한 3D — #2", "濃密 3D — #2", "浓密 3D — #2", "濃密 3D — #2"},
+    {"Full 3D — #2", "Fourni 3D — #2", "Voll 3D — #2", "Folto 3D — #2", "Denso 3D — #2", "Cheio 3D — #2", "Gęste 3D — #2", "Густые 3D — #2", "풍성한 3D — #2", "濃密 3D — #2", "浓密 3D — #2", "濃密 3D — #2", "Tam 3D — #2"},
     /* AppPresetDefault */
-    {"Default (Auto)", "Par défaut (Auto)", "Standard (Auto)", "Predefinito (Auto)", "Predeterminado (Auto)", "Padrão (Auto)", "Domyślny (Auto)", "По умолчанию (Авто)", "기본값 (자동)", "デフォルト (自動)", "默认 (自动)", "預設 (自動)"},
+    {"Default (Auto)", "Par défaut (Auto)", "Standard (Auto)", "Predefinito (Auto)", "Predeterminado (Auto)", "Padrão (Auto)", "Domyślny (Auto)", "По умолчанию (Авто)", "기본값 (자동)", "デフォルト (自動)", "默认 (自动)", "預設 (自動)", "Varsayılan (Oto)"},
     /* AppPresetSmooth */
-    {"Smooth (Shaved)", "Lisse (Rasé)", "Glatt (Rasiert)", "Liscio (Rasato)", "Suave (Afeitado)", "Liso (Depilado)", "Gładki (Ogolony)", "Гладкий (Брито)", "매끈함 (제모)", "スムーズ (無毛)", "光滑 (全剃)", "光滑 (全剃)"},
+    {"Smooth (Shaved)", "Lisse (Rasé)", "Glatt (Rasiert)", "Liscio (Rasato)", "Suave (Afeitado)", "Liso (Depilado)", "Gładki (Ogolony)", "Гладкий (Брито)", "매끈함 (제모)", "スムーズ (無毛)", "光滑 (全剃)", "光滑 (全剃)", "Pürüzsüz (tıraşlı)"},
     /* AppPresetNatural */
-    {"Natural (Trimmed)", "Naturel (Taillé)", "Natürlich (Getrimmt)", "Naturale (Curato)", "Natural (Recortado)", "Natural (Aparado)", "Naturalny (Przycięty)", "Натуральный (Подстриж.)", "내추럴 (정리됨)", "ナチュラル (整え)", "自然 (修剪)", "自然 (修剪)"},
+    {"Natural (Trimmed)", "Naturel (Taillé)", "Natürlich (Getrimmt)", "Naturale (Curato)", "Natural (Recortado)", "Natural (Aparado)", "Naturalny (Przycięty)", "Натуральный (Подстриж.)", "내추럴 (정리됨)", "ナチュラル (整え)", "自然 (修剪)", "自然 (修剪)", "Doğal (kısaltılmış)"},
     /* AppPresetFull */
-    {"Full (3D)", "Fourni (3D)", "Voll (3D)", "Folto (3D)", "Denso (3D)", "Cheio (3D)", "Pełny (3D)", "Пышный (3D)", "풍성함 (3D)", "濃密 (3D)", "浓密 (3D)", "濃密 (3D)"},
+    {"Full (3D)", "Fourni (3D)", "Voll (3D)", "Folto (3D)", "Denso (3D)", "Cheio (3D)", "Pełny (3D)", "Пышный (3D)", "풍성함 (3D)", "濃密 (3D)", "浓密 (3D)", "濃密 (3D)", "Tam (3D)"},
     /* AppDescActor */
     {"Switch character or gender to customize (Q/E or ◄/►).",
      "Changer de personnage ou de genre à régler (Q/E ou ◄/►).",
@@ -2058,7 +2067,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "커스터마이즈할 캐릭터 또는 성별 전환 (Q/E 또는 ◄/►).",
      "カスタマイズするキャラまたは性別を切替 (Q/E または ◄/►)。",
      "切换要自定义的角色或性别 (Q/E 或 ◄/►)。",
-     "切換要自訂的角色或性別 (Q/E 或 ◄/►)。"},
+     "切換要自訂的角色或性別 (Q/E 或 ◄/►)。", "Düzenlenecek karakteri veya cinsiyeti seçin (Q/E veya ◄/►)."},
     /* AppDescNipples */
     {"Show or hide female nipples anatomy.",
      "Afficher ou masquer les mamelons féminins.",
@@ -2071,7 +2080,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "여성 유두 표시 여부를 전환합니다.",
      "女性の乳首の表示を切り替えます。",
      "显示或隐藏女性乳头细节。",
-     "顯示或隱藏女性乳頭細節。"},
+     "顯示或隱藏女性乳頭細節。", "Kadın meme ucu anatomisini gösterin veya gizleyin."},
     /* AppDescAreolas */
     {"Select areola tone (Auto matches character skin tone).",
      "Choisir la teinte d'aréole (Auto suit la couleur de peau).",
@@ -2084,7 +2093,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "유륜 톤을 선택합니다 (자동은 피부색에 맞춤).",
      "乳輪の色味を選択 (自動は肌色に合わせます)。",
      "选择乳晕色调 (自动将匹配角色肤色)。",
-     "選擇乳暈色調 (自動將匹配角色膚色)。"},
+     "選擇乳暈色調 (自動將匹配角色膚色)。", "Areola tonunu seçin (Oto, karakterin ten rengine uyar)."},
     /* AppDescGenitals */
     {"Show or hide anatomical genitals.",
      "Afficher ou masquer l'anatomie génitale.",
@@ -2097,7 +2106,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "성기 해부학 표시 여부를 전환합니다.",
      "性器モデルの表示を切り替えます。",
      "显示或隐藏生殖器细节。",
-     "顯示或隱藏生殖器細節。"},
+     "顯示或隱藏生殖器細節。", "Anatomik cinsel organları gösterin veya gizleyin."},
     /* AppDescGenitalPack */
     {"Choose female NPC genital mesh variant (3 styles).",
      "Choisir la variante de maillage génital PNJ (3 styles).",
@@ -2110,7 +2119,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "여성 NPC 성기 메쉬 변형을 선택합니다 (3종).",
      "女性NPCの性器バリエーションを選択 (3種類)。",
      "选择女性NPC生殖器模型样式 (3种)。",
-     "選擇女性NPC生殖器模型樣式 (3種)。"},
+     "選擇女性NPC生殖器模型樣式 (3種)。", "Kadın NPC genital model varyantını seçin (3 stil)."},
     /* AppDescPubicHair */
     {"Select pubic hair style (Auto, shaved, trimmed, or 3D).",
      "Choisir le style de poils pubiens (Auto, rasé, taillé, 3D).",
@@ -2123,7 +2132,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "음모 스타일을 선택합니다 (자동, 제모, 정리됨, 3D).",
      "陰毛スタイルを選択 (自動・無毛・整え・3D)。",
      "选择阴毛样式 (自动、全剃、修剪或3D)。",
-     "選擇陰毛樣式 (自動、全剃、修剪或3D)。"},
+     "選擇陰毛樣式 (自動、全剃、修剪或3D)。", "Kasık kılı stilini seçin (oto, tıraşlı, kısa veya 3D)."},
     /* AppDescRemember */
     {"Save changes to OStimGTA.ini as defaults for new scenes.",
      "Sauver dans OStimGTA.ini par défaut pour les futures scènes.",
@@ -2136,7 +2145,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "변경 사항을 OStimGTA.ini에 저장해 다음 장면에 적용합니다.",
      "変更をOStimGTA.iniに保存し次回以降も適用します。",
      "将更改保存到 OStimGTA.ini 并用于后续场景。",
-     "將變更儲存到 OStimGTA.ini 並用於後續場景。"},
+     "將變更儲存到 OStimGTA.ini 並用於後續場景。", "Yeni sahneler için varsayılan olarak OStimGTA.ini'ye kaydeder."},
     /* AppDescSaveNew */
     {"Save current F & M appearance as a new custom preset.",
      "Enregistrer l'apparence F/H actuelle comme nouveau préréglage.",
@@ -2149,7 +2158,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "현재 여/남 외형 설정을 새 사용자 프리셋으로 저장합니다.",
      "現在の男女設定を新規プリセットとして保存します。",
      "将当前男女外观保存为新的自定义预设。",
-     "將目前男女外觀儲存為新的自訂預設。"},
+     "將目前男女外觀儲存為新的自訂預設。", "Mevcut K ve E görünümünü yeni ön ayar olarak kaydeder."},
     /* AppDescOverwrite */
     {"Overwrite the selected custom preset with current values.",
      "Écraser le préréglage personnalisé sélectionné.",
@@ -2162,7 +2171,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "선택한 사용자 프리셋을 현재 설정으로 덮어씁니다.",
      "選択中のカスタムプリセットを現在の設定で上書きします。",
      "用当前设置覆盖所选的自定义预设。",
-     "用目前設定覆蓋所選的自訂預設。"},
+     "用目前設定覆蓋所選的自訂預設。", "Seçili özel ön ayarın üzerine mevcut değerleri yazar."},
     /* AppDescDelete */
     {"Permanently delete the selected custom preset.",
      "Supprimer définitivement le préréglage personnalisé.",
@@ -2175,7 +2184,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "선택한 사용자 프리셋을 영구 삭제합니다.",
      "選択中のカスタムプリセットを削除します。",
      "永久删除所选的自定义预设。",
-     "永久刪除所選的自訂預設。"},
+     "永久刪除所選的自訂預設。", "Seçili özel ön ayarı kalıcı olarak siler."},
     /* AppDescApplyAllF */
     {"Apply these settings to all female actors in the scene.",
      "Appliquer ces réglages à toutes les actrices de la scène.",
@@ -2188,7 +2197,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "이 설정을 장면 내 모든 여성 배우에게 적용합니다.",
      "この設定をシーン内の全女性アクターに適用します。",
      "将这些设置应用到场景中的所有女性角色。",
-     "將這些設定套用到場景中的所有女性角色。"},
+     "將這些設定套用到場景中的所有女性角色。", "Bu ayarları sahnedeki tüm kadın oyunculara uygular."},
     /* AppDescApplyAllM */
     {"Apply these settings to all male actors in the scene.",
      "Appliquer ces réglages à tous les acteurs de la scène.",
@@ -2201,7 +2210,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "이 설정을 장면 내 모든 남성 배우에게 적용합니다.",
      "この設定をシーン内の全男性アクターに適用します。",
      "将这些设置应用到场景中的所有男性角色。",
-     "將這些設定套用到場景中的所有男性角色。"},
+     "將這些設定套用到場景中的所有男性角色。", "Bu ayarları sahnedeki tüm erkek oyunculara uygular."},
     /* AppNoteDressed */
     {"Actor is dressed — changes will apply upon undressing.",
      "Acteur habillé — les changements s'appliqueront nu(e).",
@@ -2214,7 +2223,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "배우가 옷을 입고 있습니다 — 탈의 시 변경 사항이 적용됩니다.",
      "着衣中です — 脱衣時に変更が反映されます。",
      "角色当前穿着衣物 — 脱衣后将生效。",
-     "角色目前穿著衣物 — 脫衣後將生效。"},
+     "角色目前穿著衣物 — 脫衣後將生效。", "Oyuncu giyinik — değişiklikler soyununca uygulanır."},
     /* AppNoteBuiltinLocked */
     {"Built-in preset cannot be overwritten or deleted.",
      "Un préréglage intégré ne peut être modifié ou supprimé.",
@@ -2227,7 +2236,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "기본 제공 프리셋은 덮어쓰거나 삭제할 수 없습니다.",
      "組み込みプリセットは変更・削除できません。",
      "内置预设不可覆盖或删除。",
-     "內建預設不可覆蓋或刪除。"},
+     "內建預設不可覆蓋或刪除。", "Yerleşik ön ayar değiştirilemez veya silinemez."},
     /* AppNoteLuciaNative */
     {"Lucia uses her native mesh — NPC variants do not apply.",
      "Lucia utilise son maillage d'origine (pas de variante PNJ).",
@@ -2240,7 +2249,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "Lucia는 고유 메쉬를 사용하므로 NPC 변형이 적용되지 않습니다.",
      "Luciaは固有モデルのためNPCバリエーションは適用外です。",
      "Lucia 使用原生模型 — NPC样式变体不适用。",
-     "Lucia 使用原生模型 — NPC樣式變體不適用。"},
+     "Lucia 使用原生模型 — NPC樣式變體不適用。", "Lucia özgün modelini kullanır — NPC varyantları uygulanmaz."},
     /* MsgAppPresetAppliedFmt */
     {"Preset applied: %s",
      "Préréglage appliqué : %s",
@@ -2253,7 +2262,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "프리셋 적용됨: %s",
      "プリセット適用: %s",
      "已应用预设: %s",
-     "已套用預設: %s"},
+     "已套用預設: %s", "Ön ayar uygulandı: %s"},
     /* MsgAppPresetSavedFmt */
     {"New preset saved: %s",
      "Nouveau préréglage sauvé : %s",
@@ -2266,7 +2275,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "새 프리셋 저장됨: %s",
      "新規プリセット保存: %s",
      "已保存新预设: %s",
-     "已儲存新預設: %s"},
+     "已儲存新預設: %s", "Yeni ön ayar kaydedildi: %s"},
     /* MsgAppPresetOverwrittenFmt */
     {"Preset overwritten: %s",
      "Préréglage écrasé : %s",
@@ -2279,7 +2288,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "프리셋 덮어쓰기 완료: %s",
      "プリセット上書き: %s",
      "已覆盖预设: %s",
-     "已覆蓋預設: %s"},
+     "已覆蓋預設: %s", "Ön ayarın üzerine yazıldı: %s"},
     /* MsgAppPresetDeletedFmt */
     {"Preset deleted: %s",
      "Préréglage supprimé : %s",
@@ -2292,7 +2301,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "프리셋 삭제됨: %s",
      "プリセット削除: %s",
      "已删除预设: %s",
-     "已刪除預設: %s"},
+     "已刪除預設: %s", "Ön ayar silindi: %s"},
     /* MsgAppAppliedAllFmt */
     {"Appearance applied to %d actors",
      "Apparence appliquée à %d acteurs",
@@ -2305,7 +2314,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "배우 %d명에게 외형이 적용되었습니다",
      "%d人のアクターに外見を適用しました",
      "已将外观应用到 %d 名角色",
-     "已將外觀套用到 %d 名角色"},
+     "已將外觀套用到 %d 名角色", "Görünüm %d oyuncuya uygulandı"},
     /* AppFooter */
     {"Q/E Character   ◄/► Change   Enter Apply   Esc Back",
      "Q/E Perso   ◄/► Changer   Entrée Appliquer   Échap Retour",
@@ -2318,7 +2327,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "Q/E 캐릭터   ◄/► 변경   Enter 적용   Esc 뒤로",
      "Q/E キャラ   ◄/► 変更   Enter 適用   Esc 戻る",
      "Q/E 切换角色   ◄/► 更改   Enter 应用   Esc 返回",
-     "Q/E 切換角色   ◄/► 變更   Enter 套用   Esc 返回"},
+     "Q/E 切換角色   ◄/► 變更   Enter 套用   Esc 返回", "Q/E Karakter   ◄/► Değiştir   Enter Uygula   Esc Geri"},
 
     /* StartSavedChars */
     {"Saved Characters",
@@ -2332,7 +2341,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 캐릭터",
      "保存済みキャラクター",
      "已保存角色",
-     "已儲存角色"},
+     "已儲存角色", "Kayıtlı karakterler"},
     /* SceneActors */
     {"Scene Characters",
      "Personnages de la scène",
@@ -2345,7 +2354,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면 캐릭터",
      "シーンのキャラクター",
      "场景角色",
-     "場景角色"},
+     "場景角色", "Sahne karakterleri"},
     /* ActorsTitleInScene */
     {"Scene Characters",
      "Personnages de la scène",
@@ -2358,7 +2367,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면 캐릭터",
      "シーンのキャラクター",
      "场景角色",
-     "場景角色"},
+     "場景角色", "Sahne karakterleri"},
     /* ActorsTitleSaved */
     {"Saved Characters",
      "Personnages sauvés",
@@ -2371,7 +2380,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 캐릭터",
      "保存済みキャラクター",
      "已保存角色",
-     "已儲存角色"},
+     "已儲存角色", "Kayıtlı karakterler"},
     /* ActorsSubInSceneFmt */
     {"%d in scene • %d saved (1:1)",
      "%d en scène • %d sauvé(s) (1:1)",
@@ -2384,7 +2393,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면 %d명 • 저장됨 %d명 (1:1)",
      "シーン内 %d人 • 保存済み %d人 (1:1)",
      "场景中 %d 人 • 已保存 %d 人 (1:1)",
-     "場景中 %d 人 • 已儲存 %d 人 (1:1)"},
+     "場景中 %d 人 • 已儲存 %d 人 (1:1)", "Sahnede %d • %d kayıtlı (1:1)"},
     /* ActorsSubIdleFmt */
     {"%d saved 1:1 characters",
      "%d personnage(s) sauvé(s) (1:1)",
@@ -2397,7 +2406,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 1:1 캐릭터: %d명",
      "保存済み 1:1 キャラクター: %d人",
      "已保存 1:1 角色: %d 人",
-     "已儲存 1:1 角色: %d 人"},
+     "已儲存 1:1 角色: %d 人", "%d kayıtlı 1:1 karakter"},
     /* ActorsRowSceneChar */
     {"Scene Character",
      "Personnage en scène",
@@ -2410,7 +2419,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면 캐릭터",
      "シーン内キャラ",
      "场景角色",
-     "場景角色"},
+     "場景角色", "Sahne karakteri"},
     /* ActorsRowSave1to1 */
     {"Save Character (1:1)",
      "Sauver l'apparence (1:1)",
@@ -2423,7 +2432,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "캐릭터 저장 (1:1)",
      "外見を保存 (1:1)",
      "保存角色外观 (1:1)",
-     "儲存角色外觀 (1:1)"},
+     "儲存角色外觀 (1:1)", "Karakteri kaydet (1:1)"},
     /* ActorsRowSavePlayer1to1 */
     {"Save Player (1:1)",
      "Sauver le joueur (1:1)",
@@ -2436,7 +2445,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "플레이어 저장 (1:1)",
      "プレイヤーを保存 (1:1)",
      "保存玩家外观 (1:1)",
-     "儲存玩家外觀 (1:1)"},
+     "儲存玩家外觀 (1:1)", "Oyuncuyu kaydet (1:1)"},
     /* ActorsRowRemoveFromScene */
     {"Remove from Scene",
      "Retirer de la scène",
@@ -2449,7 +2458,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면에서 제거",
      "シーンから削除",
      "移出场景",
-     "移出場景"},
+     "移出場景", "Sahneden çıkar"},
     /* ActorsRowReturnPlayer */
     {"Return Player to Scene",
      "Ramener le joueur en scène",
@@ -2462,7 +2471,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "플레이어를 장면으로 복귀",
      "プレイヤーをシーンに戻す",
      "将玩家返回场景",
-     "將玩家返回場景"},
+     "將玩家返回場景", "Oyuncuyu sahneye döndür"},
     /* ActorsRowSavedChar */
     {"Saved Character",
      "Sauvegardé",
@@ -2475,7 +2484,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 캐릭터",
      "保存済み",
      "已保存角色",
-     "已儲存角色"},
+     "已儲存角色", "Kayıtlı karakter"},
     /* ActorsNoSaved */
     {"No saved characters",
      "Aucun personnage sauvé",
@@ -2488,7 +2497,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 캐릭터 없음",
      "保存済みキャラなし",
      "暂无已保存角色",
-     "暫無已儲存角色"},
+     "暫無已儲存角色", "Kayıtlı karakter yok"},
     /* ActorsRowReplaceSelected */
     {"Replace Selected Actor",
      "Remplacer l'acteur sélectionné",
@@ -2501,7 +2510,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "선택한 배우 교체",
      "選択中のキャラを置換",
      "替换当前选中角色",
-     "替換目前選中角色"},
+     "替換目前選中角色", "Seçili oyuncuyu değiştir"},
     /* ActorsRowAddToScene */
     {"Add to Scene (+1)",
      "Ajouter à la scène (+1)",
@@ -2514,7 +2523,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면에 추가 (+1)",
      "シーンに追加 (+1)",
      "添加到场景 (+1)",
-     "加入到場景 (+1)"},
+     "加入到場景 (+1)", "Sahneye ekle (+1)"},
     /* ActorsRowRenameSaved */
     {"Rename Saved",
      "Renommer",
@@ -2527,7 +2536,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "이름 변경",
      "名前を変更",
      "重命名",
-     "重新命名"},
+     "重新命名", "Kaydı yeniden adlandır"},
     /* ActorsRowDeleteSaved */
     {"Delete Saved",
      "Supprimer la sauvegarde",
@@ -2540,7 +2549,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 캐릭터 삭제",
      "保存済みを削除",
      "删除已保存角色",
-     "刪除已儲存角色"},
+     "刪除已儲存角色", "Kaydı sil"},
     /* ActorsRenamePrompt */
     {"Enter name... Enter — save, Esc — cancel",
      "Entrez un nom... Entrée — sauver, Échap — annuler",
@@ -2553,7 +2562,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "이름 입력... Enter — 저장, Esc — 취소",
      "名前を入力... Enter — 保存, Esc — キャンセル",
      "输入名称... Enter — 保存, Esc — 取消",
-     "輸入名稱... Enter — 儲存, Esc — 取消"},
+     "輸入名稱... Enter — 儲存, Esc — 取消", "Ad girin... Enter — kaydet, Esc — iptal"},
     /* ActorsDescSceneChar */
     {"Select an actor in the scene (Q/E or ◄/►). Highlighted above head.",
      "Choisissez un acteur de la scène (Q/E ou ◄/►). Marqué au-dessus de la tête.",
@@ -2566,7 +2575,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면 내 배우를 선택합니다 (Q/E 또는 ◄/►). 머리 위에 표시됩니다.",
      "シーン内のアクターを選択します (Q/E または ◄/►)。頭上にマーカー表示。",
      "选择场景中的角色 (Q/E 或 ◄/►)，头顶会显示标记。",
-     "選擇場景中的角色 (Q/E 或 ◄/►)，頭頂會顯示標記。"},
+     "選擇場景中的角色 (Q/E 或 ◄/►)，頭頂會顯示標記。", "Sahneden bir oyuncu seçin (Q/E veya ◄/►). Başının üstü vurgulanır."},
     /* ActorsDescSave1to1 */
     {"Capture selected actor's 1:1 look, outfit, morphs, and anatomy.",
      "Capture l'apparence 1:1, la tenue, les morphs et l'anatomie de l'acteur.",
@@ -2579,7 +2588,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "선택한 배우의 1:1 외형, 의상, 모프 및 해부학 설정을 저장합니다.",
      "選択キャラの1:1外見・衣装・モーフ・解剖学設定を保存します。",
      "保存选中角色的 1:1 外观、服装、形变和解剖设置。",
-     "儲存選中角色的 1:1 外觀、服裝、形變與解剖設定。"},
+     "儲存選中角色的 1:1 外觀、服裝、形變與解剖設定。", "Seçili oyuncunun görünümünü, kıyafetini ve anatomisini 1:1 kaydeder."},
     /* ActorsDescSavePlayer1to1 */
     {"Capture the player's 1:1 look, outfit, morphs, and anatomy.",
      "Capture l'apparence 1:1, la tenue, les morphs et l'anatomie du joueur.",
@@ -2592,7 +2601,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "플레이어의 1:1 외형, 의상, 모프 및 해부학 설정을 저장합니다.",
      "プレイヤーの1:1外見・衣装・モーフ・解剖学設定を保存します。",
      "保存玩家的 1:1 外观、服装、形变和解剖设置。",
-     "儲存玩家的 1:1 外觀、服裝、形變與解剖設定。"},
+     "儲存玩家的 1:1 外觀、服裝、形變與解剖設定。", "Oyuncunun görünümünü, kıyafetini ve anatomisini 1:1 kaydeder."},
     /* ActorsDescRemoveFromScene */
     {"Remove selected actor from the scene and switch to a compatible N-1 scene.",
      "Retire l'acteur sélectionné et passe à une scène N-1 compatible.",
@@ -2605,7 +2614,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "선택한 배우를 장면에서 제거하고 호환되는 N-1 장면으로 전환합니다.",
      "選択アクターをシーンから外し、互換性のある N-1 シーンへ切り替えます。",
      "将选中角色移出场景并切换到兼容的 N-1 场景。",
-     "將選中角色移出場景並切換至相容的 N-1 場景。"},
+     "將選中角色移出場景並切換至相容的 N-1 場景。", "Seçili oyuncuyu çıkarır ve uyumlu N-1 sahnesine geçer."},
     /* ActorsDescReturnPlayer */
     {"Bring the hidden player back into the active scene (+1 actor).",
      "Ramène le joueur caché dans la scène active (+1 acteur).",
@@ -2618,7 +2627,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "숨겨진 플레이어를 현재 장면으로 다시 불러옵니다 (+1 배우).",
      "非表示のプレイヤーを現在のシーンに戻します (+1 アクター)。",
      "将隐藏的玩家重新加入当前场景 (+1 角色)。",
-     "將隱藏的玩家重新加入目前場景 (+1 角色)。"},
+     "將隱藏的玩家重新加入目前場景 (+1 角色)。", "Gizlenen oyuncuyu etkin sahneye geri getirir (+1 oyuncu)."},
     /* ActorsDescSavedChar */
     {"Browse saved 1:1 characters (◄/►).",
      "Parcourir les personnages 1:1 sauvés (◄/►).",
@@ -2631,7 +2640,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 1:1 캐릭터를 탐색합니다 (◄/►).",
      "保存済みの 1:1 キャラクターを選択します (◄/►)。",
      "浏览已保存的 1:1 角色 (◄/►)。",
-     "瀏覽已儲存的 1:1 角色 (◄/►)。"},
+     "瀏覽已儲存的 1:1 角色 (◄/►)。", "Kayıtlı 1:1 karakterlere göz atın (◄/►)."},
     /* ActorsDescReplaceSelected */
     {"Spawn saved character 1:1 and replace the selected scene actor.",
      "Fait apparaître le perso 1:1 et remplace l'acteur sélectionné.",
@@ -2644,7 +2653,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 1:1 캐릭터를 소환하여 선택한 배우를 교체합니다.",
      "保存済み 1:1 キャラをスポーンし選択アクターと置換します。",
      "生成已保存的 1:1 角色并替换当前选中的场景角色。",
-     "生成已儲存的 1:1 角色並替換目前選中的場景角色。"},
+     "生成已儲存的 1:1 角色並替換目前選中的場景角色。", "Kayıtlı karakteri 1:1 oluşturup seçili oyuncunun yerine koyar."},
     /* ActorsDescAddToScene */
     {"Spawn saved character 1:1 and add them to the active scene (+1).",
      "Fait apparaître le perso 1:1 et l'ajoute à la scène (+1).",
@@ -2657,7 +2666,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 1:1 캐릭터를 소환하여 장면에 추가합니다 (+1).",
      "保存済み 1:1 キャラをスポーンしシーンに追加します (+1)。",
      "生成已保存的 1:1 角色并将其添加到当前场景 (+1)。",
-     "生成已儲存的 1:1 角色並將其加入到目前場景 (+1)。"},
+     "生成已儲存的 1:1 角色並將其加入到目前場景 (+1)。", "Kayıtlı karakteri 1:1 oluşturup etkin sahneye ekler (+1)."},
     /* ActorsDescRenameSaved */
     {"Edit the saved character's display name inline.",
      "Modifie le nom du personnage sauvé directement ici.",
@@ -2670,7 +2679,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 캐릭터의 표시 이름을 바로 수정합니다.",
      "保存済みキャラクターの表示名をその場で変更します。",
      "直接编辑已保存角色的显示名称。",
-     "直接編輯已儲存角色的顯示名稱。"},
+     "直接編輯已儲存角色的顯示名稱。", "Kayıtlı karakterin görünen adını yerinde düzenleyin."},
     /* ActorsDescDeleteSaved */
     {"Permanently remove the selected saved character from disk.",
      "Supprime définitivement le personnage sauvé du disque.",
@@ -2683,7 +2692,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "선택한 저장된 캐릭터를 영구적으로 삭제합니다.",
      "選択した保存済みキャラクターを完全に削除します。",
      "永久删除选中的已保存角色。",
-     "永久刪除選中的已儲存角色。"},
+     "永久刪除選中的已儲存角色。", "Seçili kayıtlı karakteri diskten kalıcı olarak siler."},
     /* ActorsNoteMinOne */
     {"At least 1 actor must remain in the scene.",
      "Au moins 1 acteur doit rester dans la scène.",
@@ -2696,7 +2705,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면에는 최소 1명의 배우가 남아 있어야 합니다.",
      "シーンには最低1人のアクターが必要です。",
      "场景中必须至少保留 1 名角色。",
-     "場景中必須至少保留 1 名角色。"},
+     "場景中必須至少保留 1 名角色。", "Sahnede en az 1 oyuncu kalmalı."},
     /* ActorsNoteMaxActors */
     {"Maximum of 8 actors in a scene reached.",
      "Limite maximale de 8 acteurs atteinte.",
@@ -2709,7 +2718,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면당 최대 8명의 배우 제한에 도달했습니다.",
      "シーンの最大人数(8人)に達しています。",
      "已达到场景最大角色数 (8 人)。",
-     "已達到場景最大角色數 (8 人)。"},
+     "已達到場景最大角色數 (8 人)。", "Sahnede azami 8 oyuncu sınırına ulaşıldı."},
     /* ActorsFooterInScene */
     {"Q/E Actor   ◄/► Select   Enter Action   Esc Back",
      "Q/E Acteur   ◄/► Choisir   Entrée Action   Échap Retour",
@@ -2722,7 +2731,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "Q/E 배우   ◄/► 선택   Enter 실행   Esc 뒤로",
      "Q/E アクター   ◄/► 選択   Enter 実行   Esc 戻る",
      "Q/E 切换角色   ◄/► 选择   Enter 执行   Esc 返回",
-     "Q/E 切換角色   ◄/► 選擇   Enter 執行   Esc 返回"},
+     "Q/E 切換角色   ◄/► 選擇   Enter 執行   Esc 返回", "Q/E Oyuncu   ◄/► Seç   Enter İşlem   Esc Geri"},
     /* ActorsFooterIdle */
     {"◄/► Select   Enter Action   Esc Back",
      "◄/► Choisir   Entrée Action   Échap Retour",
@@ -2735,7 +2744,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "◄/► 선택   Enter 실행   Esc 뒤로",
      "◄/► 選択   Enter 実行   Esc 戻る",
      "◄/► 选择   Enter 执行   Esc 返回",
-     "◄/► 選擇   Enter 執行   Esc 返回"},
+     "◄/► 選擇   Enter 執行   Esc 返回", "◄/► Seç   Enter İşlem   Esc Geri"},
     /* ActorsFooterRename */
     {"Type name   Enter Save   Backspace Delete   Esc Cancel",
      "Tapez le nom   Entrée Sauver   Retour Effacer   Échap Annuler",
@@ -2748,7 +2757,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "이름 입력   Enter 저장   Backspace 지우기   Esc 취소",
      "名前入力   Enter 保存   Backspace 削除   Esc キャンセル",
      "输入名称   Enter 保存   Backspace 删除   Esc 取消",
-     "輸入名稱   Enter 儲存   Backspace 刪除   Esc 取消"},
+     "輸入名稱   Enter 儲存   Backspace 刪除   Esc 取消", "Ad yazın   Enter Kaydet   Backspace Sil   Esc İptal"},
     /* MsgCharSavedFmt */
     {"Saved 1:1 character: %s",
      "Personnage sauvé (1:1) : %s",
@@ -2761,7 +2770,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "1:1 캐릭터 저장됨: %s",
      "1:1キャラを保存しました: %s",
      "已保存 1:1 角色: %s",
-     "已儲存 1:1 角色: %s"},
+     "已儲存 1:1 角色: %s", "1:1 karakter kaydedildi: %s"},
     /* MsgCharSaveErr */
     {"Failed to capture character appearance.",
      "Échec de la capture de l'apparence.",
@@ -2774,7 +2783,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "캐릭터 외형 캡처에 실패했습니다.",
      "キャラクターの外見保存に失敗しました。",
      "捕获角色外观失败。",
-     "擷取角色外觀失敗。"},
+     "擷取角色外觀失敗。", "Karakter görünümü kaydedilemedi."},
     /* MsgCharReplacedFmt */
     {"Replaced scene actor with: %s",
      "Acteur remplacé par : %s",
@@ -2787,7 +2796,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "배우가 교체되었습니다: %s",
      "アクターを置換しました: %s",
      "已替换角色为: %s",
-     "已替換角色為: %s"},
+     "已替換角色為: %s", "Sahnedeki oyuncu şununla değiştirildi: %s"},
     /* MsgCharAddedFmt */
     {"Added to scene: %s",
      "Ajouté à la scène : %s",
@@ -2800,7 +2809,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면에 추가됨: %s",
      "シーンに追加しました: %s",
      "已添加到场景: %s",
-     "已加入到場景: %s"},
+     "已加入到場景: %s", "Sahneye eklendi: %s"},
     /* MsgCharRemovedFmt */
     {"Removed from scene: %s",
      "Retiré de la scène : %s",
@@ -2813,7 +2822,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장면에서 제거됨: %s",
      "シーンから削除しました: %s",
      "已移出场景: %s",
-     "已移出場景: %s"},
+     "已移出場景: %s", "Sahneden çıkarıldı: %s"},
     /* MsgPlayerHiddenCenter */
     {"Player hidden at scene center (camera kept).",
      "Joueur caché au centre de la scène (caméra conservée).",
@@ -2826,7 +2835,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "플레이어가 장면 중앙에 숨겨졌습니다 (카메라 유지).",
      "プレイヤーをシーン中央で非表示にしました（カメラ維持）。",
      "玩家已隐藏在场景中心（保留相机）。",
-     "玩家已隱藏在場景中心（保留鏡頭）。"},
+     "玩家已隱藏在場景中心（保留鏡頭）。", "Oyuncu sahne merkezinde gizlendi (kamera korundu)."},
     /* MsgPlayerReturned */
     {"Player returned to scene.",
      "Joueur revenu dans la scène.",
@@ -2839,7 +2848,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "플레이어가 장면으로 복귀했습니다.",
      "プレイヤーがシーンに戻りました。",
      "玩家已返回场景。",
-     "玩家已返回場景。"},
+     "玩家已返回場景。", "Oyuncu sahneye döndü."},
     /* MsgCharRenamedFmt */
     {"Renamed to: %s",
      "Renommé en : %s",
@@ -2852,7 +2861,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "이름 변경됨: %s",
      "名前を変更しました: %s",
      "已重命名为: %s",
-     "已重新命名為: %s"},
+     "已重新命名為: %s", "Yeni ad: %s"},
     /* MsgCharDeletedFmt */
     {"Deleted saved character: %s",
      "Personnage supprimé : %s",
@@ -2865,7 +2874,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 캐릭터 삭제됨: %s",
      "保存済みキャラを削除しました: %s",
      "已删除保存的角色: %s",
-     "已刪除儲存的角色: %s"},
+     "已刪除儲存的角色: %s", "Kayıtlı karakter silindi: %s"},
     /* MsgCharSpawnErr */
     {"Failed to spawn saved character.",
      "Échec de l'apparition du personnage sauvé.",
@@ -2878,17 +2887,17 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "저장된 캐릭터 소환에 실패했습니다.",
      "保存済みキャラクターのスポーンに失敗しました。",
      "生成已保存角色失败。",
-     "生成已儲存角色失敗。"},
+     "生成已儲存角色失敗。", "Kayıtlı karakter oluşturulamadı."},
     /* BadgeCine */
-    {"CINE", "CINÉ", "KINO", "CINE", "CINE", "CINE", "KINO", "КИНО", "시네", "シネマ", "电影", "電影"},
+    {"CINE", "CINÉ", "KINO", "CINE", "CINE", "CINE", "KINO", "КИНО", "시네", "シネマ", "电影", "電影", "SİNE"},
     /* BadgePov */
-    {"POV", "POV", "POV", "POV", "POV", "POV", "POV", "POV", "POV", "POV", "第一人称", "第一人稱"},
+    {"POV", "POV", "POV", "POV", "POV", "POV", "POV", "POV", "POV", "POV", "第一人称", "第一人稱", "POV"},
     /* BadgeEdge */
-    {"96% HOLD", "96% STOP", "96% HALT", "96% STOP", "96% STOP", "96% STOP", "96% STOP", "96% СТОП", "96% 대기", "96%停止", "96%暂停", "96%暫停"},
+    {"96% HOLD", "96% STOP", "96% HALT", "96% STOP", "96% STOP", "96% STOP", "96% STOP", "96% СТОП", "96% 대기", "96%停止", "96%暂停", "96%暫停", "%96 TUT"},
     /* BadgeAfterglow */
-    {"AFTERGLOW", "APRÈS-EXTASE", "NACHGLÜHEN", "DOPO-ESTASI", "RESPLANDOR", "PÓS-CLÍMAX", "BŁOGOŚĆ", "ОТДЫХ", "여운", "余韻", "余韵", "餘韻"},
+    {"AFTERGLOW", "APRÈS-EXTASE", "NACHGLÜHEN", "DOPO-ESTASI", "RESPLANDOR", "PÓS-CLÍMAX", "BŁOGOŚĆ", "ОТДЫХ", "여운", "余韻", "余韵", "餘韻", "RAHATLAMA"},
     /* HudCine */
-    {"Cine/POV", "Ciné/POV", "Kino/POV", "Cine/POV", "Cine/POV", "Cine/POV", "Kino/POV", "Кино/POV", "시네/POV", "シネマ/POV", "电影/POV", "電影/POV"},
+    {"Cine/POV", "Ciné/POV", "Kino/POV", "Cine/POV", "Cine/POV", "Cine/POV", "Kino/POV", "Кино/POV", "시네/POV", "シネマ/POV", "电影/POV", "電影/POV", "Sine/POV"},
     /* SceneCinematicCam */
     {"Cinematic / POV Camera",
      "Caméra Cinématique / POV",
@@ -2901,7 +2910,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "시네마틱 / 1인칭 POV 카메라",
      "シネマティック / 一人称POVカメラ",
      "电影导演 / 第一人称POV镜头",
-     "電影導演 / 第一人稱POV鏡頭"},
+     "電影導演 / 第一人稱POV鏡頭", "Sinematik / POV kamera"},
     /* KbCinematicCam */
     {"Cinematic / POV Camera",
      "Caméra Cinématique / POV",
@@ -2914,7 +2923,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "시네마틱 / POV 카메라",
      "シネマティック / POVカメラ",
      "电影 / POV镜头",
-     "電影 / POV鏡頭"},
+     "電影 / POV鏡頭", "Sinematik / POV kamera"},
     /* SetPPA */
     {"Penis Physics (Inertia/Erection)",
      "Physique du Pénis (Inertie/Érection)",
@@ -2927,7 +2936,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "남성 물리 (관성/발기)",
      "男性物理 (慣性・勃起)",
      "男性物理 (惯性/勃起)",
-     "男性物理 (慣性/勃起)"},
+     "男性物理 (慣性/勃起)", "Penis fiziği (atalet/ereksiyon)"},
     /* SetPPAStrength */
     {"Penis Physics Strength",
      "Intensité Physique du Pénis",
@@ -2940,7 +2949,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "남성 물리 강도",
      "男性物理強度",
      "男性物理强度",
-     "男性物理強度"},
+     "男性物理強度", "Penis fiziği gücü"},
     /* SetBreathingSpasms */
     {"Breathing & Orgasm Body Spasms",
      "Respiration & Spasmes d'Orgasme",
@@ -2953,7 +2962,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "호흡 및 오르가즘 전신 경련",
      "呼吸＆オーガズム全身痙攣",
      "胸腹呼吸与高潮身体痉挛",
-     "胸腹呼吸與高潮身體痙攣"},
+     "胸腹呼吸與高潮身體痙攣", "Nefes ve orgazm kasılmaları"},
     /* SetAfterglow */
     {"Post-Orgasm Relaxation (7.5s)",
      "Détente Après-Orgasme (7.5s)",
@@ -2966,7 +2975,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "오르가즘 후 이완 표정 (7.5초)",
      "オーガズム後の余韻リラックス",
      "高潮后放松余韵 (7.5秒)",
-     "高潮後放鬆餘韻 (7.5秒)"},
+     "高潮後放鬆餘韻 (7.5秒)", "Orgazm sonrası rahatlama (7,5 sn)"},
     /* SetClimaxAhegao */
     {"Climax Eye-Roll Peak",
      "Révulsion des Yeux au Climax",
@@ -2979,7 +2988,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "클라이맥스 눈 뒤집힘",
      "絶頂時の白目ピーク",
      "高潮翻白眼峰值",
-     "高潮翻白眼峰值"},
+     "高潮翻白眼峰值", "Dorukta göz devirme"},
     /* SetEdging */
     {"No Auto-Orgasm (Hold at 96%)",
      "Sans Orgasme Auto (Bloquer à 96%)",
@@ -2992,7 +3001,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "자동 오르가즘 끄기 (96% 정지)",
      "自動絶頂なし (96%で停止)",
      "关闭自动高潮 (停在96%)",
-     "關閉自動高潮 (停在96%)"},
+     "關閉自動高潮 (停在96%)", "Oto orgazm yok (%96'da tut)"},
     /* SetClimaxSlowMo */
     {"Climax Slow-Motion Effect",
      "Ralenti au Climax",
@@ -3005,7 +3014,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "클라이맥스 슬로우 모션",
      "絶頂スローモーション演出",
      "高潮慢动作演出",
-     "高潮慢動作演出"},
+     "高潮慢動作演出", "Dorukta ağır çekim"},
     /* SetAutoEyeContact */
     {"Auto Partner Eye Contact",
      "Contact Visuel Automatique",
@@ -3018,7 +3027,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "자동 파트너 시선 맞춤",
      "自動アイコンタクト",
      "自动伴侣眼神交流",
-     "自動伴侶眼神交流"},
+     "自動伴侶眼神交流", "Partnerle oto göz teması"},
     /* SetCineAutoStart */
     {"Cinematic Cam Auto on Start",
      "Caméra Ciné Auto au Démarrage",
@@ -3031,7 +3040,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "씬 시작 시 시네마틱 카메라 자동",
      "シーン開始時にシネマティックカメラ自動",
      "场景开始自动启用电影镜头",
-     "場景開始自動啟用電影鏡頭"},
+     "場景開始自動啟用電影鏡頭", "Başlarken sinematik kamera"},
     /* SetCineCutInterval */
     {"Cinematic Cut Interval (s)",
      "Intervalle de Coupe Ciné (s)",
@@ -3044,7 +3053,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "시네마틱 컷 전환 간격 (초)",
      "シネマティックカット間隔 (秒)",
      "电影镜头切换间隔 (秒)",
-     "電影鏡頭切換間隔 (秒)"},
+     "電影鏡頭切換間隔 (秒)", "Sinematik kesme aralığı (sn)"},
     /* SetCineClimaxFocus */
     {"Cinematic Orgasm Close-Up Cut",
      "Gros Plan Auto à l'Orgasme",
@@ -3057,7 +3066,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "오르가즘 시 얼굴 클로즈업 컷",
      "オーガズム時の顔クローズアップ",
      "高潮自动面部特写切换",
-     "高潮自動面部特寫切換"},
+     "高潮自動面部特寫切換", "Orgazmda yakın çekim"},
     /* SetCineHandheld */
     {"Cinematic Handheld Sway",
      "Mouvement Caméra à l'Épaule",
@@ -3070,7 +3079,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "핸드헬드 카메라 흔들림",
      "手持ちカメラの揺れ",
      "手持电影镜头微晃",
-     "手持電影鏡頭微晃"},
+     "手持電影鏡頭微晃", "Sinematik el kamerası salınımı"},
     /* SetCineWallAvoid */
     {"Cinematic Wall Collision Avoid",
      "Évitement des Murs (Caméra Ciné)",
@@ -3083,7 +3092,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "시네마틱 카메라 벽 충돌 회피",
      "シネマティックカメラ壁衝突回避",
      "电影镜头防穿墙回拉",
-     "電影鏡頭防穿牆回拉"},
+     "電影鏡頭防穿牆回拉", "Sinematik kamera duvardan kaçınsın"},
     /* MsgCineDirectorOn */
     {"Cinematic Camera: Director Mode ON (Tab: Next Cut, Scroll: Zoom)",
      "Caméra Ciné : Mode Réalisateur ACTIVÉ (Tab : Plan suivant)",
@@ -3096,7 +3105,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "시네마틱 카메라: 디렉터 모드 켜짐 (Tab: 다음 컷)",
      "シネマティックカメラ: 監督モード ON (Tab: 次のカット)",
      "电影镜头：导演模式已开启 (Tab: 切换机位, 滚轮: 缩放)",
-     "電影鏡頭：導演模式已開啟 (Tab: 切換機位, 滾輪: 縮放)"},
+     "電影鏡頭：導演模式已開啟 (Tab: 切換機位, 滾輪: 縮放)", "Sinematik kamera: Yönetmen modu AÇIK (Tab: sonraki çekim, tekerlek: yakınlık)"},
     /* MsgCinePovFmt */
     {"First-Person POV: %s (Mouse: Glance, Tab: Switch Actor)",
      "Vue POV : %s (Souris : Regarder, Tab : Changer d'acteur)",
@@ -3109,7 +3118,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "1인칭 POV: %s (마우스: 시선, Tab: 배우 전환)",
      "一人称POV: %s (マウス: 見回し, Tab: キャラ切替)",
      "第一人称POV：%s (鼠标: 环视, Tab: 切换角色)",
-     "第一人稱POV：%s (滑鼠: 環視, Tab: 切換角色)"},
+     "第一人稱POV：%s (滑鼠: 環視, Tab: 切換角色)", "Birinci şahıs POV: %s (Fare: bakış, Tab: oyuncu değiştir)"},
     /* MsgCineOff */
     {"Cinematic / POV Camera OFF.",
      "Caméra Cinématique / POV DÉSACTIVÉE.",
@@ -3122,7 +3131,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "시네마틱 / POV 카메라 꺼짐.",
      "シネマティック / POVカメラ OFF。",
      "电影 / POV镜头已关闭。",
-     "電影 / POV鏡頭已關閉。"},
+     "電影 / POV鏡頭已關閉。", "Sinematik / POV kamera KAPALI."},
     /* MsgCineNextShot */
     {"Cinematic Cut: %s",
      "Plan Ciné : %s",
@@ -3135,7 +3144,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "시네마틱 컷: %s",
      "シネマティックカット: %s",
      "电影镜头切换：%s",
-     "電影鏡頭切換：%s"},
+     "電影鏡頭切換：%s", "Sinematik çekim: %s"},
     /* SetVsuMode */
     {"Staged Undressing (VSU)",
      "Déshabillage par Étapes (VSU)",
@@ -3148,7 +3157,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "단계별 탈의 (VSU)",
      "段階的脱衣 (VSU)",
      "分阶段脱衣 (VSU)",
-     "分階段脫衣 (VSU)"},
+     "分階段脫衣 (VSU)", "Aşamalı soyunma (VSU)"},
     /* SetUndressAnim */
     {"VSU Step Cadence",
      "Cadence des Étapes VSU",
@@ -3161,7 +3170,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "VSU 단계 간격",
      "VSU ステップ間隔",
      "分阶段脱衣节奏",
-     "分階段脫衣節奏"},
+     "分階段脫衣節奏", "VSU adım temposu"},
     /* VsuOff */
     {"Off (Classic)",
      "Désactivé (Classique)",
@@ -3174,7 +3183,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "끔 (클래식)",
      "オフ (従来)",
      "关闭 (经典)",
-     "關閉 (經典)"},
+     "關閉 (經典)", "Kapalı (Klasik)"},
     /* VsuStaged */
     {"Staged (3 Layers)",
      "Par Étapes (3 Couches)",
@@ -3187,7 +3196,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "단계별 (3단계)",
      "段階的 (3段階)",
      "分阶段 (3层)",
-     "分階段 (3層)"},
+     "分階段 (3層)", "Aşamalı (3 katman)"},
     /* VsuBottomOnly */
     {"Bottom Only (Quickie)",
      "Bas Seulement (Rapide)",
@@ -3200,7 +3209,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "하의만 탈의 (퀵)",
      "ボトムのみ (クイック)",
      "仅脱下装 (快速)",
-     "僅脫下裝 (快速)"},
+     "僅脫下裝 (快速)", "Yalnız alt (hızlı)"},
     /* SetCumEffects */
     {"Climax Particle Jets (OCum)",
      "Jets de Particules (OCum)",
@@ -3213,7 +3222,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "절정 파티클 효과 (OCum)",
      "絶頂パーティクル効果 (OCum)",
      "高潮粒子喷射 (OCum)",
-     "高潮粒子噴射 (OCum)"},
+     "高潮粒子噴射 (OCum)", "Doruk parçacık fışkırması (OCum)"},
     /* SetCumDecals */
     {"Body & Floor Stains (OCum)",
      "Traces Corps & Sol (OCum)",
@@ -3226,7 +3235,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "신체 및 바닥 흔적 (OCum)",
      "体・床の跡 (OCum)",
      "身体与地面痕迹 (OCum)",
-     "身體與地面痕跡 (OCum)"},
+     "身體與地面痕跡 (OCum)", "Vücut ve zemin lekeleri (OCum)"},
     /* SetCumStrength */
     {"OCum Intensity",
      "Intensité OCum",
@@ -3239,7 +3248,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OCum 강도",
      "OCum 強度",
      "OCum 强度",
-     "OCum 強度"},
+     "OCum 強度", "OCum yoğunluğu"},
     /* SetCumJetIntensity */
     {"OCum Jet Intensity",
      "Puissance du Jet OCum",
@@ -3252,7 +3261,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OCum 분사 강도",
      "OCum 噴射強度",
      "OCum 喷射强度",
-     "OCum 噴射強度"},
+     "OCum 噴射強度", "OCum fışkırma gücü"},
     /* SetCumSprayHeight */
     {"OCum Spray Height",
      "Hauteur du Jet OCum",
@@ -3265,7 +3274,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OCum 분사 높이",
      "OCum 噴射の高さ",
      "OCum 喷射高度",
-     "OCum 噴射高度"},
+     "OCum 噴射高度", "OCum püskürtme yüksekliği"},
     /* SetCumSpraySide */
     {"OCum Spray Left / Right",
      "Jet OCum Gauche / Droite",
@@ -3278,7 +3287,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OCum 분사 좌/우",
      "OCum 噴射 左/右",
      "OCum 喷射 左/右",
-     "OCum 噴射 左/右"},
+     "OCum 噴射 左/右", "OCum püskürtme sol / sağ"},
     /* SetCumSprayWidth */
     {"OCum Spray Width",
      "Largeur du Jet OCum",
@@ -3291,19 +3300,19 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OCum 분사 폭",
      "OCum 噴射の幅",
      "OCum 喷射宽度",
-     "OCum 噴射寬度"},
+     "OCum 噴射寬度", "OCum püskürtme genişliği"},
     /* SetCumColorRed */
-    {"OCum Colour: Red", "Couleur OCum : Rouge", "OCum-Farbe: Rot", "Colore OCum: Rosso", "Color OCum: Rojo", "Cor OCum: Vermelho", "Kolor OCum: Czerwony", "Цвет OCum: красный", "OCum 색상: 빨강", "OCum 色: 赤", "OCum 颜色：红", "OCum 顏色：紅"},
+    {"OCum Colour: Red", "Couleur OCum : Rouge", "OCum-Farbe: Rot", "Colore OCum: Rosso", "Color OCum: Rojo", "Cor OCum: Vermelho", "Kolor OCum: Czerwony", "Цвет OCum: красный", "OCum 색상: 빨강", "OCum 色: 赤", "OCum 颜色：红", "OCum 顏色：紅", "OCum rengi: Kırmızı"},
     /* SetCumColorGreen */
-    {"OCum Colour: Green", "Couleur OCum : Vert", "OCum-Farbe: Grün", "Colore OCum: Verde", "Color OCum: Verde", "Cor OCum: Verde", "Kolor OCum: Zielony", "Цвет OCum: зелёный", "OCum 색상: 초록", "OCum 色: 緑", "OCum 颜色：绿", "OCum 顏色：綠"},
+    {"OCum Colour: Green", "Couleur OCum : Vert", "OCum-Farbe: Grün", "Colore OCum: Verde", "Color OCum: Verde", "Cor OCum: Verde", "Kolor OCum: Zielony", "Цвет OCum: зелёный", "OCum 색상: 초록", "OCum 色: 緑", "OCum 颜色：绿", "OCum 顏色：綠", "OCum rengi: Yeşil"},
     /* SetCumColorBlue */
-    {"OCum Colour: Blue", "Couleur OCum : Bleu", "OCum-Farbe: Blau", "Colore OCum: Blu", "Color OCum: Azul", "Cor OCum: Azul", "Kolor OCum: Niebieski", "Цвет OCum: синий", "OCum 색상: 파랑", "OCum 色: 青", "OCum 颜色：蓝", "OCum 顏色：藍"},
+    {"OCum Colour: Blue", "Couleur OCum : Bleu", "OCum-Farbe: Blau", "Colore OCum: Blu", "Color OCum: Azul", "Cor OCum: Azul", "Kolor OCum: Niebieski", "Цвет OCum: синий", "OCum 색상: 파랑", "OCum 色: 青", "OCum 颜色：蓝", "OCum 顏色：藍", "OCum rengi: Mavi"},
     /* SetCumOpacity */
-    {"OCum Opacity", "Opacité OCum", "OCum-Deckkraft", "Opacità OCum", "Opacidad OCum", "Opacidade OCum", "Krycie OCum", "Непрозрачность OCum", "OCum 불투명도", "OCum 不透明度", "OCum 不透明度", "OCum 不透明度"},
+    {"OCum Opacity", "Opacité OCum", "OCum-Deckkraft", "Opacità OCum", "Opacidad OCum", "Opacidade OCum", "Krycie OCum", "Непрозрачность OCum", "OCum 불투명도", "OCum 不透明度", "OCum 不透明度", "OCum 不透明度", "OCum opaklığı"},
     /* SetCumThickness */
-    {"OCum Thickness", "Épaisseur OCum", "OCum-Dicke", "Spessore OCum", "Grosor OCum", "Espessura OCum", "Grubość OCum", "Толщина OCum", "OCum 두께", "OCum 厚み", "OCum 厚度", "OCum 厚度"},
+    {"OCum Thickness", "Épaisseur OCum", "OCum-Dicke", "Spessore OCum", "Grosor OCum", "Espessura OCum", "Grubość OCum", "Толщина OCum", "OCum 두께", "OCum 厚み", "OCum 厚度", "OCum 厚度", "OCum kalınlığı"},
     /* SetCumViscosity */
-    {"OCum Viscosity", "Viscosité OCum", "OCum-Zähflüssigkeit", "Viscosità OCum", "Viscosidad OCum", "Viscosidade OCum", "Lepkość OCum", "Вязкость OCum", "OCum 점도", "OCum 粘度", "OCum 粘稠度", "OCum 黏稠度"},
+    {"OCum Viscosity", "Viscosité OCum", "OCum-Zähflüssigkeit", "Viscosità OCum", "Viscosidad OCum", "Viscosidade OCum", "Lepkość OCum", "Вязкость OCum", "OCum 점도", "OCum 粘度", "OCum 粘稠度", "OCum 黏稠度", "OCum akışkanlığı"},
     /* SetCumSpurtCount */
     {"OCum Spurt Count",
      "Nombre de Jets OCum",
@@ -3316,7 +3325,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OCum 발사 횟수",
      "OCum 噴射回数",
      "OCum 喷射次数",
-     "OCum 噴射次數"},
+     "OCum 噴射次數", "OCum fışkırma sayısı"},
     /* SetCumDuration */
     {"OCum Drying Duration",
      "Durée de Séchage OCum",
@@ -3329,7 +3338,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OCum 유지 시간",
      "OCum 持続時間",
      "OCum 干燥时间",
-     "OCum 乾燥時間"},
+     "OCum 乾燥時間", "OCum kuruma süresi"},
     /* SetSweat */
     {"Dynamic Skin Sweat (OSweat)",
      "Sueur Dynamique (OSweat)",
@@ -3342,7 +3351,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "동적 피부 땀 효과 (OSweat)",
      "動的スキン発汗 (OSweat)",
      "动态皮肤汗湿 (OSweat)",
-     "動態皮膚汗濕 (OSweat)"},
+     "動態皮膚汗濕 (OSweat)", "Dinamik ten teri (OSweat)"},
     /* SetSweatStrength */
     {"Sweat & Wetness Strength",
      "Intensité Sueur & Humidité",
@@ -3355,7 +3364,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "땀 및 윤기 강도",
      "発汗・濡れ強度",
      "汗湿光泽强度",
-     "汗濕光澤強度"},
+     "汗濕光澤強度", "Ter ve ıslaklık gücü"},
     /* SetBlush */
     {"Dynamic Facial Blush (OBlush)",
      "Rougeur du Visage (OBlush)",
@@ -3368,7 +3377,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "동적 얼굴 홍조 (OBlush)",
      "動的頬の紅潮 (OBlush)",
      "动态面部红晕 (OBlush)",
-     "動態面部紅暈 (OBlush)"},
+     "動態面部紅暈 (OBlush)", "Dinamik yüz kızarması (OBlush)"},
     /* SetBlushStrength */
     {"Facial Blush Strength",
      "Intensité de la Rougeur",
@@ -3381,7 +3390,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "얼굴 홍조 강도",
      "頬の紅潮強度",
      "面部红晕强度",
-     "面部紅暈強度"},
+     "面部紅暈強度", "Yüz kızarması gücü"},
     /* SetInflation */
     {"Belly Morph Inflation (OInflation)",
      "Gonflement du Ventre (OInflation)",
@@ -3394,7 +3403,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "복부 팽창 모핑 (OInflation)",
      "腹部モーフ膨張 (OInflation)",
      "腹部膨胀变形 (OInflation)",
-     "腹部膨脹變形 (OInflation)"},
+     "腹部膨脹變形 (OInflation)", "Karın şişmesi (OInflation)"},
     /* SetInflationStrength */
     {"Belly Inflation Strength",
      "Force de Gonflement",
@@ -3407,7 +3416,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "복부 팽창 강도",
      "腹部膨張強度",
      "腹部膨胀强度",
-     "腹部膨脹強度"},
+     "腹部膨脹強度", "Karın şişmesi gücü"},
     /* SetInflationDuration */
     {"Belly Deflation Duration",
      "Durée de Dégonflement",
@@ -3420,7 +3429,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "복부 복원 시간",
      "腹部復元時間",
      "腹部恢复时间",
-     "腹部恢復時間"},
+     "腹部恢復時間", "Karnın inme süresi"},
     /* SceneCleanActors */
     {"Clean / Wash Actors",
      "Nettoyer / Laver les Acteurs",
@@ -3433,7 +3442,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "배우 씻기 / 정리",
      "キャラクターを洗浄",
      "清洁 / 清洗角色",
-     "清潔 / 清洗角色"},
+     "清潔 / 清洗角色", "Oyuncuları temizle / yıka"},
     /* MsgActorsCleaned */
     {"Actors cleaned (stains, sweat, blush & belly reset).",
      "Acteurs nettoyés (traces, sueur, rougeur et ventre réinitialisés).",
@@ -3446,7 +3455,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "배우가 깨끗이 씻겨졌습니다.",
      "キャラクターを洗浄しました。",
      "角色已清洁（痕迹、汗湿、红晕与腹部已重置）。",
-     "角色已清潔（痕跡、汗濕、紅暈與腹部已重置）。"},
+     "角色已清潔（痕跡、汗濕、紅暈與腹部已重置）。", "Oyuncular temizlendi (leke, ter, kızarma ve karın sıfırlandı)."},
     /* MsgWaterWashed */
     {"Water washed away body stains.",
      "L'eau a lavé les traces corporelles.",
@@ -3459,7 +3468,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "물에 들어가 몸의 흔적이 씻겼습니다.",
      "水に入って体の跡が洗い流されました。",
      "进入水中已冲净身体痕迹。",
-     "進入水中已沖淨身體痕跡。"},
+     "進入水中已沖淨身體痕跡。", "Su, vücuttaki lekeleri yıkadı."},
     /* SetVoicePackFemale */
     {"Female Voice Pack",
      "Pack Voix Féminine",
@@ -3472,7 +3481,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "여성 보이스 팩",
      "女性ボイスパック",
      "女性语音包",
-     "女性語音包"},
+     "女性語音包", "Kadın ses paketi"},
     /* SetVoicePackMale */
     {"Male Voice Pack",
      "Pack Voix Masculine",
@@ -3485,7 +3494,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "남성 보이스 팩",
      "男性ボイスパック",
      "男性语音包",
-     "男性語音包"},
+     "男性語音包", "Erkek ses paketi"},
     /* SetFemaleVoiceVolume */
     {"Female Voice Volume",
      "Volume Voix Féminines",
@@ -3498,7 +3507,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "여성 보이스 볼륨",
      "女性ボイス音量",
      "女性语音音量",
-     "女性語音音量"},
+     "女性語音音量", "Kadın ses düzeyi"},
     /* SetMaleVoiceVolume */
     {"Male Voice Volume",
      "Volume Voix Masculines",
@@ -3511,7 +3520,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "남성 보이스 볼륨",
      "男性ボイス音量",
      "男性语音音量",
-     "男性語音音量"},
+     "男性語音音量", "Erkek ses düzeyi"},
     /* ActorsRowVoiceVol */
     {"Voice Volume",
      "Volume de la voix",
@@ -3524,7 +3533,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "보이스 볼륨",
      "ボイス音量",
      "语音音量",
-     "語音音量"},
+     "語音音量", "Ses düzeyi"},
     /* ActorsRowErection */
     {"Erection",
      "Érection",
@@ -3537,7 +3546,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "발기 상태",
      "勃起状態",
      "勃起状态",
-     "勃起狀態"},
+     "勃起狀態", "Ereksiyon"},
     /* SetAudioLipSync */
     {"Audio Mouth Lip-Sync",
      "Synchro Labiale Audio",
@@ -3550,7 +3559,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "오디오 입술 싱크",
      "音声リップシンク",
      "音频嘴部口型同步",
-     "音訊嘴部口型同步"},
+     "音訊嘴部口型同步", "Sesle dudak senkronu"},
     /* SetLipSyncStrength */
     {"Lip-Sync Strength",
      "Intensité Synchro Labiale",
@@ -3563,7 +3572,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "립싱크 강도",
      "リップシンク強度",
      "口型同步强度",
-     "口型同步強度"},
+     "口型同步強度", "Dudak senkronu gücü"},
     /* SlotHeadgear */
     {"Headgear / Glasses",
      "Chapeau / Lunettes",
@@ -3576,7 +3585,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "모자 / 안경",
      "帽子 / メガネ",
      "头饰 / 眼镜",
-     "頭飾 / 眼鏡"},
+     "頭飾 / 眼鏡", "Başlık / Gözlük"},
     /* SlotOuterUpper */
     {"Outerwear (Jacket/Vest)",
      "Vêtement ext. (Veste)",
@@ -3589,7 +3598,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "겉옷 (재킷/조끼)",
      "アウター (ジャケット)",
      "外套 / 马甲",
-     "外套 / 背心"},
+     "外套 / 背心", "Dış giyim (ceket/yelek)"},
     /* SlotHands */
     {"Gloves / Hands",
      "Gants / Mains",
@@ -3602,7 +3611,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "장갑",
      "手袋",
      "手套",
-     "手套"},
+     "手套", "Eldiven / Eller"},
     /* SlotBodyGear */
     {"Belts / Holsters",
      "Ceintures / Étuis",
@@ -3615,7 +3624,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "벨트 / 홀스터",
      "ベルト / ホルスター",
      "腰带 / 装备",
-     "腰帶 / 裝備"},
+     "腰帶 / 裝備", "Kemer / Kılıf"},
     /* SlotMidUpper */
     {"Shirt / Top",
      "Chemise / Haut",
@@ -3628,7 +3637,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "셔츠 / 상의",
      "シャツ / トップス",
      "上衣 / 衬衫",
-     "上衣 / 襯衫"},
+     "上衣 / 襯衫", "Gömlek / Üst"},
     /* SlotMidLower */
     {"Pants / Shorts",
      "Pantalon / Short",
@@ -3641,7 +3650,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "바지 / 반바지",
      "ズボン / ショートパンツ",
      "裤子 / 短裤",
-     "褲子 / 短褲"},
+     "褲子 / 短褲", "Pantolon / Şort"},
     /* SlotShoes */
     {"Shoes / Boots",
      "Chaussures / Bottes",
@@ -3654,7 +3663,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "신발 / 부츠",
      "靴 / ブーツ",
      "鞋子 / 靴子",
-     "鞋子 / 靴子"},
+     "鞋子 / 靴子", "Ayakkabı / Bot"},
     /* SlotSocks */
     {"Socks",
      "Chaussettes",
@@ -3667,7 +3676,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "양말",
      "靴下",
      "袜子",
-     "襪子"},
+     "襪子", "Çorap"},
     /* SlotUnderUpper */
     {"Bra / Upper Underwear",
      "Soutien-gorge",
@@ -3680,7 +3689,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "속옷 (상의)",
      "下着 (上)",
      "内衣 (上)",
-     "內衣 (上)"},
+     "內衣 (上)", "Sütyen / Üst iç çamaşırı"},
     /* SlotUnderLower */
     {"Panties / Lower Underwear",
      "Culotte / Sous-vêtement",
@@ -3693,7 +3702,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "속옷 (하의)",
      "下着 (下)",
      "内衣 (下)",
-     "內衣 (下)"},
+     "內衣 (下)", "Külot / Alt iç çamaşırı"},
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == kStrCount, "kTable row count mismatch");
