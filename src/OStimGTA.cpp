@@ -1,4 +1,4 @@
-// src/OStimGTA.cpp — OStimGTA.asi (v6.0.1.1) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
+// src/OStimGTA.cpp — OStimGTA.asi (v6.0.1.2) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
 //
 // Architecture:
 //   - Fiber 1 (scriptMain): Config/Graph/Audio/Alignment loading, OStimThread simulation,
@@ -90,7 +90,7 @@ using namespace ostim;
 // ============================================================================
 //  Module State & Subsystems
 // ============================================================================
-static constexpr const char* kOStimPluginVersion = "6.0.1.1";
+static constexpr const char* kOStimPluginVersion = "6.0.1.2";
 static HMODULE              g_module = nullptr;
 static std::atomic<bool>    g_stopping{false};
 static std::atomic<bool>    g_instanceOwned{false};
@@ -7457,6 +7457,21 @@ static void scriptMainImpl() {
                                          queryZoneTransform, queryActorSlot);
             } else {
                 ocum_gfx::D3D12FluidRenderer::instance().clearFrame();
+            }
+#else
+            const bool has3DFluid = g_phys.hasActive3DFluidVisuals();
+            skel::g_ocumZoneCacheActive.store(has3DFluid, std::memory_order_release);
+            if (has3DFluid && pv_fluid_has_overlay()) {
+                g_freeCam.ensureRotationUnits();
+                const Vector3 cPos = nat::getFinalRenderedCamCoord();
+                const Vector3 cRot = nat::getFinalRenderedCamRot(2);
+                const float   cFov = nat::getFinalRenderedCamFov();
+                int scrW = 1920, scrH = 1080;
+                pv_get_screen_size(&scrW, &scrH);
+                g_phys.publishPengvinOverlayFrame(cPos, cRot, cFov, g_freeCam.rotIsDegrees(),
+                                                  scrW, scrH, queryZoneTransform);
+            } else {
+                pv_fluid_clear_mesh();
             }
 #endif
         }

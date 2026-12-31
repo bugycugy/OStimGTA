@@ -28,6 +28,7 @@
 #include <vector>
 
 #if defined(OSTIM_PENGVIN)
+#include "pengvin_bridge.h"
 namespace ostim::ocum_gfx {
 static constexpr uint32_t kFluidFlagHair         = 1u << 0;
 static constexpr uint32_t kFluidFlagHasRibbon    = 1u << 1;
@@ -1079,6 +1080,14 @@ public:
 #endif
     }
 
+    static bool hasActiveCumRenderer() {
+#if defined(OSTIM_PENGVIN)
+        return pv_fluid_has_overlay();
+#else
+        return ocum_gfx::D3D12FluidRenderer::instance().isInstalled();
+#endif
+    }
+
     uint32_t renderFluidSteps()    const { return renderFluidSteps_.load(std::memory_order_relaxed); }
     uint32_t renderDropSteps()     const { return renderDropSteps_.load(std::memory_order_relaxed); }
     uint32_t renderHangSteps()     const { return renderHangSteps_.load(std::memory_order_relaxed); }
@@ -1197,7 +1206,7 @@ public:
         }
 
         const phys::CumContext ctx = phys::classifyCumContext(cin);
-        const bool use3DGpu = hasActive3DGpuFluidRenderer();
+        const bool use3DCum = hasActiveCumRenderer();
         std::vector<std::string> pendingLogs;
         std::vector<PendingSkinDripTask> pendingSkinDrips;
         float snapR = 1.0f, snapG = 1.0f, snapB = 1.0f, snapOp = 1.0f, snapDur = 180.0f;
@@ -1239,7 +1248,7 @@ public:
                 }
                 recvRec.cum.addDeposit(isAnal ? phys::CumZone::Perineum : phys::CumZone::Vulva,
                                        0.72f * cumStr, cumDur);
-                collectDirtyCumLogsLocked(recvRec, pendingLogs, use3DGpu ? nullptr : &pendingSkinDrips);
+                collectDirtyCumLogsLocked(recvRec, pendingLogs, use3DCum ? nullptr : &pendingSkinDrips);
             }
         }
 
@@ -1248,7 +1257,7 @@ public:
         if (enableEffects) {
             ensurePtfxAssetRequested();
         }
-        if (!use3DGpu && enableDecals) {
+        if (!use3DCum && enableDecals) {
             for (const auto& dtTask : pendingSkinDrips) {
                 applyNativeSkinDripFallback(dtTask, snapR, snapG, snapB, snapOp, snapDur);
             }
@@ -1363,6 +1372,7 @@ public:
 
         // ---- Phase A0: Snapshot tracked peds & advance climax spurt trackers (short lock, ZERO natives) ----
         const bool use3DGpu = hasActive3DGpuFluidRenderer();
+        const bool use3DCum = hasActiveCumRenderer();
         struct SpurtAction {
             bool                   firePtfx         = false;
             bool                   applyBodyDecal   = false;
@@ -1508,7 +1518,7 @@ public:
                     pb.pos.y += pb.dir[1] * 0.25f;
                     pb.pos.z += 0.10f;
                 }
-                if (!use3DGpu) {
+                if (!use3DCum) {
                     emitNativePtfxBurstFallback(pb.pos, pb.dir, pb.scale, snapCumR, snapCumG, snapCumB, snapCumOp);
                 }
                 // Probe live ground/floor plane along the jet landing zone so missed droplets form real 3D floor puddles!
@@ -1528,7 +1538,7 @@ public:
                 pendingBursts.push_back(pb);
             }
 
-            if (!use3DGpu && sa.applyBodyDecal && enableCumDecals && recvExists) {
+            if (!use3DCum && sa.applyBodyDecal && enableCumDecals && recvExists) {
                 pendingFallbackDeposits.push_back(PendingFallbackDeposit{
                     sa.receiverPed, phys::primaryZoneForContext(sa.context)});
             }
@@ -1817,7 +1827,7 @@ public:
                 emitCumPtfxBurstLocked(pb.pos, pb.dir, pb.scale, pb.decayFactor,
                                        pb.groundZ, pb.groundNorm, pb.actorIdx, pb.spurtOrdinal,
                                        pb.recvPed, recvFace, recvChest, recvBelly, recvBack, recvButtocks,
-                                       pendingLogs, use3DGpu);
+                                       pendingLogs, use3DCum);
             }
             for (const auto& fd : pendingFallbackDeposits) {
                 PedPhysRecord& rRec = getOrCreate(fd.recvPed);
@@ -2147,7 +2157,7 @@ public:
             for (auto& kv : records_) {
                 PedPhysRecord& rec = kv.second;
                 if (!rec.pedExistsCached) continue;
-                collectDirtyCumLogsLocked(rec, pendingLogs, use3DGpu ? nullptr : &pendingSkinDrips);
+                collectDirtyCumLogsLocked(rec, pendingLogs, use3DCum ? nullptr : &pendingSkinDrips);
                 if (rec.pendingNativeCumClear) {
                     rec.pendingNativeCumClear  = false;
                     rec.pendingNativeHeadClear = false;
@@ -2180,7 +2190,7 @@ public:
                 nat::clearPedDamageDecalByZone(p, 0, "splash");
             }
         }
-        if (!use3DGpu && enableCumDecals) {
+        if (!use3DCum && enableCumDecals) {
             for (const auto& dtTask : pendingSkinDrips) {
                 applyNativeSkinDripFallback(dtTask, snapCumR, snapCumG, snapCumB, snapCumOp, snapCumDur);
             }
@@ -2429,6 +2439,8 @@ public:
         }
 #if !defined(OSTIM_PENGVIN)
         ocum_gfx::D3D12FluidRenderer::instance().clearFrame();
+#else
+        pv_fluid_clear_mesh();
 #endif
     }
 
@@ -2454,6 +2466,8 @@ public:
 #if !defined(OSTIM_PENGVIN)
         ocum_gfx::D3D12FluidRenderer::instance().setPresentSyncCallback(nullptr);
         ocum_gfx::D3D12FluidRenderer::instance().clearFrame();
+#else
+        pv_fluid_clear_mesh();
 #endif
         cleanAllTracked(true);
         {
@@ -2816,6 +2830,359 @@ public:
                                      ? static_cast<float>(frameQpcSec - simEpochQpc_)
                                      : 0.0f;
         packD3D12PrimitivesLocked(cam, relTimeSec, queryZoneRenderLocked, ioCB, ioPrimCount, nullptr, frameQpcSec);
+    }
+#else
+    // Projects 3D OCum primitives (ballistic streams, hanging creampie filaments, bone-tracked skin
+    // splats/drips, and ground puddles) into PengVIn's hardware-accelerated overlay mesh pass.
+    void publishPengvinOverlayFrame(const Vector3& camPos, const Vector3& camRot, float fovDeg, bool rotIsDeg,
+                                    int screenW, int screenH, ZonePoseQueryFn zoneQuery) {
+        if (!pv_fluid_has_overlay() || !zoneQuery) {
+            pv_fluid_clear_mesh();
+            return;
+        }
+        if (!std::isfinite(camPos.x + camPos.y + camPos.z + camRot.x + camRot.y + camRot.z)) {
+            pv_fluid_clear_mesh();
+            return;
+        }
+        const float W = (screenW > 16) ? static_cast<float>(screenW) : 1920.0f;
+        const float H = (screenH > 16) ? static_cast<float>(screenH) : 1080.0f;
+        if (!std::isfinite(fovDeg) || fovDeg < 10.0f || fovDeg > 140.0f) fovDeg = 55.0f;
+
+        const float k     = rotIsDeg ? (phys::kPi / 180.0f) : 1.0f;
+        const float pitch = camRot.x * k;
+        const float roll  = camRot.y * k;
+        const float yaw   = camRot.z * k;
+        const float cp = std::cos(pitch), sp = std::sin(pitch);
+        const float cy = std::cos(yaw),   sy = std::sin(yaw);
+        const float cr = std::cos(roll),  sr = std::sin(roll);
+
+        // Exact RAGE ZXY camera basis (+X right, +Y fwd, +Z up)
+        const float fwd[3]    = {-sy * cp, cy * cp, sp};
+        const float right0[3] = {cy, sy, 0.0f};
+        const float up0[3]    = {sy * sp, -cy * sp, cp};
+        const float right[3]  = {right0[0] * cr - up0[0] * sr, right0[1] * cr - up0[1] * sr, right0[2] * cr - up0[2] * sr};
+        const float up[3]     = {up0[0] * cr + right0[0] * sr, up0[1] * cr + right0[1] * sr, up0[2] * cr + right0[2] * sr};
+
+        const float tanHalfY = std::tan(0.5f * fovDeg * (phys::kPi / 180.0f));
+        const float tanHalfX = tanHalfY * (W / H);
+
+        auto projectPt = [&](float wx, float wy, float wz, float& sx, float& syOut, float& zCam) -> bool {
+            const float dx = wx - camPos.x;
+            const float dy = wy - camPos.y;
+            const float dz = wz - camPos.z;
+            zCam = dx * fwd[0] + dy * fwd[1] + dz * fwd[2];
+            if (zCam < 0.06f || zCam > 14.0f) return false;
+            const float xCam = dx * right[0] + dy * right[1] + dz * right[2];
+            const float yCam = dx * up[0]    + dy * up[1]    + dz * up[2];
+            const float ndcX = xCam / (zCam * tanHalfX);
+            const float ndcY = yCam / (zCam * tanHalfY);
+            if (!std::isfinite(ndcX + ndcY) || std::fabs(ndcX) > 1.35f || std::fabs(ndcY) > 1.35f) return false;
+            sx    = (0.5f + 0.5f * ndcX) * W;
+            syOut = (0.5f - 0.5f * ndcY) * H;
+            return true;
+        };
+
+        struct OverlayQuad {
+            float         zDepth;
+            PvFluidVertex v[4];
+        };
+        std::vector<OverlayQuad> quads;
+        quads.reserve(256);
+
+        auto pushWorldQuad = [&](const float p0[3], const float p1[3], const float p2[3], const float p3[3],
+                                 float u0, float v0, float u1, float v1,
+                                 float crCol, float cgCol, float cbCol, float alpha) {
+            if (alpha <= 0.02f || quads.size() >= 640u) return;
+            float sx[4], sy[4], zc[4];
+            if (!projectPt(p0[0], p0[1], p0[2], sx[0], sy[0], zc[0])) return;
+            if (!projectPt(p1[0], p1[1], p1[2], sx[1], sy[1], zc[1])) return;
+            if (!projectPt(p2[0], p2[1], p2[2], sx[2], sy[2], zc[2])) return;
+            if (!projectPt(p3[0], p3[1], p3[2], sx[3], sy[3], zc[3])) return;
+            const float zAvg = 0.25f * (zc[0] + zc[1] + zc[2] + zc[3]);
+            // Guard against huge near-clip quads covering the screen
+            const float minX = std::min(std::min(sx[0], sx[1]), std::min(sx[2], sx[3]));
+            const float maxX = std::max(std::max(sx[0], sx[1]), std::max(sx[2], sx[3]));
+            const float minY = std::min(std::min(sy[0], sy[1]), std::min(sy[2], sy[3]));
+            const float maxY = std::max(std::max(sy[0], sy[1]), std::max(sy[2], sy[3]));
+            if ((maxX - minX) > W * 0.45f || (maxY - minY) > H * 0.45f) return;
+
+            OverlayQuad q{};
+            q.zDepth = zAvg;
+            q.v[0]   = PvFluidVertex{sx[0], sy[0], u0, v0, crCol, cgCol, cbCol, alpha};
+            q.v[1]   = PvFluidVertex{sx[1], sy[1], u1, v0, crCol, cgCol, cbCol, alpha};
+            q.v[2]   = PvFluidVertex{sx[2], sy[2], u1, v1, crCol, cgCol, cbCol, alpha};
+            q.v[3]   = PvFluidVertex{sx[3], sy[3], u0, v1, crCol, cgCol, cbCol, alpha};
+            quads.push_back(q);
+        };
+
+        auto pushRibbon3D = [&](const float a[3], const float b[3], float halfW,
+                                float crCol, float cgCol, float cbCol, float alpha) {
+            if (alpha <= 0.02f || quads.size() >= 640u) return;
+            float ax, ay, az, bx, by, bz;
+            if (!projectPt(a[0], a[1], a[2], ax, ay, az)) return;
+            if (!projectPt(b[0], b[1], b[2], bx, by, bz)) return;
+            const float dx = bx - ax, dy = by - ay;
+            const float len = std::sqrt(dx * dx + dy * dy);
+            if (len < 0.75f || len > H * 0.65f) return;
+            const float zAvg = 0.5f * (az + bz);
+            const float pxPerM = (0.5f * H) / (zAvg * tanHalfY);
+            const float hwPx = std::clamp(halfW * pxPerM, 1.4f, 44.0f);
+            const float nx = -dy / len * hwPx;
+            const float ny =  dx / len * hwPx;
+
+            OverlayQuad q{};
+            q.zDepth = zAvg;
+            q.v[0]   = PvFluidVertex{ax - nx, ay - ny, 0.52f, 0.02f, crCol, cgCol, cbCol, alpha};
+            q.v[1]   = PvFluidVertex{ax + nx, ay + ny, 0.98f, 0.02f, crCol, cgCol, cbCol, alpha};
+            q.v[2]   = PvFluidVertex{bx + nx, by + ny, 0.98f, 0.98f, crCol, cgCol, cbCol, alpha};
+            q.v[3]   = PvFluidVertex{bx - nx, by - ny, 0.52f, 0.98f, crCol, cgCol, cbCol, alpha};
+            quads.push_back(q);
+        };
+
+        auto pushBillboard3D = [&](const float c[3], float radM,
+                                   float crCol, float cgCol, float cbCol, float alpha) {
+            if (alpha <= 0.02f || quads.size() >= 640u) return;
+            float sx, sy, zc;
+            if (!projectPt(c[0], c[1], c[2], sx, sy, zc)) return;
+            const float pxPerM = (0.5f * H) / (zc * tanHalfY);
+            const float rPx = std::clamp(radM * pxPerM, 1.6f, 48.0f);
+
+            OverlayQuad q{};
+            q.zDepth = zc;
+            q.v[0]   = PvFluidVertex{sx - rPx, sy - rPx, 0.02f, 0.02f, crCol, cgCol, cbCol, alpha};
+            q.v[1]   = PvFluidVertex{sx + rPx, sy - rPx, 0.48f, 0.02f, crCol, cgCol, cbCol, alpha};
+            q.v[2]   = PvFluidVertex{sx + rPx, sy + rPx, 0.48f, 0.98f, crCol, cgCol, cbCol, alpha};
+            q.v[3]   = PvFluidVertex{sx - rPx, sy + rPx, 0.02f, 0.98f, crCol, cgCol, cbCol, alpha};
+            quads.push_back(q);
+        };
+
+        // Snapshot fluid state under short lock, then resolve live bone zones cleanly outside lock
+        std::vector<BallisticDroplet3D> snapDrops;
+        std::vector<GroundPuddle3D>     snapPuddles;
+        struct SnapPedSplats {
+            Ped                       ped{};
+            std::vector<SkinSplat3D>  splats;
+            VaginalCreampieState      creampie;
+            VaginalCreampieState      analCreampie;
+        };
+        std::vector<SnapPedSplats> snapPeds;
+        float tintR = 1.0f, tintG = 1.0f, tintB = 1.0f, baseOp = 1.0f, thick = 1.0f;
+        {
+            std::lock_guard<std::mutex> lk(fluidMtx_);
+            tintR  = std::clamp(cfgCumColorRed_,   0.05f, 1.0f);
+            tintG  = std::clamp(cfgCumColorGreen_, 0.05f, 1.0f);
+            tintB  = std::clamp(cfgCumColorBlue_,  0.05f, 1.0f);
+            baseOp = std::clamp(cfgCumOpacity_,    0.05f, 1.0f);
+            thick  = std::clamp(cfgCumThickness_,  0.40f, 2.0f);
+            snapDrops   = droplets_;
+            snapPuddles = groundPuddles_;
+            for (const auto& kv : records_) {
+                const auto& rec = kv.second;
+                if (!rec.pedExistsCached || !rec.ped.valid()) continue;
+                if (rec.splats.empty() && !rec.creampie.active && !rec.analCreampie.active) continue;
+                SnapPedSplats sp{};
+                sp.ped          = rec.ped;
+                sp.splats       = rec.splats;
+                sp.creampie     = rec.creampie;
+                sp.analCreampie = rec.analCreampie;
+                snapPeds.push_back(std::move(sp));
+            }
+        }
+
+        // 1. Ballistic 3D urethra streams & satellite droplets
+        for (size_t i = 0; i < snapDrops.size(); ++i) {
+            const auto& d = snapDrops[i];
+            if (d.delaySec > 0.0f) continue;
+            const float lifeFade = std::clamp(1.0f - (d.age / std::max(0.1f, d.maxLife)), 0.0f, 1.0f);
+            const float a = std::clamp(0.92f * std::sqrt(lifeFade) * baseOp, 0.0f, 0.96f);
+            bool drewSeg = false;
+            if (d.streamId != 0) {
+                for (size_t j = 0; j < snapDrops.size(); ++j) {
+                    const auto& o = snapDrops[j];
+                    if (o.streamId == d.streamId && o.segIdx == d.segIdx + 1) {
+                        const float dx = o.pos[0] - d.pos[0];
+                        const float dy = o.pos[1] - d.pos[1];
+                        const float dz = o.pos[2] - d.pos[2];
+                        const float sl = std::sqrt(dx * dx + dy * dy + dz * dz);
+                        if (sl > 0.0012f && sl < 0.22f) {
+                            pushRibbon3D(d.pos, o.pos, d.radius * (1.85f * (0.75f + 0.25f * thick)),
+                                         tintR, tintG, tintB, a);
+                            drewSeg = true;
+                        }
+                        break;
+                    }
+                }
+            }
+            if (!drewSeg) {
+                pushBillboard3D(d.pos, d.radius * (1.95f * (0.75f + 0.25f * thick)),
+                                tintR, tintG, tintB, a);
+            }
+        }
+
+        // 2. Hanging viscoelastic creampie filaments & bone-tracked skin splats/drips
+        for (const auto& sp : snapPeds) {
+            auto drawHang = [&](const VaginalCreampieState& crm) {
+                if (!crm.active || crm.hangPhase == HangIdle) return;
+                if (crm.hangPhase == HangAccumulating) {
+                    const float t = std::clamp(crm.hangPhaseT, 0.0f, 1.0f);
+                    pushBillboard3D(crm.hangWorldTop, 0.0055f + 0.0038f * t,
+                                    tintR, tintG, tintB, std::clamp(0.88f * baseOp, 0.0f, 0.95f));
+                } else if (crm.hangPhase == HangStretching) {
+                    pushRibbon3D(crm.hangWorldTop, crm.hangWorldTip, 0.0048f * (0.8f + 0.2f * thick),
+                                 tintR, tintG, tintB, std::clamp(0.90f * baseOp, 0.0f, 0.95f));
+                    pushBillboard3D(crm.hangWorldTip, crm.hangBulbRadM * 1.45f,
+                                    tintR, tintG, tintB, std::clamp(0.94f * baseOp, 0.0f, 0.96f));
+                } else if (crm.hangPhase == HangRecoiling) {
+                    const float r01 = std::clamp(crm.hangPhaseT, 0.0f, 1.0f);
+                    pushRibbon3D(crm.hangWorldTop, crm.hangWorldTip, 0.0040f * (1.0f - 0.3f * r01),
+                                 tintR, tintG, tintB, std::clamp(0.85f * (1.0f - 0.5f * r01) * baseOp, 0.0f, 0.95f));
+                }
+            };
+            drawHang(sp.creampie);
+            drawHang(sp.analCreampie);
+
+            if (sp.splats.empty()) continue;
+            ZonePoseInfo cachedZp[static_cast<size_t>(phys::CumZone::COUNT)]{};
+            bool         hasZp[static_cast<size_t>(phys::CumZone::COUNT)]{};
+
+            for (const auto& s : sp.splats) {
+                const int zIdx = static_cast<int>(s.zone);
+                if (zIdx < 0 || zIdx >= static_cast<int>(phys::CumZone::COUNT)) continue;
+                const auto& zspec = kZoneSpecs_[zIdx];
+                if (!hasZp[zIdx]) {
+                    if (!zoneQuery(sp.ped, zIdx, cachedZp[zIdx])) continue;
+                    hasZp[zIdx] = true;
+                }
+                const auto& zp = cachedZp[zIdx];
+
+                const float nSign = zspec.invertNormal ? -1.0f : 1.0f;
+                const float zN[3] = {zp.fwd.x * nSign,   zp.fwd.y * nSign,   zp.fwd.z * nSign};
+                const float zT[3] = {zp.right.x * nSign, zp.right.y * nSign, zp.right.z * nSign};
+                const float zB[3] = {zp.up.x,            zp.up.y,            zp.up.z};
+
+                const float wT[3] = {
+                    zT[0]*s.locT[0] + zB[0]*s.locT[1] + zN[0]*s.locT[2],
+                    zT[1]*s.locT[0] + zB[1]*s.locT[1] + zN[1]*s.locT[2],
+                    zT[2]*s.locT[0] + zB[2]*s.locT[1] + zN[2]*s.locT[2]
+                };
+                const float wB[3] = {
+                    zT[0]*s.locB[0] + zB[0]*s.locB[1] + zN[0]*s.locB[2],
+                    zT[1]*s.locB[0] + zB[1]*s.locB[1] + zN[1]*s.locB[2],
+                    zT[2]*s.locB[0] + zB[2]*s.locB[1] + zN[2]*s.locB[2]
+                };
+                const float wN[3] = {
+                    zT[0]*s.locN[0] + zB[0]*s.locN[1] + zN[0]*s.locN[2],
+                    zT[1]*s.locN[0] + zB[1]*s.locN[1] + zN[1]*s.locN[2],
+                    zT[2]*s.locN[0] + zB[2]*s.locN[1] + zN[2]*s.locN[2]
+                };
+
+                const float jawDeltaM = (zIdx == 0 && s.jawWeight > 0.01f)
+                                            ? (-s.jawWeight * (zp.mouthOpen01 - s.spawnMouthOpen) * 0.020f)
+                                            : 0.0f;
+                const float fwdDist = (zIdx == 0) ? zp.faceFwdDist : zspec.fwdOff;
+                const float zoneCx  = zp.pos.x + zp.fwd.x * fwdDist + zp.up.x * zspec.upOff;
+                const float zoneCy  = zp.pos.y + zp.fwd.y * fwdDist + zp.up.y * zspec.upOff;
+                const float zoneCz  = zp.pos.z + zp.fwd.z * fwdDist + zp.up.z * zspec.upOff;
+
+                const float cx = zoneCx + zT[0]*s.anchorT + zB[0]*(s.anchorB + jawDeltaM) + zN[0]*s.anchorN;
+                const float cy = zoneCy + zT[1]*s.anchorT + zB[1]*(s.anchorB + jawDeltaM) + zN[1]*s.anchorN;
+                const float cz = zoneCz + zT[2]*s.anchorT + zB[2]*(s.anchorB + jawDeltaM) + zN[2]*s.anchorN;
+
+                // Backface cull against camera so splats on the far side of the ped don't draw over the front
+                const float toCamX = camPos.x - cx;
+                const float toCamY = camPos.y - cy;
+                const float toCamZ = camPos.z - cz;
+                const float toCamL = std::sqrt(toCamX * toCamX + toCamY * toCamY + toCamZ * toCamZ);
+                if (toCamL < 0.05f || toCamL > 9.5f) continue;
+                const float ndotv = (wN[0]*toCamX + wN[1]*toCamY + wN[2]*toCamZ) / toCamL;
+                if (ndotv < 0.12f) continue;
+
+                float lifeFade = 1.0f;
+                if (s.maxLifeSec > 0.0f && s.maxLifeSec < 90000.0f) {
+                    const float rem = 1.0f - (s.ageSec / s.maxLifeSec);
+                    lifeFade = std::clamp(rem * 4.0f, 0.0f, 1.0f);
+                }
+                const float growFade = (s.growDurSec > 0.01f)
+                                           ? phys::smoothstep01(s.ageSec / s.growDurSec)
+                                           : 1.0f;
+                const float edgeFade = phys::smoothstep01((ndotv - 0.12f) / 0.25f);
+                const float alpha = std::clamp(s.intensity * baseOp * lifeFade * growFade * edgeFade * 0.90f, 0.0f, 0.94f);
+                if (alpha <= 0.02f) continue;
+
+                // Core tangent-plane glossy splat quad
+                const float rad = std::clamp(s.coreRadM * (1.85f + 0.55f * thick), 0.008f, 0.055f);
+                const float p0[3] = {cx - wT[0]*rad - wB[0]*rad, cy - wT[1]*rad - wB[1]*rad, cz - wT[2]*rad - wB[2]*rad};
+                const float p1[3] = {cx + wT[0]*rad - wB[0]*rad, cy + wT[1]*rad - wB[1]*rad, cz + wT[2]*rad - wB[2]*rad};
+                const float p2[3] = {cx + wT[0]*rad + wB[0]*rad, cy + wT[1]*rad + wB[1]*rad, cz + wT[2]*rad + wB[2]*rad};
+                const float p3[3] = {cx - wT[0]*rad + wB[0]*rad, cy - wT[1]*rad + wB[1]*rad, cz - wT[2]*rad + wB[2]*rad};
+                pushWorldQuad(p0, p1, p2, p3, 0.02f, 0.02f, 0.48f, 0.98f, tintR, tintG, tintB, alpha);
+
+                // Impact ribbon streak (if present)
+                if (s.flags & ocum_gfx::kFluidFlagHasRibbon) {
+                    const float ra[3] = {cx + wT[0]*s.p0U + wB[0]*s.p0V, cy + wT[1]*s.p0U + wB[1]*s.p0V, cz + wT[2]*s.p0U + wB[2]*s.p0V};
+                    const float rb[3] = {cx + wT[0]*s.p2U + wB[0]*s.p2V, cy + wT[1]*s.p2U + wB[1]*s.p2V, cz + wT[2]*s.p2U + wB[2]*s.p2V};
+                    pushRibbon3D(ra, rb, rad * 0.55f, tintR, tintG, tintB, alpha * 0.88f);
+                }
+
+                // Gravity drip rivulet (if running down skin)
+                if (s.dripDistM > 0.006f) {
+                    const float da[3] = {cx, cy, cz};
+                    const float db[3] = {cx + wT[0]*s.dripEndU + wB[0]*s.dripEndV,
+                                         cy + wT[1]*s.dripEndU + wB[1]*s.dripEndV,
+                                         cz + wT[2]*s.dripEndU + wB[2]*s.dripEndV};
+                    pushRibbon3D(da, db, rad * 0.48f, tintR, tintG, tintB, alpha * 0.86f);
+                }
+            }
+        }
+
+        // 3. World-anchored floor/ground puddles
+        for (const auto& gp : snapPuddles) {
+            const float toCamX = camPos.x - gp.pos[0];
+            const float toCamY = camPos.y - gp.pos[1];
+            const float toCamZ = camPos.z - gp.pos[2];
+            const float toCamL = std::sqrt(toCamX * toCamX + toCamY * toCamY + toCamZ * toCamZ);
+            if (toCamL < 0.08f || toCamL > 10.0f) continue;
+            const float ndotv = (gp.norm[0]*toCamX + gp.norm[1]*toCamY + gp.norm[2]*toCamZ) / toCamL;
+            if (ndotv < 0.06f) continue;
+            const float grow  = (gp.growDurSec > 0.01f) ? phys::smoothstep01(gp.ageSec / gp.growDurSec) : 1.0f;
+            const float alpha = std::clamp(gp.intensity * baseOp * grow * 0.82f, 0.0f, 0.90f);
+            const float r     = std::clamp(gp.coreRadM * (1.8f + 0.35f * static_cast<float>(std::min(gp.dropsMerged, 6))),
+                                           0.015f, 0.11f);
+            const float p0[3] = {gp.pos[0] - gp.tan[0]*r - gp.bitan[0]*r, gp.pos[1] - gp.tan[1]*r - gp.bitan[1]*r, gp.pos[2] - gp.tan[2]*r - gp.bitan[2]*r};
+            const float p1[3] = {gp.pos[0] + gp.tan[0]*r - gp.bitan[0]*r, gp.pos[1] + gp.tan[1]*r - gp.bitan[1]*r, gp.pos[2] + gp.tan[2]*r - gp.bitan[2]*r};
+            const float p2[3] = {gp.pos[0] + gp.tan[0]*r + gp.bitan[0]*r, gp.pos[1] + gp.tan[1]*r + gp.bitan[1]*r, gp.pos[2] + gp.tan[2]*r + gp.bitan[2]*r};
+            const float p3[3] = {gp.pos[0] - gp.tan[0]*r + gp.bitan[0]*r, gp.pos[1] - gp.tan[1]*r + gp.bitan[1]*r, gp.pos[2] - gp.tan[2]*r + gp.bitan[2]*r};
+            pushWorldQuad(p0, p1, p2, p3, 0.02f, 0.02f, 0.48f, 0.98f, tintR, tintG, tintB, alpha);
+        }
+
+        if (quads.empty()) {
+            pv_fluid_clear_mesh();
+            return;
+        }
+
+        // Painter's algorithm: sort back-to-front by camera depth
+        std::sort(quads.begin(), quads.end(), [](const OverlayQuad& a, const OverlayQuad& b) {
+            return a.zDepth > b.zDepth;
+        });
+
+        std::vector<PvFluidVertex> verts;
+        std::vector<uint32_t>      indices;
+        verts.reserve(quads.size() * 4u);
+        indices.reserve(quads.size() * 6u);
+        for (const auto& q : quads) {
+            const uint32_t base = static_cast<uint32_t>(verts.size());
+            verts.push_back(q.v[0]);
+            verts.push_back(q.v[1]);
+            verts.push_back(q.v[2]);
+            verts.push_back(q.v[3]);
+            indices.push_back(base + 0u);
+            indices.push_back(base + 1u);
+            indices.push_back(base + 2u);
+            indices.push_back(base + 0u);
+            indices.push_back(base + 2u);
+            indices.push_back(base + 3u);
+        }
+        pv_fluid_submit_mesh(verts.data(), verts.size(), indices.data(), indices.size());
     }
 #endif
 
@@ -5873,10 +6240,12 @@ private:
         loggedNativeSupport_ = true;
         const auto sup = nat::queryPhysiologyNativeSupport();
         const bool gpu3d = hasActive3DGpuFluidRenderer();
+        const bool cumOv = hasActiveCumRenderer();
+        const char* rendererName = gpu3d ? "d3d12" : (cumOv ? "pengvin-overlay+native-sweat" : "ptfx-fallback");
         char buf[288];
         std::snprintf(buf, sizeof(buf),
                       "[OStimGTA] Physiology natives: renderer=%s sweat=%d wetness=%d water=%d ptfx=%d pedDecal=%d worldDecal=%d blush=%d",
-                      gpu3d ? "d3d12" : "ptfx-fallback",
+                      rendererName,
                       sup.sweat ? 1 : 0, sup.wetness ? 1 : 0, sup.water ? 1 : 0,
                       sup.ptfx ? 1 : 0, sup.pedDecal ? 1 : 0, sup.worldDecal ? 1 : 0,
                       sup.blush ? 1 : 0);
@@ -5999,7 +6368,6 @@ private:
 
         const uint64_t pk = pedKey(task.ped);
         const bool substanceReady = nat::hasNamedPtfxAssetLoadedHash(kPtfxAssetSubstance);
-        const bool codeCoreReady  = nat::hasNamedPtfxAssetLoadedHash(kPtfxAssetCodeCore);
         const FallbackBoneZone bm = zoneToBone(task.zoneIdx);
         const float layerMult     = std::clamp(0.85f + 0.15f * static_cast<float>(std::max(1, task.layers)), 0.85f, 1.35f);
 
@@ -6030,17 +6398,11 @@ private:
 
         int dripH = 0;
         const char* dripFx = "none";
-        // Prefer free-roam `code_core:ped_blood_drips` (tinted white via setParticleFxLoopedColour)
-        // over cutscene-only `anm_csc_eco_monk_substance_drips`, which returns a valid handle in
-        // free-roam on PengVIn/Linux but renders invisibly without cutscene evolution parameters.
+        // Do NOT use `code_core:ped_blood_drips`: its blood shader ignores white tinting and spawns
+        // dark brownish falling artifacts detached from the ped. Only use neutral substance drips if
+        // the PengVIn overlay mesh renderer is unavailable.
         if (boneIdx >= 0) {
-            if (codeCoreReady) {
-                nat::useParticleFxAssetHash(kPtfxAssetCodeCore);
-                dripH = nat::startParticleFxLoopedOnEntityBone(
-                    "ped_blood_drips", task.ped, boneIdx, off, rot, scale);
-                if (dripH > 0) dripFx = "bone:code_core:ped_blood_drips";
-            }
-            if (dripH <= 0 && substanceReady) {
+            if (substanceReady) {
                 nat::useParticleFxAssetHash(kPtfxAssetSubstance);
                 dripH = nat::startParticleFxLoopedOnEntityBone(
                     "anm_csc_eco_monk_substance_drips", task.ped, boneIdx, off, rot, scale * 1.25f);
@@ -6049,12 +6411,7 @@ private:
         } else {
             Vector3 wp = nat::getEntityCoords(task.ped);
             wp.z += bm.worldZOff;
-            if (codeCoreReady) {
-                nat::useParticleFxAssetHash(kPtfxAssetCodeCore);
-                dripH = nat::startParticleFxLoopedAtCoord("ped_blood_drips", wp, rot, scale);
-                if (dripH > 0) dripFx = "coord:code_core:ped_blood_drips";
-            }
-            if (dripH <= 0 && substanceReady) {
+            if (substanceReady) {
                 nat::useParticleFxAssetHash(kPtfxAssetSubstance);
                 dripH = nat::startParticleFxLoopedAtCoord("anm_csc_eco_monk_substance_drips", wp, rot, scale * 1.25f);
                 if (dripH > 0) dripFx = "coord:substance:drips";

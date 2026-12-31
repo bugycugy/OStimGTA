@@ -21,6 +21,24 @@ const char* pv_get_so_dir();
 // Publish only complete UI frames, including an empty frame when the menu closes.
 void pv_commit_ui_frame();
 
+// ---- 3D-projected OCum fluid overlay mesh bridge (drawn under UI in onOverlay) ----
+struct PvFluidVertex {
+    float x;
+    float y;
+    float u;
+    float v;
+    float r;
+    float g;
+    float b;
+    float a;
+};
+void pv_fluid_submit_mesh(const PvFluidVertex* verts,
+                          size_t vertCount,
+                          const uint32_t* indices,
+                          size_t indexCount);
+void pv_fluid_clear_mesh();
+bool pv_fluid_has_overlay();
+
 // ---- Input / keyboard filter bridge ----
 using PvShouldBlockKeyFn = bool (*)(uint8_t vk);
 void pv_kb_set_blocker(PvShouldBlockKeyFn fn);

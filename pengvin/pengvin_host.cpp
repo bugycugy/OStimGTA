@@ -267,6 +267,13 @@ std::vector<DrawCmd>      g_back_cmds;
 std::vector<DrawCmd>      g_front_cmds;
 std::atomic<float>        g_overlay_w{1920.0f};
 std::atomic<float>        g_overlay_h{1080.0f};
+
+// 3D-projected OCum fluid mesh queue (double-buffered across scriptMain -> onOverlay)
+std::mutex                         g_fluid_mtx;
+std::vector<pengvin_mesh_vertex_t> g_fluid_verts;
+std::vector<uint32_t>              g_fluid_indices;
+uint32_t                           g_fluid_canvas_id = 0u;
+std::atomic<bool>                  g_fluid_overlay_ready{false};
 std::atomic<float>        g_base_text_h{18.0f};
 
 std::mutex                g_tex_mtx;
@@ -561,6 +568,96 @@ void onOverlay(uintptr_t, const pengvin_overlay_t* surface) {
     g_overlay_w.store(W, std::memory_order_relaxed);
     g_overlay_h.store(H, std::memory_order_relaxed);
 
+    // ---- 1. 3D-projected OCum fluid mesh pass (drawn UNDERNEATH all UI/menus) ----
+    const bool hasMeshApi =
+        surface->size >= offsetof(pengvin_overlay_t, draw_mesh) + sizeof(surface->draw_mesh) &&
+        surface->canvas_create && surface->canvas_update && surface->draw_mesh;
+    if (hasMeshApi) {
+        g_fluid_overlay_ready.store(true, std::memory_order_release);
+        if (g_fluid_canvas_id == 0u) {
+            constexpr uint32_t kAtlasW = 256u;
+            constexpr uint32_t kAtlasH = 128u;
+            const uint32_t cid = surface->canvas_create(surface->ctx, kAtlasW, kAtlasH);
+            if (cid != 0u) {
+                std::vector<uint8_t> rgba(kAtlasW * kAtlasH * 4u, 0u);
+                auto smooth01 = [](float edge0, float edge1, float x) -> float {
+                    const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+                    return t * t * (3.0f - 2.0f * t);
+                };
+                for (uint32_t py = 0; py < kAtlasH; ++py) {
+                    const float fy = (static_cast<float>(py) + 0.5f) / static_cast<float>(kAtlasH);
+                    for (uint32_t px = 0; px < kAtlasW; ++px) {
+                        float r = 1.0f, g = 1.0f, b = 1.0f, a = 0.0f;
+                        if (px < 128u) {
+                            // Tile 0 (u in [0.0, 0.5]): Organic glossy droplet / splat blob
+                            const float lx = ((static_cast<float>(px) + 0.5f) / 128.0f) * 2.0f - 1.0f;
+                            const float ly = fy * 2.0f - 1.0f;
+                            const float rad = std::sqrt(lx * lx + ly * ly);
+                            const float ang = std::atan2(ly, lx);
+                            const float wobble = 1.0f + 0.075f * std::sin(3.0f * ang + 0.4f)
+                                                      + 0.045f * std::cos(5.0f * ang - 0.8f);
+                            const float rEff = rad / wobble;
+                            const float mask = 1.0f - smooth01(0.62f, 0.96f, rEff);
+                            const float dome = std::sqrt(std::max(0.0f, 1.0f - std::min(1.0f, rEff * rEff)));
+                            // Subtle 3D shading + crisp upper-left glossy specular highlight
+                            const float sx = lx + 0.30f;
+                            const float sy = ly + 0.32f;
+                            const float spec = std::exp(-(sx * sx + sy * sy) * 14.0f) * 0.42f;
+                            const float shade = 0.88f + 0.12f * dome;
+                            r = std::clamp(0.97f * shade + spec, 0.0f, 1.0f);
+                            g = std::clamp(0.96f * shade + spec, 0.0f, 1.0f);
+                            b = std::clamp(0.93f * shade + spec, 0.0f, 1.0f);
+                            a = mask * (0.72f + 0.28f * dome);
+                        } else {
+                            // Tile 1 (u in [0.5, 1.0]): Tapered viscous streak / drip / jet ribbon
+                            const float lx = ((static_cast<float>(px - 128u) + 0.5f) / 128.0f) * 2.0f - 1.0f;
+                            const float v = fy; // 0 = top/tail, 1 = bottom/head
+                            // Tapered filament width: thin viscous neck -> plump teardrop head near v=0.78
+                            const float endFade = smooth01(0.02f, 0.16f, v) * (1.0f - smooth01(0.84f, 0.98f, v));
+                            const float bulb = 0.34f + 0.36f * std::exp(-((v - 0.76f) * (v - 0.76f)) * 18.0f);
+                            const float halfW = std::max(0.08f, bulb * (0.55f + 0.45f * endFade));
+                            const float ax = std::fabs(lx) / halfW;
+                            const float maskX = 1.0f - smooth01(0.55f, 1.0f, ax);
+                            const float mask = maskX * endFade;
+                            const float ridge = std::sqrt(std::max(0.0f, 1.0f - std::min(1.0f, ax * ax)));
+                            const float specX = (lx + 0.22f * halfW) / std::max(0.10f, halfW);
+                            const float spec = std::exp(-(specX * specX) * 8.0f) * 0.36f * endFade;
+                            const float shade = 0.87f + 0.13f * ridge;
+                            r = std::clamp(0.97f * shade + spec, 0.0f, 1.0f);
+                            g = std::clamp(0.96f * shade + spec, 0.0f, 1.0f);
+                            b = std::clamp(0.93f * shade + spec, 0.0f, 1.0f);
+                            a = mask * (0.76f + 0.24f * ridge);
+                        }
+                        const size_t idx = (static_cast<size_t>(py) * kAtlasW + px) * 4u;
+                        rgba[idx + 0] = static_cast<uint8_t>(std::clamp(r * 255.0f, 0.0f, 255.0f));
+                        rgba[idx + 1] = static_cast<uint8_t>(std::clamp(g * 255.0f, 0.0f, 255.0f));
+                        rgba[idx + 2] = static_cast<uint8_t>(std::clamp(b * 255.0f, 0.0f, 255.0f));
+                        rgba[idx + 3] = static_cast<uint8_t>(std::clamp(a * 255.0f, 0.0f, 255.0f));
+                    }
+                }
+                if (surface->canvas_update(surface->ctx, cid, rgba.data(), rgba.size(), kAtlasW * 4u) == 0) {
+                    g_fluid_canvas_id = cid;
+                } else if (surface->canvas_destroy) {
+                    surface->canvas_destroy(surface->ctx, cid);
+                }
+            }
+        }
+        if (g_fluid_canvas_id != 0u) {
+            std::vector<pengvin_mesh_vertex_t> verts;
+            std::vector<uint32_t> indices;
+            {
+                std::lock_guard<std::mutex> lk(g_fluid_mtx);
+                verts   = g_fluid_verts;
+                indices = g_fluid_indices;
+            }
+            if (!verts.empty() && !indices.empty()) {
+                surface->draw_mesh(surface->ctx, g_fluid_canvas_id,
+                                   verts.data(), verts.size(),
+                                   indices.data(), indices.size());
+            }
+        }
+    }
+
     if (surface->measure) {
         float mw = 0.0f, mh = 0.0f;
         surface->measure(surface->ctx, PENGVIN_UTF8_LIT("Mg"), 1.0f, &mw, &mh);
@@ -693,6 +790,12 @@ uint32_t onGamepadEvent(uintptr_t, uint32_t slot, bool connected, pengvin_pad_t*
 
 void onShutdown(uintptr_t) {
     if (g_shutting_down.exchange(true, std::memory_order_acq_rel)) return;
+    g_fluid_overlay_ready.store(false, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> lk(g_fluid_mtx);
+        g_fluid_verts.clear();
+        g_fluid_indices.clear();
+    }
     g_vh_block_mask_cur.store(0, std::memory_order_relaxed);
     g_vh_block_mask_prev.store(0, std::memory_order_relaxed);
     applyCombinedBlockMask();
@@ -734,6 +837,38 @@ void pv_commit_ui_frame() {
     std::lock_guard<std::mutex> lk(g_draw_mtx);
     g_front_cmds.swap(g_back_cmds);
     g_back_cmds.clear();
+}
+
+void pv_fluid_submit_mesh(const PvFluidVertex* verts,
+                          size_t vertCount,
+                          const uint32_t* indices,
+                          size_t indexCount) {
+    std::lock_guard<std::mutex> lk(g_fluid_mtx);
+    g_fluid_verts.clear();
+    g_fluid_indices.clear();
+    if (!verts || !indices || vertCount == 0 || indexCount == 0) return;
+    g_fluid_verts.resize(vertCount);
+    for (size_t i = 0; i < vertCount; ++i) {
+        g_fluid_verts[i].x = verts[i].x;
+        g_fluid_verts[i].y = verts[i].y;
+        g_fluid_verts[i].u = verts[i].u;
+        g_fluid_verts[i].v = verts[i].v;
+        g_fluid_verts[i].r = verts[i].r;
+        g_fluid_verts[i].g = verts[i].g;
+        g_fluid_verts[i].b = verts[i].b;
+        g_fluid_verts[i].a = verts[i].a;
+    }
+    g_fluid_indices.assign(indices, indices + indexCount);
+}
+
+void pv_fluid_clear_mesh() {
+    std::lock_guard<std::mutex> lk(g_fluid_mtx);
+    g_fluid_verts.clear();
+    g_fluid_indices.clear();
+}
+
+bool pv_fluid_has_overlay() {
+    return g_fluid_overlay_ready.load(std::memory_order_acquire);
 }
 
 const char* pv_get_mod_dir()   { return g_mod_dir.c_str(); }
