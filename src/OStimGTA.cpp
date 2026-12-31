@@ -2076,6 +2076,7 @@ static void stopActiveScene(bool redress) {
     g_scriptedSceneCamMode = false;
     g_photoMode.resetOnSceneEnd();
     g_lighting.resetOnSceneEnd();
+    cam_hook::clearLights();
     g_photoFrozen.store(false, std::memory_order_relaxed);
     g_skelMgr.setAllActorsPaused(false);
     g_skelMgr.clearAll();
@@ -5884,7 +5885,10 @@ static void scriptMainImpl() {
 #if !defined(OSTIM_PENGVIN)
     bool camHookAttempted = true;
     if (g_engineReady) {
-        const bool camHookOk = cam_hook::install(gameBase);
+        const bool knownLay = addr::g_resolution.isKnownLayout();
+        const bool camHookOk = cam_hook::install(gameBase, knownLay);
+        logf("CamPerFrameHook: init installed=%d knownLayout=%d (lightRva=0x%08X)",
+             camHookOk ? 1 : 0, knownLay ? 1 : 0, cam_hook::kDrawLightWithRangeRva);
         const uintptr_t updIdxAddr = cam_hook::getUpdateBufIdxAddr();
         const uintptr_t renIdxAddr = cam_hook::getRenderBufIdxAddr();
         const uintptr_t vpBufAddr  = cam_hook::getBufferedViewportsAddr();
@@ -6798,9 +6802,15 @@ static void scriptMainImpl() {
                                        ? g_thread.actors()[0].ped
                                        : nat::playerPedId();
                 const bool isInterior = (nat::getInteriorFromEntity(refPed) != 0);
-                const Vector3 slPos = g_thread.isActive() ? g_thread.anchorPos() : cPos;
-                const float   slRng = (g_lighting.activeLightCount() > 0) ? 4.5f : 0.0f;
-                const float   slBst = (g_lighting.activeLightCount() > 0) ? 1.25f : 0.0f;
+                const Vector3 slPos = g_lighting.hasPrimaryLight()
+                                          ? g_lighting.primaryLightPos()
+                                          : (g_thread.isActive()
+                                                 ? Vector3{g_thread.anchorPos().x, g_thread.anchorPos().y, g_thread.anchorPos().z + 0.85f}
+                                                 : cPos);
+                const float   slRng = (g_lighting.activeLightCount() > 0) ? g_lighting.range() : 0.0f;
+                const float   slBst = (g_lighting.activeLightCount() > 0)
+                                          ? (1.25f * std::max(g_lighting.smoothedDarkness(), 0.35f))
+                                          : 0.0f;
                 g_phys.publishD3D12Frame(cPos, cRot, cFov, g_freeCam.rotIsDegrees(),
                                          cNear, cFar,
                                          cHr, cMin, isInterior,
@@ -6825,10 +6835,12 @@ static void scriptMainImpl() {
         const bool menuOpen        = (curPanel != ui::UiPanel::NONE && curPanel != ui::UiPanel::HUD_ONLY);
         const bool typingOrRebind  = g_ui.isTextInputActive() || (g_ui.rebindCaptureIndex() >= 0);
         const int  wheelDelta      = hooks::kb_filter::consumeWheelDelta();
-        if (g_engineReady && !camHookAttempted && (g_freeCam.isActive() || g_cineCam.isActive())) {
+        if (g_engineReady && !camHookAttempted && (g_thread.isActive() || g_freeCam.isActive() || g_cineCam.isActive())) {
             camHookAttempted = true;
-            const bool ok = cam_hook::install(gameBase);
-            logf("CamPerFrameHook: installed=%d (rva=0x%08X)", ok ? 1 : 0, cam_hook::kCamUpdateRva);
+            const bool knownLay = addr::g_resolution.isKnownLayout();
+            const bool ok = cam_hook::install(gameBase, knownLay);
+            logf("CamPerFrameHook: installed=%d knownLayout=%d (rva=0x%08X lightRva=0x%08X)",
+                 ok ? 1 : 0, knownLay ? 1 : 0, cam_hook::kCamUpdateRva, cam_hook::kDrawLightWithRangeRva);
         }
         const bool camHookActive = cam_hook::isInstalled();
 
@@ -7025,7 +7037,28 @@ static void scriptMainImpl() {
             if (g_thread.isActive()) {
                 const auto& sceneActors = g_thread.actors();
                 const Ped   focusPed    = !sceneActors.empty() ? sceneActors[0].ped : curPlayerPed;
-                g_lighting.tick(dtSec, studioCtx, liveCamPos, liveCamFwd, true, focusPed, -1);
+                const bool  pfLights    = cam_hook::isPerFrameLightActive();
+                g_lighting.tick(dtSec, studioCtx, liveCamPos, liveCamFwd, true, focusPed, -1, !pfLights);
+                if (pfLights) {
+                    cam_hook::PerFrameLightItem items[cam_hook::kMaxPerFrameLights]{};
+                    const int cnt = std::min(g_lighting.emittedLightCount(), cam_hook::kMaxPerFrameLights);
+                    const auto* src = g_lighting.emittedLights();
+                    for (int li = 0; li < cnt; ++li) {
+                        items[li] = {src[li].pos.x, src[li].pos.y, src[li].pos.z,
+                                     src[li].color.r, src[li].color.g, src[li].color.b,
+                                     src[li].range, src[li].intensity};
+                    }
+                    cam_hook::publishLights(items, cnt);
+                    static bool s_loggedPfLights = false;
+                    const uint32_t emits = cam_hook::g_camHook.lightEmitCalls.load(std::memory_order_relaxed);
+                    if (!s_loggedPfLights && emits >= 60u) {
+                        s_loggedPfLights = true;
+                        logf("SceneLighting: 60-FPS per-frame AutoLight active (calls=%u faults=%u)",
+                             emits, cam_hook::g_camHook.lightFaults.load(std::memory_order_relaxed));
+                    }
+                }
+            } else {
+                cam_hook::clearLights();
             }
 
             // Build exact live skeletal body capsules for FreeCam center-gaze autofocus during OStim scenes

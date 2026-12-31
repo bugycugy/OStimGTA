@@ -196,21 +196,28 @@ inline AutoLightRig computeAutoLightRig(const RigInput& in) {
                                 ? in.focusEye
                                 : (isFinite(in.sceneCenter) ? (in.sceneCenter + Vec3{0.0f, 0.0f, 0.55f}) : Vec3{});
 
-    // Horizontal forward direction from face toward front/camera (3/4 portrait sculpting)
-    Vec3 faceFwdH = in.hasFocusFace && isFinite(in.focusFwd)
-                        ? normalizeOr({in.focusFwd.x, in.focusFwd.y, 0.0f}, {0.0f, 1.0f, 0.0f})
-                        : Vec3{0.0f, 1.0f, 0.0f};
-
-    Vec3 toCamH = faceFwdH;
+    // Compute horizontal camera direction first so vertical head-pitch gimbal flips (missionary/doggy/BJ)
+    // smoothly fall back to camera direction instead of spinning 180/360 degrees.
+    Vec3 toCamH{0.0f, 1.0f, 0.0f};
     if (in.hasCam && isFinite(in.camPos)) {
         const Vec3 delta = in.camPos - faceAnchor;
-        toCamH = normalizeOr({delta.x, delta.y, 0.0f}, faceFwdH);
+        toCamH = normalizeOr({delta.x, delta.y, 0.0f}, {0.0f, 1.0f, 0.0f});
     }
 
-    // Blend face forward with camera direction so the key light always sculpts the visible cheek
-    // (when viewing from behind, favor camera side gently so face/back still get clean exposure).
+    const float horizLen = (in.hasFocusFace && isFinite(in.focusFwd))
+                               ? std::hypot(in.focusFwd.x, in.focusFwd.y)
+                               : 0.0f;
+    const float fwdTrust = (in.hasFocusFace && isFinite(in.focusFwd))
+                               ? smoothstep01((horizLen - 0.18f) / 0.36f)
+                               : 0.0f;
+    const Vec3 rawFaceFwdH = (horizLen > 1e-4f)
+                                 ? Vec3{in.focusFwd.x / horizLen, in.focusFwd.y / horizLen, 0.0f}
+                                 : toCamH;
+    const Vec3 faceFwdH = normalizeOr(rawFaceFwdH * fwdTrust + toCamH * (1.0f - fwdTrust), toCamH);
+
+    // Smooth S-curve blend between face forward and camera direction (eliminates frontDot==0 step jump!).
     const float frontDot = dot(faceFwdH, toCamH);
-    const float camWeight = (frontDot >= 0.0f) ? 0.42f : 0.72f;
+    const float camWeight = 0.72f - 0.30f * smoothstep01((frontDot + 0.35f) / 0.70f);
     const Vec3 keyFwdH = normalizeOr(faceFwdH * (1.0f - camWeight) + toCamH * camWeight, toCamH);
     const Vec3 keyRight = normalizeOr(cross(keyFwdH, up), {1.0f, 0.0f, 0.0f});
 
@@ -359,10 +366,23 @@ public:
         }
     }
 
+    static constexpr int kMaxEmittedLights = 6;
+
+    const light_math::LightSample* emittedLights() const { return emitted_; }
+    int emittedLightCount() const { return emittedCount_; }
+    bool hasPrimaryLight() const { return primaryLightValid_; }
+    Vector3 primaryLightPos() const { return primaryLightPos_; }
+
     void resetOnSceneEnd() {
-        smoothedDarkness_ = 0.0f;
-        activeLightCount_ = 0;
-        envPollTimer_     = 1.0f;
+        smoothedDarkness_  = 0.0f;
+        activeLightCount_  = 0;
+        emittedCount_      = 0;
+        primaryLightValid_ = false;
+        envPollTimer_      = 1.0f;
+        for (int i = 0; i < 3; ++i) {
+            smoothRig_[i] = light_math::LightSample{};
+            hasSmooth_[i] = false;
+        }
         // Disable placed scene-local lights when scene ends so lights aren't left behind in world
         for (int i = 0; i < kMaxCustomLights; ++i) {
             custom_[i].enabled = false;
@@ -370,14 +390,18 @@ public:
     }
 
     // Call once per scriptMain frame while a scene is active (or PhotoMode studio is open).
+    // When emitViaScriptNatives==false, caller reads emittedLights() and publishes to 60-FPS per-frame hook.
     void tick(float dtSec,
               const cine_math::ShotContext& ctx,
               Vector3 camPos,
               Vector3 camFwd,
               bool hasCam,
               Ped focusPed,
-              int preferredActorIdx = -1) {
-        activeLightCount_ = 0;
+              int preferredActorIdx = -1,
+              bool emitViaScriptNatives = true) {
+        activeLightCount_  = 0;
+        emittedCount_      = 0;
+        primaryLightValid_ = false;
         const float dt = std::clamp(dtSec, 0.0f, 0.25f);
 
         // 1. Poll time-of-day & interior state at ~4 Hz (zero spam, crisp responsiveness)
@@ -408,7 +432,7 @@ public:
             smoothedDarkness_ = 0.0f;
         }
 
-        // 3. Emit AutoLight studio rig (FaceLight + RimLight + optional CrotchLight)
+        // 3. Emit AutoLight studio rig (FaceLight + RimLight + optional CrotchLight) with temporal smoothing
         if (smoothedDarkness_ > 0.01f && intensity_ > 0.01f) {
             light_math::RigInput in{};
             in.sceneCenter      = {ctx.sceneCenter.x, ctx.sceneCenter.y, ctx.sceneCenter.z};
@@ -432,9 +456,34 @@ public:
             }
 
             const light_math::AutoLightRig rig = light_math::computeAutoLightRig(in);
-            emitSample(rig.faceKey);
-            emitSample(rig.rimBack);
-            emitSample(rig.sceneFill);
+            const light_math::LightSample raw[3] = {rig.faceKey, rig.rimBack, rig.sceneFill};
+            const float posAlpha = (dt > 1e-4f) ? (1.0f - std::exp(-dt * 6.5f)) : 1.0f;
+            const float intAlpha = (dt > 1e-4f) ? (1.0f - std::exp(-dt * 8.0f)) : 1.0f;
+            for (int k = 0; k < 3; ++k) {
+                if (!raw[k].enabled || raw[k].intensity <= 0.005f) {
+                    hasSmooth_[k] = false;
+                    continue;
+                }
+                auto& sm = smoothRig_[k];
+                const float jumpD = hasSmooth_[k] ? light_math::length(raw[k].pos - sm.pos) : 999.0f;
+                if (!hasSmooth_[k] || jumpD > 4.0f) {
+                    sm = raw[k];
+                    hasSmooth_[k] = true;
+                } else {
+                    sm.pos       = sm.pos + (raw[k].pos - sm.pos) * posAlpha;
+                    sm.intensity = sm.intensity + (raw[k].intensity - sm.intensity) * intAlpha;
+                    sm.range     = sm.range + (raw[k].range - sm.range) * intAlpha;
+                    sm.color     = raw[k].color;
+                    sm.enabled   = true;
+                }
+                pushEmittedSample(sm, emitViaScriptNatives);
+                if (!primaryLightValid_ && (k == 0 || k == 2)) {
+                    primaryLightPos_   = Vector3{sm.pos.x, sm.pos.y, sm.pos.z};
+                    primaryLightValid_ = true;
+                }
+            }
+        } else {
+            for (int k = 0; k < 3; ++k) hasSmooth_[k] = false;
         }
 
         // 4. Emit up to 3 user-placed Custom Studio Lights (Lighting Toolkit)
@@ -442,12 +491,19 @@ public:
             const auto& cl = custom_[i];
             if (!cl.enabled || cl.intensity <= 0.01f || !light_math::isFinite(cl.pos)) continue;
             const auto pal = light_math::paletteForPreset(cl.preset);
-            if (nat::drawLightWithRange(Vector3{cl.pos.x, cl.pos.y, cl.pos.z},
-                                        pal.key.r, pal.key.g, pal.key.b,
-                                        cl.range, cl.intensity)) {
-                ++activeLightCount_;
+            light_math::LightSample cs{};
+            cs.pos       = cl.pos;
+            cs.color     = pal.key;
+            cs.range     = cl.range;
+            cs.intensity = cl.intensity;
+            cs.enabled   = true;
+            pushEmittedSample(cs, emitViaScriptNatives);
+            if (!primaryLightValid_) {
+                primaryLightPos_   = Vector3{cs.pos.x, cs.pos.y, cs.pos.z};
+                primaryLightValid_ = true;
             }
         }
+        activeLightCount_ = emittedCount_;
     }
 
 private:
@@ -486,13 +542,16 @@ private:
         return {sum.x * inv, sum.y * inv, sum.z * inv};
     }
 
-    void emitSample(const light_math::LightSample& s) {
-        if (!s.enabled || s.intensity <= 0.005f) return;
-        if (nat::drawLightWithRange(Vector3{s.pos.x, s.pos.y, s.pos.z},
-                                    s.color.r, s.color.g, s.color.b,
-                                    s.range, s.intensity)) {
-            ++activeLightCount_;
+    void pushEmittedSample(const light_math::LightSample& s, bool emitViaScriptNatives) {
+        if (!s.enabled || s.intensity <= 0.005f || emittedCount_ >= kMaxEmittedLights) return;
+        if (emitViaScriptNatives) {
+            if (!nat::drawLightWithRange(Vector3{s.pos.x, s.pos.y, s.pos.z},
+                                         s.color.r, s.color.g, s.color.b,
+                                         s.range, s.intensity)) {
+                return;
+            }
         }
+        emitted_[emittedCount_++] = s;
     }
 
     light_math::AutoLightMode    mode_             = light_math::AutoLightMode::Auto;
@@ -502,6 +561,12 @@ private:
     float                        rimStrength_      = 0.75f;
     bool                         crotchFill_       = true;
     light_math::CustomLightSlot  custom_[kMaxCustomLights]{};
+    light_math::LightSample      smoothRig_[3]{};
+    bool                         hasSmooth_[3]{false, false, false};
+    light_math::LightSample      emitted_[kMaxEmittedLights]{};
+    int                          emittedCount_     = 0;
+    Vector3                      primaryLightPos_{};
+    bool                         primaryLightValid_ = false;
 
     float                        smoothedDarkness_ = 0.0f;
     float                        envPollTimer_     = 1.0f;

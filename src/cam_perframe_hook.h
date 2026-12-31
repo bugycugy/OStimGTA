@@ -38,6 +38,55 @@ static constexpr uint8_t  kCamUpdateOrig[14]   = {
     0x48, 0x81, 0xEC, 0x00, 0x01, 0x00, 0x00
 };
 static constexpr uint32_t kResolveCamHandleRva = 0x05855030u;
+static constexpr uint32_t kDrawLightWithRangeRva = 0x03C07A90u; // verified GTA VI 1.0.2.1 build 1794606036 (id=0xF206D80B2D261FB3, args=7)
+
+static constexpr int kMaxPerFrameLights = 6;
+
+struct PerFrameLightItem {
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    int   r = 255, g = 255, b = 255;
+    float range = 4.0f;
+    float intensity = 0.0f;
+};
+
+struct DirectNativeCtx {
+    uint64_t* args;
+    uint64_t* ret;
+    int32_t   argc;
+    int32_t   retc;
+};
+
+#ifndef OSTIM_PENGVIN
+inline bool invokeDrawLightDirectSeh(uintptr_t handlerAddr,
+                                     float x, float y, float z,
+                                     int r, int g, int b,
+                                     float range, float intensity) {
+    uint64_t args[7] = {};
+    float xy[2] = {x, y};
+    std::memcpy(&args[0], xy, 8);
+    std::memcpy(&args[1], &z, 4);
+    const uint32_t rr = static_cast<uint32_t>(std::clamp(r, 0, 255));
+    const uint32_t gg = static_cast<uint32_t>(std::clamp(g, 0, 255));
+    const uint32_t bb = static_cast<uint32_t>(std::clamp(b, 0, 255));
+    args[2] = static_cast<uint64_t>(rr);
+    args[3] = static_cast<uint64_t>(gg);
+    args[4] = static_cast<uint64_t>(bb);
+    const float rng   = std::clamp(range, 0.1f, 35.0f);
+    const float inten = std::clamp(intensity, 0.0f, 25.0f);
+    std::memcpy(&args[5], &rng, 4);
+    std::memcpy(&args[6], &inten, 4);
+    uint64_t ret[4] = {};
+    DirectNativeCtx ctx{args, ret, 7, 4};
+    __try {
+        reinterpret_cast<void (*)(DirectNativeCtx*)>(handlerAddr)(&ctx);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+#else
+inline bool invokeDrawLightDirectSeh(uintptr_t, float, float, float, int, int, int, float, float) { return false; }
+#endif
 
 static constexpr uint32_t kRenderDrawListRva      = 0x043C38A0u;
 static constexpr size_t   kRenderDrawListLen      = 16;
@@ -175,6 +224,7 @@ struct CamHookSnapshot {
 
 struct CamHookState {
     uintptr_t               gameBase{0};
+    bool                    knownLayout{false};
     uintptr_t               updateBufIdxAddr{0};
     uintptr_t               renderBufIdxAddr{0};
     uintptr_t               bufferedViewportsAddr{0};
@@ -183,6 +233,13 @@ struct CamHookState {
     std::atomic<uint32_t>   calls{0};
     std::atomic<uint32_t>   writes{0};
     std::atomic<uint32_t>   faults{0};
+    // Lock-free 60-FPS per-render-frame AutoLight emitter (fixes 11-16 Hz WAIT(0) night strobing!)
+    std::atomic<uint32_t>   lightSeq{0};
+    int                     lightCount{0};
+    double                  lightUpdatedSec{0.0};
+    PerFrameLightItem       lights[kMaxPerFrameLights]{};
+    std::atomic<uint32_t>   lightEmitCalls{0};
+    std::atomic<uint32_t>   lightFaults{0};
     std::atomic<uint64_t>               rtFrameSeq{0};
     std::atomic<uint32_t>               rtHookCalls{0};
     std::atomic<PostSceneZoneCaptureFn> postSceneCaptureFn{nullptr};
@@ -608,6 +665,43 @@ inline bool readSnapshot(CamHookSnapshot& outCopy) {
     return false;
 }
 
+inline void emitPerFrameLightsNow() {
+    if (!g_camHook.knownLayout || g_camHook.gameBase == 0) return;
+    if (g_camHook.lightFaults.load(std::memory_order_relaxed) >= 3u) return;
+
+    PerFrameLightItem local[kMaxPerFrameLights]{};
+    int               localCount = 0;
+    double            updatedSec = 0.0;
+    bool              got = false;
+    for (int att = 0; att < 3; ++att) {
+        const uint32_t s0 = g_camHook.lightSeq.load(std::memory_order_acquire);
+        if ((s0 & 1u) != 0u) continue;
+        localCount = std::clamp(g_camHook.lightCount, 0, kMaxPerFrameLights);
+        updatedSec = g_camHook.lightUpdatedSec;
+        for (int i = 0; i < localCount; ++i) local[i] = g_camHook.lights[i];
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (g_camHook.lightSeq.load(std::memory_order_acquire) == s0) {
+            got = true;
+            break;
+        }
+    }
+    if (!got || localCount <= 0) return;
+    if ((skel::math::qpcSeconds() - updatedSec) > 0.75) return;
+
+    const uintptr_t handlerAddr = g_camHook.gameBase + kDrawLightWithRangeRva;
+    for (int i = 0; i < localCount; ++i) {
+        const auto& l = local[i];
+        if (l.intensity <= 0.005f || l.range <= 0.05f) continue;
+        if (!std::isfinite(l.x + l.y + l.z + l.range + l.intensity)) continue;
+        if (invokeDrawLightDirectSeh(handlerAddr, l.x, l.y, l.z, l.r, l.g, l.b, l.range, l.intensity)) {
+            g_camHook.lightEmitCalls.fetch_add(1u, std::memory_order_relaxed);
+        } else {
+            g_camHook.lightFaults.fetch_add(1u, std::memory_order_relaxed);
+            break;
+        }
+    }
+}
+
 // Per-render-frame callback invoked right at the start of camManager::Update() (80+ FPS!).
 #ifdef OSTIM_PENGVIN
 inline void onCamPreUpdate(uintptr_t /*unused*/) {
@@ -615,6 +709,7 @@ inline void onCamPreUpdate(uintptr_t /*unused*/) {
 inline void __fastcall onCamPreUpdate(uintptr_t /*unused*/) {
 #endif
     g_camHook.calls.fetch_add(1u, std::memory_order_relaxed);
+    emitPerFrameLightsNow();
 
     CamHookSnapshot s;
     if (!readSnapshot(s)) return;
@@ -1305,9 +1400,11 @@ inline bool isRenderDlInstalled() {
     return g_camHook.renderDlInstalled.load(std::memory_order_acquire);
 }
 
-inline bool install(uintptr_t gameBase) {
+inline bool install(uintptr_t gameBase, bool knownLayout = false) {
     if (!gameBase) return false;
     g_camHook.gameBase = gameBase;
+    g_camHook.knownLayout = knownLayout;
+    g_camHook.lightFaults.store(0u, std::memory_order_relaxed);
     resolveBufferedViewportGlobals(gameBase);
     g_camSlot.build = &buildCamPreStub;
     const bool ok = hooks::job_hook::installSlot(g_camSlot, gameBase, &onCamPreUpdate);
@@ -1319,7 +1416,26 @@ inline bool install(uintptr_t gameBase) {
     return ok;
 }
 
+inline void clearLights() {
+    const uint32_t s = g_camHook.lightSeq.load(std::memory_order_relaxed);
+    g_camHook.lightSeq.store((s + 1u) | 1u, std::memory_order_release);
+    g_camHook.lightCount      = 0;
+    g_camHook.lightUpdatedSec = 0.0;
+    g_camHook.lightSeq.store((s + 2u) & ~1u, std::memory_order_release);
+}
+
+inline void publishLights(const PerFrameLightItem* items, int count) {
+    const int n = (items && count > 0) ? std::clamp(count, 0, kMaxPerFrameLights) : 0;
+    const uint32_t s = g_camHook.lightSeq.load(std::memory_order_relaxed);
+    g_camHook.lightSeq.store((s + 1u) | 1u, std::memory_order_release);
+    g_camHook.lightCount = n;
+    for (int i = 0; i < n; ++i) g_camHook.lights[i] = items[i];
+    g_camHook.lightUpdatedSec = (n > 0) ? skel::math::qpcSeconds() : 0.0;
+    g_camHook.lightSeq.store((s + 2u) & ~1u, std::memory_order_release);
+}
+
 inline void shutdown(uintptr_t gameBase, bool processTerminating) {
+    clearLights();
     // Clear active mode first so no more writes occur
     auto& dst = g_camHook.snap;
     const uint32_t s = dst.seq.load(std::memory_order_relaxed);
@@ -1338,6 +1454,12 @@ inline void shutdown(uintptr_t gameBase, bool processTerminating) {
 
 inline bool isInstalled() {
     return g_camHook.installed.load(std::memory_order_acquire);
+}
+
+inline bool isPerFrameLightActive() {
+    return isInstalled() &&
+           g_camHook.knownLayout &&
+           g_camHook.lightFaults.load(std::memory_order_acquire) < 3u;
 }
 
 inline bool readLiveRenderCamPose(float outPos[3], float outRight[3], float outFwd[3], float outUp[3], float& outFovDeg) {
