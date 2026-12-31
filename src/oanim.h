@@ -241,6 +241,81 @@ inline void slerp(const float a[4], const float b[4], float t, float out[4]) {
     normalize(out);
 }
 
+inline void mul(const float a[4], const float b[4], float out[4]) {
+    const float ax = a[0], ay = a[1], az = a[2], aw = a[3];
+    const float bx = b[0], by = b[1], bz = b[2], bw = b[3];
+    out[0] = aw * bx + ax * bw + ay * bz - az * by;
+    out[1] = aw * by - ax * bz + ay * bw + az * bx;
+    out[2] = aw * bz + ax * by - ay * bx + az * bw;
+    out[3] = aw * bw - ax * bx - ay * by - az * bz;
+}
+
+// Sanitizes extreme axial neck twists (e.g. 90-180 deg twists relative to slerp(SPINE2, HEAD, 0.5)
+// found in ~751 Skyrim/OStim clips such as OStim2PCowgirlMF_S1_1.oanim) while keeping the neck +Z axis
+// mathematically invariant and preserving normal poses untouched.
+inline bool sanitizeNeckDelta(const float qSp2[4], const float qNeck[4], const float qHead[4], float outNeck[4]) {
+    float qMid[4];
+    slerp(qSp2, qHead, 0.5f, qMid);
+    const float qMidConj[4] = {-qMid[0], -qMid[1], -qMid[2], qMid[3]};
+    float qRel[4];
+    mul(qMidConj, qNeck, qRel);
+    normalize(qRel);
+    if (qRel[3] < 0.0f) {
+        qRel[0] = -qRel[0]; qRel[1] = -qRel[1]; qRel[2] = -qRel[2]; qRel[3] = -qRel[3];
+    }
+
+    // Swing-twist decomposition around local +Z: qRel = qSwing * qTwistZ
+    float tw[4];
+    const float twNorm = std::hypot(qRel[2], qRel[3]);
+    if (twNorm > 1e-6f) {
+        tw[0] = 0.0f; tw[1] = 0.0f; tw[2] = qRel[2] / twNorm; tw[3] = qRel[3] / twNorm;
+    } else {
+        tw[0] = 0.0f; tw[1] = 0.0f; tw[2] = 0.0f; tw[3] = 1.0f;
+    }
+    const float twConj[4] = {0.0f, 0.0f, -tw[2], tw[3]};
+    float sw[4];
+    mul(qRel, twConj, sw);
+    normalize(sw);
+    if (sw[3] < 0.0f) {
+        sw[0] = -sw[0]; sw[1] = -sw[1]; sw[2] = -sw[2]; sw[3] = -sw[3];
+    }
+
+    bool modified = false;
+
+    // Zero-pop axial twist attenuation (fades cleanly to 0 between 29 deg and 63 deg so 90 deg and +-180 deg match)
+    const float twAng = 2.0f * std::atan2(tw[2], tw[3]);
+    const float absTw = std::fabs(twAng);
+    if (absTw > 0.20f) {
+        const float u      = std::clamp((absTw - 0.50f) / 0.60f, 0.0f, 1.0f);
+        const float fade   = 1.0f - u * u * (3.0f - 2.0f * u);
+        const float capped = (0.20f + 0.12f * std::tanh((absTw - 0.20f) / 0.25f)) * fade;
+        const float newTw  = (twAng >= 0.0f) ? capped : -capped;
+        tw[0] = 0.0f; tw[1] = 0.0f; tw[2] = std::sin(0.5f * newTw); tw[3] = std::cos(0.5f * newTw);
+        modified = true;
+    }
+
+    // Swing safety ceiling (~34.4 deg onset, leaves normal clips completely untouched)
+    const float swSn  = std::hypot(sw[0], sw[1]);
+    const float swAng = (swSn > 1e-6f) ? (2.0f * std::atan2(swSn, sw[3])) : 0.0f;
+    if (swAng > 0.60f) {
+        const float newSw = 0.60f + 0.18f * std::tanh((swAng - 0.60f) / 0.30f);
+        const float sc    = std::sin(0.5f * newSw) / swSn;
+        sw[0] *= sc; sw[1] *= sc; sw[2] = 0.0f; sw[3] = std::cos(0.5f * newSw);
+        modified = true;
+    }
+
+    if (!modified) {
+        std::memcpy(outNeck, qNeck, 16);
+        return false;
+    }
+
+    float swTw[4];
+    mul(sw, tw, swTw);
+    mul(qMid, swTw, outNeck);
+    normalize(outNeck);
+    return true;
+}
+
 inline void fromAxisAngle(const float axis[3], float radians, float out[4]) {
     const float half = radians * 0.5f;
     const float s    = std::sin(half);
@@ -606,6 +681,46 @@ struct OAnimClip {
                 }
             }
             clip->header.reserved[0] = OANIM_RIG_SIMS4_WW;
+        }
+
+        // Sanitize extreme axial neck twists relative to slerp(SPINE2, HEAD, 0.5) on load.
+        // Only writes back column SLOT_NECK if at least one frame needed adjustment.
+        if (clip->valid()) {
+            auto findCol = [&](uint32_t slot) -> int {
+                for (uint32_t bi = 0; bi < h.numBones; ++bi) {
+                    if (clip->boneSlots[bi] == slot) return static_cast<int>(bi);
+                }
+                return -1;
+            };
+            const int cSp2 = findCol(SLOT_SPINE2);
+            const int cNk  = findCol(SLOT_NECK);
+            const int cHd  = findCol(SLOT_HEAD);
+            if (cSp2 >= 0 && cNk >= 0 && cHd >= 0) {
+                std::vector<float> sanitized(static_cast<size_t>(h.numFrames) * 4);
+                bool anyModified = false;
+                for (uint32_t fi = 0; fi < h.numFrames; ++fi) {
+                    const size_t base = static_cast<size_t>(fi) * h.numBones;
+                    float q3[4], q4[4], q5[4];
+                    qmath::dequantizeI16Quat(&clip->qDelta[(base + static_cast<size_t>(cSp2)) * 4], q3);
+                    qmath::dequantizeI16Quat(&clip->qDelta[(base + static_cast<size_t>(cNk))  * 4], q4);
+                    qmath::dequantizeI16Quat(&clip->qDelta[(base + static_cast<size_t>(cHd))  * 4], q5);
+                    if (qmath::sanitizeNeckDelta(q3, q4, q5, &sanitized[static_cast<size_t>(fi) * 4])) {
+                        anyModified = true;
+                    }
+                }
+                if (anyModified) {
+                    float prevQ[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+                    for (uint32_t fi = 0; fi < h.numFrames; ++fi) {
+                        float* qOut = &sanitized[static_cast<size_t>(fi) * 4];
+                        if (fi > 0 && (qOut[0]*prevQ[0] + qOut[1]*prevQ[1] + qOut[2]*prevQ[2] + qOut[3]*prevQ[3]) < 0.0f) {
+                            qOut[0] = -qOut[0]; qOut[1] = -qOut[1]; qOut[2] = -qOut[2]; qOut[3] = -qOut[3];
+                        }
+                        std::memcpy(prevQ, qOut, 16);
+                        int16_t* qp = &clip->qDelta[(static_cast<size_t>(fi) * h.numBones + static_cast<size_t>(cNk)) * 4];
+                        qmath::quantizeI16Quat(qOut, qp);
+                    }
+                }
+            }
         }
 
         return clip->valid() ? clip : nullptr;
