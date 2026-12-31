@@ -45,6 +45,20 @@ TABLE = [
     ("ExprIdx2", 0x099A9FE8, "Data"), ("ExprIdx3", 0x0A95DF30, "Data"), ("EngineLock", 0x0AAD44E0, "Data"),
     ("LockAcquire", 0x00004B40, "Func"), ("LockRelease", 0x04D9DAB0, "Func"),
     ("ClothJob", 0x048B0590, "Func"),
+    # Native smartphone UI DataModel / item creator / event bus / text lookup
+    ("UiDmRegisterRoot", 0x01B18260, "Func"), ("UiDmBuildPath", 0x003877D0, "Func"),
+    ("UiDmNotifyProp", 0x00787A70, "Func"), ("UiDmCanonicalize", 0x01911CB0, "Func"),
+    ("ParRegisterStruct", 0x00C884B0, "Func"), ("ParCreateDmNode", 0x014E7310, "Func"),
+    ("ParBindDmNode", 0x01B18240, "Func"), ("UiItemStatRefresh", 0x0100C570, "Func"),
+    ("UiItemStatCollChg", 0x01B0F490, "Func"), ("UiItemStatCreateW", 0x01998390, "Func"),
+    ("UiItemClear", 0x0100C610, "Func"), ("UiPropPushS23", 0x0100B0C0, "Func"),
+    ("UiScriptPushEvent", 0x01B96760, "Func"), ("UiRouterFireTrans", 0x044D0A50, "Func"),
+    ("UiAppIsActive", 0x0006E5D0, "Func"), ("UiAppGetCurPage", 0x006AFFB0, "Func"),
+    ("UiTextLookup", 0x00B85CF0, "Func"), ("UiPlayFrontSound", 0x043DD870, "Func"),
+    ("UiDataModelMgr", 0x09E24DA8, "Data"), ("ParManager", 0x0ABCD240, "Data"),
+    ("ParRwAttrKey", 0x0999AC0C, "Data"), ("UiDataCtxVtbl", 0x06318D70, "Data"),
+    ("UiParPropVtbl", 0x061AB1B0, "Data"), ("UiScriptEventMgr", 0x074FC240, "Data"),
+    ("UiAppMgr", 0x09E24E10, "Data"),
 ]
 RVA = {n: r for n, r, _ in TABLE}
 MAX_LEN = 120       # sigscan::kMaxPatternLen is 128

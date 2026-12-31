@@ -752,6 +752,29 @@ enum class Str : uint16_t {
     SlotUnderUpper,
     SlotUnderLower,
 
+    // Instant Invite, Companion & Native Smartphone App
+    SetShowNpcFocusPrompt,
+    SetShowInstantInvitePrompt,
+    SetInstantInvitePromptAction,
+    KbInstantInvite,
+    SetGamepadBindInstantInvite,
+    PromptInstantInvite,
+    MsgCompanionJoinedFmt,
+    MsgCompanionDismissedFmt,
+    MsgCompanionLost,
+    MsgContactSummonedFmt,
+    MsgContactSummonErr,
+    MsgContactDeletedFmt,
+    PhoneAppTitle,
+    PhoneCallOver,
+    PhoneDismiss,
+    PhoneDelete,
+    PhoneConfirmDelete,
+    PhoneEmptyContacts,
+    PhoneEmptyHint,
+    PhoneStatusActive,
+    PhoneStatusSaved,
+
     COUNT
 };
 
@@ -1553,18 +1576,18 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "请按新按键…   Esc 取消",
      "請按新按鍵…   Esc 取消"},
     /* KbFooterDefault */
-    {"↑/↓ Select   Enter Rebind   Esc Back",
-     "↑/↓ Choisir   Entrée Changer   Échap Retour",
-     "↑/↓ Wahl   Enter Ändern   Esc Zurück",
-     "↑/↓ Scegli   Invio Cambia   Esc Indietro",
-     "↑/↓ Elegir   Enter Cambiar   Esc Atrás",
-     "↑/↓ Escolher   Enter Alterar   Esc Voltar",
-     "↑/↓ Wybór   Enter Zmień   Esc Wstecz",
-     "↑/↓ Выбор   Enter Изменить   Esc Назад",
-     "↑/↓ 선택   Enter 변경   Esc 뒤로",
-     "↑/↓ 選択   Enter 変更   Esc 戻る",
-     "↑/↓ 选择   Enter 更改   Esc 返回",
-     "↑/↓ 選擇   Enter 變更   Esc 返回"},
+    {"↑/↓ Select   Enter / ←→ Change   Esc Back",
+     "↑/↓ Choisir   Entrée / ←→ Changer   Échap Retour",
+     "↑/↓ Wahl   Enter / ←→ Ändern   Esc Zurück",
+     "↑/↓ Scegli   Invio / ←→ Cambia   Esc Indietro",
+     "↑/↓ Elegir   Enter / ←→ Cambiar   Esc Atrás",
+     "↑/↓ Escolher   Enter / ←→ Alterar   Esc Voltar",
+     "↑/↓ Wybór   Enter / ←→ Zmień   Esc Wstecz",
+     "↑/↓ Выбор   Enter / ←→ Изменить   Esc Назад",
+     "↑/↓ 선택   Enter / ←→ 변경   Esc 뒤로",
+     "↑/↓ 選択   Enter / ←→ 変更   Esc 戻る",
+     "↑/↓ 选择   Enter / ←→ 更改   Esc 返回",
+     "↑/↓ 選擇   Enter / ←→ 變更   Esc 返回"},
 
     // ---- Notifications & Toasts ----
     /* MsgFurnFoundFmt */
@@ -3694,6 +3717,300 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "下着 (下)",
      "内衣 (下)",
      "內衣 (下)"},
+
+    /* SetShowNpcFocusPrompt */
+    {"Show OStim NPC Prompt",
+     "Afficher invite PNJ OStim",
+     "OStim-NPC-Hinweis anzeigen",
+     "Mostra avviso PNG OStim",
+     "Mostrar aviso PNJ OStim",
+     "Mostrar aviso NPC OStim",
+     "Pokaż podpowiedź NPC OStim",
+     "Подсказка OStim на NPC",
+     "OStim NPC 프롬프트 표시",
+     "OStim NPCプロンプト表示",
+     "显示 OStim NPC 提示",
+     "顯示 OStim NPC 提示"},
+
+    /* SetShowInstantInvitePrompt */
+    {"Show Instant Invite Prompt",
+     "Afficher invite d'invitation",
+     "Sofort-Einladung anzeigen",
+     "Mostra avviso Invito rapido",
+     "Mostrar aviso Invitación rápida",
+     "Mostrar aviso Convite rápido",
+     "Pokaż podpowiedź Zaproszenia",
+     "Показывать приглашение",
+     "즉시 초대 프롬프트 표시",
+     "即座に招待プロンプト表示",
+     "显示即时邀请提示",
+     "顯示即時邀請提示"},
+
+    /* SetInstantInvitePromptAction */
+    {"Instant Invite Button",
+     "Bouton Invitation rapide",
+     "Taste Sofort-Einladung",
+     "Tasto Invito rapido",
+     "Botón Invitación rápida",
+     "Botão Convite rápido",
+     "Przycisk Zaproszenia",
+     "Кнопка приглашения",
+     "즉시 초대 버튼",
+     "即座に招待ボタン",
+     "即时邀请按键",
+     "即時邀請按鍵"},
+
+    /* KbInstantInvite */
+    {"Instant Invite NPC",
+     "Invitation rapide PNJ",
+     "Sofort-Einladung NPC",
+     "Invito rapido PNG",
+     "Invitación rápida PNJ",
+     "Convite rápido NPC",
+     "Szybkie zaproszenie NPC",
+     "Быстрое приглашение NPC",
+     "NPC 즉시 초대",
+     "NPCを即座に招待",
+     "即时邀请 NPC",
+     "即時邀請 NPC"},
+
+    /* SetGamepadBindInstantInvite */
+    {"Instant Invite Button",
+     "Bouton Invitation rapide",
+     "Taste Sofort-Einladung",
+     "Tasto Invito rapido",
+     "Botón Invitación rápida",
+     "Botão Convite rápido",
+     "Przycisk Szybkiego zaproszenia",
+     "Кнопка быстрого приглашения",
+     "즉시 초대 버튼",
+     "即座に招待ボタン",
+     "即时邀请按键",
+     "即時邀請按鍵"},
+
+    /* PromptInstantInvite */
+    {"Invite",
+     "Inviter",
+     "Einladen",
+     "Invita",
+     "Invitar",
+     "Convidar",
+     "Zaproś",
+     "Пригласить",
+     "초대",
+     "誘う",
+     "邀请",
+     "邀請"},
+
+    /* MsgCompanionJoinedFmt */
+    {"%s is now following you (saved to OStim Phone)",
+     "%s vous suit maintenant (enregistré dans le téléphone OStim)",
+     "%s folgt dir jetzt (im OStim-Handy gespeichert)",
+     "%s ora ti segue (salvato nel telefono OStim)",
+     "%s ahora te sigue (guardado en el teléfono OStim)",
+     "%s agora está te seguindo (salvo no celular OStim)",
+     "%s teraz za tobą podąża (zapisano w telefonie OStim)",
+     "%s теперь идёт с вами (сохранено в телефоне OStim)",
+     "%s님이 따라옵니다 (OStim 휴대폰에 저장됨)",
+     "%sが同行します (OStimスマホに保存)",
+     "%s 现在跟随你（已保存到 OStim 手机）",
+     "%s 現在跟隨你（已儲存至 OStim 手機）"},
+
+    /* MsgCompanionDismissedFmt */
+    {"Dismissed %s",
+     "%s renvoyé(e)",
+     "%s entlassen",
+     "%s congedato/a",
+     "%s despedido/a",
+     "%s dispensado(a)",
+     "Odesłano: %s",
+     "Спутник отпущен: %s",
+     "%s님을 돌려보냈습니다",
+     "%sを解散しました",
+     "已解散 %s",
+     "已解散 %s"},
+
+    /* MsgCompanionLost */
+    {"Companion is no longer nearby",
+     "Le compagnon n'est plus là",
+     "Begleiter ist nicht mehr da",
+     "Il compagno non è più vicino",
+     "El acompañante ya no está cerca",
+     "O acompanhante não está mais perto",
+     "Towarzysz zniknął",
+     "Спутник больше не рядом",
+     "동료가 사라졌습니다",
+     "同行者がいなくなりました",
+     "同伴已离开",
+     "同伴已離開"},
+
+    /* MsgContactSummonedFmt */
+    {"Called %s over",
+     "%s appelé(e) à vous rejoindre",
+     "%s herbeigerufen",
+     "%s chiamato/a qui",
+     "Llamaste a %s",
+     "Chamou %s até você",
+     "Wezwano: %s",
+     "Вызван контакт: %s",
+     "%s님을 호출했습니다",
+     "%sを呼び出しました",
+     "已呼叫 %s 过来",
+     "已呼叫 %s 過來"},
+
+    /* MsgContactSummonErr */
+    {"Could not summon contact here",
+     "Impossible d'appeler le contact ici",
+     "Kontakt konnte hier nicht gerufen werden",
+     "Impossibile chiamare il contatto qui",
+     "No se pudo llamar al contacto aquí",
+     "Não foi possível chamar o contato aqui",
+     "Nie można wezwać kontaktu tutaj",
+     "Не удалось вызвать контакт здесь",
+     "여기에 연락처를 호출할 수 없습니다",
+     "ここに連絡先を呼び出せませんでした",
+     "无法在此处呼叫联系人",
+     "無法在此處呼叫聯絡人"},
+
+    /* MsgContactDeletedFmt */
+    {"Deleted contact: %s",
+     "Contact supprimé : %s",
+     "Kontakt gelöscht: %s",
+     "Contatto eliminato: %s",
+     "Contacto eliminado: %s",
+     "Contato excluído: %s",
+     "Usunięto kontakt: %s",
+     "Контакт удалён: %s",
+     "연락처 삭제됨: %s",
+     "連絡先を削除: %s",
+     "已删除联系人：%s",
+     "已刪除聯絡人：%s"},
+
+    /* PhoneAppTitle */
+    {"OStim Contacts",
+     "Contacts OStim",
+     "OStim-Kontakte",
+     "Contatti OStim",
+     "Contactos OStim",
+     "Contatos OStim",
+     "Kontakty OStim",
+     "Контакты OStim",
+     "OStim 연락처",
+     "OStim連絡先",
+     "OStim 联系人",
+     "OStim 聯絡人"},
+
+    /* PhoneCallOver */
+    {"Call Over / Summon",
+     "Appeler ici",
+     "Herbeirufen",
+     "Chiama qui",
+     "Llamar aquí",
+     "Chamar até aqui",
+     "Wezwij tutaj",
+     "Позвать к себе",
+     "여기로 부르기",
+     "呼び出す",
+     "呼叫过来",
+     "呼叫過來"},
+
+    /* PhoneDismiss */
+    {"Dismiss Companion",
+     "Renvoyer le compagnon",
+     "Begleiter entlassen",
+     "Congeda compagno",
+     "Despedir acompañante",
+     "Dispensar acompanhante",
+     "Odeślij towarzysza",
+     "Отпустить спутника",
+     "동료 돌려보내기",
+     "同行者を解散",
+     "解散同伴",
+     "解散同伴"},
+
+    /* PhoneDelete */
+    {"Delete Contact",
+     "Supprimer le contact",
+     "Kontakt löschen",
+     "Elimina contatto",
+     "Eliminar contacto",
+     "Excluir contato",
+     "Usuń kontakt",
+     "Удалить контакт",
+     "연락처 삭제",
+     "連絡先を削除",
+     "删除联系人",
+     "刪除聯絡人"},
+
+    /* PhoneConfirmDelete */
+    {"Confirm Delete? (Press again)",
+     "Confirmer suppression ? (Appuyez)",
+     "Löschen bestätigen? (Nochmal)",
+     "Conferma eliminazione? (Premi)",
+     "¿Confirmar borrado? (Pulsa)",
+     "Confirmar exclusão? (Pressione)",
+     "Potwierdź usunięcie (Naciśnij)",
+     "Удалить точно? (Нажмите ещё раз)",
+     "삭제 확인? (다시 누르기)",
+     "本当に削除？(もう一度押す)",
+     "确认删除？（再按一次）",
+     "確認刪除？（再按一次）"},
+
+    /* PhoneEmptyContacts */
+    {"No contacts",
+     "Aucun contact",
+     "Keine Kontakte",
+     "Nessun contatto",
+     "Sin contactos",
+     "Sem contatos",
+     "Brak kontaktów",
+     "Нет контактов",
+     "연락처 없음",
+     "連絡先なし",
+     "暂无联系人",
+     "尚無聯絡人"},
+
+    /* PhoneEmptyHint */
+    {"Focus an NPC",
+     "Visez un PNJ",
+     "NPC anvisieren",
+     "Inquadra un PNG",
+     "Enfoca a un PNJ",
+     "Foque um NPC",
+     "Namierz NPC",
+     "Наведитесь на NPC",
+     "NPC를 조준하세요",
+     "NPCに注目",
+     "对准一名 NPC",
+     "對準一名 NPC"},
+
+    /* PhoneStatusActive */
+    {"Following you",
+     "Vous suit",
+     "Folgt dir",
+     "Ti segue",
+     "Te sigue",
+     "Seguindo você",
+     "Podąża za tobą",
+     "Идёт с вами",
+     "동행 중",
+     "同行中",
+     "正在跟随你",
+     "正在跟隨你"},
+
+    /* PhoneStatusSaved */
+    {"Saved contact",
+     "Contact enregistré",
+     "Gespeicherter Kontakt",
+     "Contatto salvato",
+     "Contacto guardado",
+     "Contato salvo",
+     "Zapisany kontakt",
+     "Сохранённый контакт",
+     "저장된 연락처",
+     "保存済み連絡先",
+     "已保存联系人",
+     "已儲存聯絡人"},
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == kStrCount, "kTable row count mismatch");
@@ -4051,6 +4368,18 @@ inline const char* settingDesc(Str id) {
         case Str::SetGamepadQuickAlign:
             return ru ? "Выравнивание стиками геймпада при закрытом меню OSD (VISF-стиль): Перекл. LB+R3 или Удерж. LB."
                       : "Adjust alignment with controller sticks while OSD menu is closed (VISF-style): Toggle LB+R3 or Hold LB.";
+        case Str::SetShowNpcFocusPrompt:
+            return ru ? "Показывать всплывающую подсказку OStim при наведении/фокусе на взрослого NPC."
+                      : "Show the contextual OStim prompt badge when focusing/targeting an adult NPC.";
+        case Str::SetShowInstantInvitePrompt:
+            return ru ? "Нативная подсказка приглашения GTA VI в меню фокуса NPC (ПКМ / LT)."
+                      : "Native GTA VI Instant Invite prompt inside the NPC focus menu (RMB / LT).";
+        case Str::SetInstantInvitePromptAction:
+            return ru ? "Нативная кнопка GTA VI для приглашения (обновляется сразу без перезапуска)."
+                      : "Native GTA VI button for Instant Invite (updates live without restart).";
+        case Str::SetGamepadBindInstantInvite:
+            return ru ? "Кнопка геймпада для быстрого приглашения NPC в спутники и сохранения в телефон OStim."
+                      : "Controller button to Instant Invite a focused adult NPC as companion and save to OStim Phone.";
         default:
             return nullptr;
     }

@@ -31,6 +31,7 @@
 
 #include "appearance_config.h"
 #include "gamepad_input.h"
+#include "native_prompt.h"
 
 namespace ostim {
 
@@ -188,6 +189,8 @@ struct OStimConfig {
     bool  showExcitementBars    = true;
     bool  matchBarColorToGender = false;
     bool  showKeyHints          = true;
+    bool  showInstantInvitePrompt   = true;  // native GTA VI HUD::_UI_PROMPT_* Instant Invite prompt in RMB/LT NPC focus menu
+    int   instantInvitePromptAction = 0;     // preset index into native_prompt::kPresets (0=DPAD_RIGHT/E .. 4=DPAD_DOWN)
 
     // ---- Gamepad / Controller ----
     bool  gamepadEnabled          = true;   // Enable dynamic XInput / ViceHook controller support
@@ -340,6 +343,8 @@ struct OStimConfig {
         showExcitementBars          = def.showExcitementBars;
         matchBarColorToGender       = def.matchBarColorToGender;
         showKeyHints                = def.showKeyHints;
+        showInstantInvitePrompt     = def.showInstantInvitePrompt;
+        instantInvitePromptAction   = def.instantInvitePromptAction;
 
         gamepadEnabled              = def.gamepadEnabled;
         gamepadMenuChord            = def.gamepadMenuChord;
@@ -722,8 +727,9 @@ struct OStimConfig {
                 else if (key == "KEYTOGGLEHUD")    keyToggleHud    = parseVk(val, keyToggleHud);
                 else if (key == "KEYCINEMATICCAM") keyCinematicCam = parseVk(val, keyCinematicCam);
                 else if (key == "KEYHIDEALLUI")    keyHideAllUi    = parseVk(val, keyHideAllUi);
-                else if (key == "KEYPHOTOMODE")    keyPhotoMode    = parseVk(val, keyPhotoMode);
-                else if (key == "KEYAUTOLIGHT")    keyAutoLight    = parseVk(val, keyAutoLight);
+                else if (key == "KEYPHOTOMODE")     keyPhotoMode     = parseVk(val, keyPhotoMode);
+                else if (key == "KEYAUTOLIGHT")     keyAutoLight     = parseVk(val, keyAutoLight);
+                // Legacy keyInstantInvite ignored gracefully (superseded by [HUD] instantInvitePromptAction)
             } else if (section == "GAMEPLAY") {
                 if      (key == "LANGUAGE") {
                     std::string lv = trim(val);
@@ -866,6 +872,9 @@ struct OStimConfig {
                 if      (key == "SHOWEXCITEMENTBARS")    showExcitementBars    = parseBool(val, showExcitementBars);
                 else if (key == "MATCHBARCOLORTOGENDER") matchBarColorToGender = parseBool(val, matchBarColorToGender);
                 else if (key == "SHOWKEYHINTS")          showKeyHints          = parseBool(val, showKeyHints);
+                // Legacy showNpcFocusPrompt ignored gracefully (custom 2D focus badge removed)
+                else if (key == "SHOWINSTANTINVITEPROMPT")   showInstantInvitePrompt   = parseBool(val, showInstantInvitePrompt);
+                else if (key == "INSTANTINVITEPROMPTACTION") instantInvitePromptAction = native_prompt::parsePresetIniToken(val, instantInvitePromptAction);
             } else if (section == "GAMEPAD") {
                 if      (key == "GAMEPADENABLED")          gamepadEnabled          = parseBool(val, gamepadEnabled);
                 else if (key == "GAMEPADBLOCKGAMEINMENU")  gamepadBlockGameInMenu  = parseBool(val, gamepadBlockGameInMenu);
@@ -881,7 +890,8 @@ struct OStimConfig {
                 else if (key == "GAMEPADBINDCINECAM")      gamepadBindCineCam      = gamepad::parseActionBind(val, gamepadBindCineCam);
                 else if (key == "GAMEPADBINDSWAPROLES")    gamepadBindSwapRoles    = gamepad::parseActionBind(val, gamepadBindSwapRoles);
                 else if (key == "GAMEPADBINDSEARCHMENU")   gamepadBindSearchMenu   = gamepad::parseActionBind(val, gamepadBindSearchMenu);
-                else if (key == "GAMEPADBINDTOGGLEHUD")    gamepadBindToggleHud    = gamepad::parseActionBind(val, gamepadBindToggleHud);
+                else if (key == "GAMEPADBINDTOGGLEHUD")      gamepadBindToggleHud      = gamepad::parseActionBind(val, gamepadBindToggleHud);
+                // Legacy gamepadBindInstantInvite ignored gracefully (superseded by [HUD] instantInvitePromptAction)
                 else if (key == "GAMEPADQUICKALIGNMODE")   gamepadQuickAlignMode   = gamepad::parseQuickAlignMode(val, gamepadQuickAlignMode);
             } else if (section == "COMPATIBILITY") {
                 if      (key == "ALLOWSIGNATURERESOLVE") allowSignatureResolve = parseBool(val, allowSignatureResolve);
@@ -927,8 +937,8 @@ struct OStimConfig {
         f << "keyToggleHud="    << vkToIniToken(keyToggleHud)    << " ; '-' - toggle HUD overlay\n";
         f << "keyCinematicCam=" << vkToIniToken(keyCinematicCam) << " ; C - cycle Cinematic Camera Director / First-Person POV (in-scene)\n";
         f << "keyHideAllUi="    << vkToIniToken(keyHideAllUi)    << " ; H - hide/show ALL OStim UI (menus + HUD + hints)\n";
-        f << "keyPhotoMode="    << vkToIniToken(keyPhotoMode)    << " ; J - instant Freeze-Frame PhotoMode toggle (in-scene)\n";
-        f << "keyAutoLight="    << vkToIniToken(keyAutoLight)    << " ; U - cycle AutoLight Off/Auto/On (Shift+U: Photo & Lighting Studio)\n\n";
+        f << "keyPhotoMode="     << vkToIniToken(keyPhotoMode)     << " ; J - instant Freeze-Frame PhotoMode toggle (in-scene)\n";
+        f << "keyAutoLight="     << vkToIniToken(keyAutoLight)     << " ; U - cycle AutoLight Off/Auto/On (Shift+U: Photo & Lighting Studio)\n\n";
 
         f << "[Gameplay]\n";
         f << "language="              << (language[0] ? language : "auto") << "\n";
@@ -1125,7 +1135,10 @@ struct OStimConfig {
         f << "[HUD]\n";
         f << "showExcitementBars="    << bstr(showExcitementBars)    << "\n";
         f << "matchBarColorToGender=" << bstr(matchBarColorToGender) << "\n";
-        f << "showKeyHints="          << bstr(showKeyHints)          << "\n\n";
+        f << "showKeyHints="          << bstr(showKeyHints)          << "\n";
+        f << "showInstantInvitePrompt="   << bstr(showInstantInvitePrompt) << "\n";
+        f << "instantInvitePromptAction=" << native_prompt::presetIniToken(instantInvitePromptAction)
+          << " ; DPAD_RIGHT | Y | RB | DPAD_LEFT | DPAD_DOWN\n\n";
 
         f << "[Gamepad]\n";
         f << "gamepadEnabled="          << bstr(gamepadEnabled) << "\n";
@@ -1147,7 +1160,7 @@ struct OStimConfig {
         f << "gamepadBindCineCam="      << gamepad::actionBindIniToken(gamepadBindCineCam) << "\n";
         f << "gamepadBindSwapRoles="    << gamepad::actionBindIniToken(gamepadBindSwapRoles) << "\n";
         f << "gamepadBindSearchMenu="   << gamepad::actionBindIniToken(gamepadBindSearchMenu) << "\n";
-        f << "gamepadBindToggleHud="    << gamepad::actionBindIniToken(gamepadBindToggleHud) << "\n";
+        f << "gamepadBindToggleHud="     << gamepad::actionBindIniToken(gamepadBindToggleHud) << "\n";
         f << "gamepadQuickAlignMode="   << gamepad::quickAlignModeIniToken(gamepadQuickAlignMode)
           << " ; OFF | TOGGLE (LB+R3) | HOLD_LB\n\n";
 

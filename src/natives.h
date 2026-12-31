@@ -42,7 +42,38 @@ constexpr uint64_t SET_MODEL_AS_NO_LONGER_NEEDED         = 0xD742B065B5269106ull
 constexpr uint64_t DELETE_PED                            = 0x066C9A3A33F10EBFull;
 constexpr uint64_t SET_PED_AS_NO_LONGER_NEEDED           = 0xC9AB631CDA6A22BDull;
 constexpr uint64_t SET_ENTITY_AS_MISSION_ENTITY          = 0xF7D1A79123E63D77ull;
+constexpr uint64_t IS_ENTITY_A_MISSION_ENTITY            = 0xB24B442EEC7E6F09ull;
 constexpr uint64_t SET_ENTITY_AS_NO_LONGER_NEEDED        = 0xE9D4698BB68E2D07ull;
+
+// ---- Companion Groups, Following & Vehicles (verified GTA VI 1.0.2.1) ----
+constexpr uint64_t GET_PED_GROUP_INDEX                   = 0x4B18598A0E9D1ECCull;
+constexpr uint64_t CREATE_GROUP                          = 0xF011E5C26FC8F141ull;
+constexpr uint64_t DOES_GROUP_EXIST                      = 0x060BF4418394F3DDull;
+constexpr uint64_t REMOVE_GROUP                          = 0x89508FAC714D096Full;
+constexpr uint64_t SET_PED_AS_GROUP_LEADER               = 0xAB9A0431D587E69Full;
+constexpr uint64_t SET_PED_AS_GROUP_MEMBER               = 0x9A24CE4A60CB7F01ull;
+constexpr uint64_t IS_PED_GROUP_MEMBER                   = 0xCB98EE6E644FE1C7ull;
+constexpr uint64_t IS_PED_IN_GROUP                       = 0x2B53008BA76E353Aull;
+constexpr uint64_t REMOVE_PED_FROM_GROUP                 = 0x04EB943D128BFF80ull;
+constexpr uint64_t SET_GROUP_FORMATION                   = 0x508173E131D0A03Cull;
+constexpr uint64_t SET_GROUP_FORMATION_SPACING           = 0xB3D736E9E262BAFFull;
+constexpr uint64_t SET_GROUP_SEPARATION_RANGE            = 0x73011B1BBEFD387Aull;
+constexpr uint64_t SET_PED_CAN_TELEPORT_TO_GROUP_LEADER  = 0x4C0DB9B8D1D0BDBFull;
+constexpr uint64_t SET_PED_CONFIG_FLAG                   = 0x40BE3B9CE6EC01B3ull;
+constexpr uint64_t SET_PED_FLEE_ATTRIBUTES               = 0x837128368F5D2EECull;
+constexpr uint64_t SET_PED_COMBAT_ATTRIBUTES             = 0xF86A1FE660886B8Cull;
+constexpr uint64_t IS_PED_IN_ANY_VEHICLE                 = 0xE2DA35F466854298ull;
+constexpr uint64_t GET_VEHICLE_PED_IS_USING              = 0xE5D157829F6B52FEull;
+constexpr uint64_t IS_PED_SITTING_IN_ANY_VEHICLE         = 0x124601077D955A79ull;
+constexpr uint64_t IS_PED_GETTING_INTO_A_VEHICLE         = 0xA8DDB87144F9D4D4ull;
+constexpr uint64_t SET_PED_INTO_VEHICLE                  = 0x61E3F9C208A4F29Dull;
+constexpr uint64_t IS_VEHICLE_SEAT_FREE                  = 0x355B131B1FAD3E4Eull;
+constexpr uint64_t GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS  = 0xEA19D1F9563AA0E3ull;
+constexpr uint64_t TASK_FOLLOW_TO_OFFSET_OF_ENTITY       = 0xCA847381CFB51BD1ull;
+constexpr uint64_t TASK_ENTER_VEHICLE                    = 0xB92F63573DF1AF55ull;
+constexpr uint64_t TASK_LEAVE_VEHICLE                    = 0x5B6F41FD2C24319Eull;
+constexpr uint64_t TASK_TURN_PED_TO_FACE_ENTITY          = 0xEEACAC53A52DC2BFull;
+constexpr uint64_t TASK_GO_TO_ENTITY                     = 0x14F2E77D95F8EDBAull;
 
 // ---- Positioning & Locking ----
 constexpr uint64_t GET_ENTITY_COORDS                     = 0x6C660BB25792A0F9ull;
@@ -198,6 +229,24 @@ constexpr uint64_t GET_RAIN_LEVEL_VI                     = 0x3ECFDDB46CE4A0B3ull
 constexpr uint64_t IS_PED_USING_ANY_SCENARIO_VI          = 0x7F07AEBCA854B5CFull;  // BOOL IS_PED_USING_ANY_SCENARIO(Ped, BOOL)
 constexpr uint64_t GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING_VI = 0xAA78625DD2FA8E44ull; // int _GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING(Ped)
 constexpr uint64_t UI_PROMPT_GET_ACTIVE_PROMPT_TEXT_VI   = 0x3F87DCBC45A6BB22ull;  // const char* _UI_PROMPT_GET_ACTIVE_PROMPT_TEXT()
+constexpr uint64_t UI_PROMPT_REGISTER_BEGIN_VI           = 0xA5AE6BE6FB06821Bull;  // Prompt _UI_PROMPT_REGISTER_BEGIN()
+constexpr uint64_t UI_PROMPT_SET_CONTROL_ACTION_VI       = 0x6B5F7DA74ACAD48Bull;  // int _UI_PROMPT_SET_CONTROL_ACTION(Prompt, Hash)
+constexpr uint64_t UI_PROMPT_SET_TEXT_VI                 = 0x62CFE87AB90C8339ull;  // void UI_PROMPT_SET_TEXT(Prompt, Hash)
+constexpr uint64_t UI_PROMPT_SET_STANDARD_MODE_VI        = 0x66888BE43399A986ull;  // void _UI_PROMPT_SET_STANDARD_MODE(Prompt, BOOL)
+constexpr uint64_t UI_PROMPT_SET_PRIORITY_VI             = 0x2F2E9D7635DB0AD7ull;  // void _UI_PROMPT_SET_PRIORITY(Prompt, int)
+constexpr uint64_t UI_PROMPT_SET_TYPE_VI                 = 0x6406DC4E0B5A3BAFull;  // void _UI_PROMPT_SET_TYPE(Prompt, int)
+constexpr uint64_t UI_PROMPT_CONTEXT_SET_ENTITY_VI       = 0x998BDC41B2EF8BF9ull;  // void _UI_PROMPT_CONTEXT_SET_ENTITY(Prompt, EntityRef)
+constexpr uint64_t UI_PROMPT_SET_ATTRIBUTE_VI            = 0x1D1E7FC0A9F1892Aull;  // void _UI_PROMPT_SET_ATTRIBUTE(Prompt, int, BOOL)
+constexpr uint64_t UI_PROMPT_END_REGISTRATION_VI         = 0x5DD527460855D969ull;  // void _UI_PROMPT_END_REGISTRATION(Prompt)
+constexpr uint64_t UI_PROMPT_SET_ENABLED_VI              = 0xC59CF2DE75F04B2Full;  // void _UI_PROMPT_SET_ENABLED(Prompt, BOOL)
+constexpr uint64_t UI_PROMPT_SET_VISIBLE_VI              = 0x021F8A118EDEA533ull;  // void _UI_PROMPT_SET_VISIBLE(Prompt, BOOL)
+constexpr uint64_t UI_PROMPT_IS_JUST_PRESSED_VI          = 0xE2C0533AD878339Eull;  // BOOL _UI_PROMPT_IS_JUST_PRESSED(Prompt)
+constexpr uint64_t UI_PROMPT_IS_PRESSED_VI               = 0xFF799680DE19F1DCull;  // BOOL _UI_PROMPT_IS_PRESSED(Prompt)
+constexpr uint64_t UI_PROMPT_IS_VALID_VI                 = 0x22EA7656CB8B9604ull;  // BOOL _UI_PROMPT_IS_VALID(Prompt)
+constexpr uint64_t UI_PROMPT_DELETE_VI                   = 0xB2EC30A6FF121772ull;  // void _UI_PROMPT_DELETE(Prompt)
+constexpr uint64_t GET_PLAYER_INTERACTION_TARGET_ENTITY_VI = 0x3CD0DB1EC11E0857ull; // BOOL GET_PLAYER_INTERACTION_TARGET_ENTITY(int, Any*, BOOL, BOOL)
+constexpr uint64_t GET_PLAYER_TARGET_ENTITY_VI           = 0x6637598F5199C222ull;  // BOOL GET_PLAYER_TARGET_ENTITY(int, Any*)
+
 // Decals & Blush Overlay (OCum decals + OBlush — verified vi-natives where present)
 constexpr uint64_t ADD_DECAL_VI                          = 0xDB107A3FA834D989ull;  // hash-proven (20 cells: int, Vec3, Entity, Vec3, 8 floats, 5 BOOLs)
 constexpr uint64_t REMOVE_DECAL_VI                       = 0xD14F4477B658DFAAull;  // corroborated (int)
@@ -212,6 +261,10 @@ constexpr uint64_t DISABLE_ALL_CONTROL_ACTIONS_VI        = swapInvertHash(0x5F4B
 constexpr uint64_t DISABLE_ALL_CONTROL_ACTIONS_V         = 0x5F4B6931816E599Bull;
 constexpr uint64_t DISABLE_CONTROL_ACTION_VI             = swapInvertHash(0xFE99B66D079CF6BCull);
 constexpr uint64_t DISABLE_CONTROL_ACTION_V              = 0xFE99B66D079CF6BCull;
+constexpr uint64_t ENABLE_CONTROL_ACTION_VI              = 0xA29B3EAACAEDDFDAull;  // PAD::ENABLE_CONTROL_ACTION (verified 1.0.2.1)
+constexpr uint64_t IS_CONTROL_JUST_PRESSED_VI            = 0xE224B6D0A7FBE8EFull;  // PAD::IS_CONTROL_JUST_PRESSED (verified 1.0.2.1)
+constexpr uint64_t IS_CONTROL_PRESSED_VI                 = 0x6A8DA5B50C5DE432ull;  // PAD::IS_CONTROL_PRESSED (verified 1.0.2.1)
+constexpr uint64_t GET_CONTROL_UNBOUND_NORMAL_VI         = 0x13ADF63AA47B2F63ull;  // PAD::GET_CONTROL_UNBOUND_NORMAL (verified 1.0.2.1)
 constexpr uint64_t SET_INPUT_EXCLUSIVE_VI                = 0x11D6124E121B891Aull;  // PAD::SET_INPUT_EXCLUSIVE (verified 1.0.2.1)
 
 // ---- HUD / Waypoint & 3D World Blip Suppression During Scenes (GTA VI 1.0.2.1 verified) ----
@@ -232,6 +285,9 @@ constexpr uint64_t CLEAR_PLAYER_WANTED_LEVEL             = 0x6D738559B1B46693ull
 constexpr uint64_t GET_PLAYER_WANTED_LEVEL               = 0xF6740262543ACD06ull;  // PLAYER::GET_PLAYER_WANTED_LEVEL
 constexpr uint64_t SET_DISABLE_PLAYER_WANTED_LEVEL       = 0xC6E004E4798B2EC7ull;  // PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL
 constexpr uint64_t SET_POLICE_IGNORE_PLAYER              = 0x3CDC5451252F7504ull;  // PLAYER::SET_POLICE_IGNORE_PLAYER
+
+// ---- Player Target / Interactive Focus (GTA VI 1.0.2.1 verified) ----
+constexpr uint64_t IS_PLAYER_INTERACTIVE_FOCUSING_VI     = 0xF8F71B7DE5AE4019ull;  // PLAYER::_IS_PLAYER_INTERACTIVE_FOCUSING (RVA 0x045032B0)
 
 }  // namespace nid
 
@@ -1191,6 +1247,196 @@ inline const char* getActiveUiPromptText() {
     return safeInvokePromptTextSeh(h);
 }
 
+// ---- Native GTA VI HUD::_UI_PROMPT_* Wrappers (scriptMain fiber only) ----
+inline bool uiPromptSupported() {
+    return nativeExists(nid::UI_PROMPT_REGISTER_BEGIN_VI) &&
+           nativeExists(nid::UI_PROMPT_SET_CONTROL_ACTION_VI) &&
+           nativeExists(nid::UI_PROMPT_SET_TEXT_VI) &&
+           nativeExists(nid::UI_PROMPT_END_REGISTRATION_VI) &&
+           nativeExists(nid::UI_PROMPT_SET_ENABLED_VI) &&
+           nativeExists(nid::UI_PROMPT_SET_VISIBLE_VI) &&
+           nativeExists(nid::UI_PROMPT_IS_JUST_PRESSED_VI) &&
+           nativeExists(nid::UI_PROMPT_IS_VALID_VI) &&
+           nativeExists(nid::UI_PROMPT_DELETE_VI);
+}
+
+inline int uiPromptRegisterBegin() {
+    if (!nativeExists(nid::UI_PROMPT_REGISTER_BEGIN_VI)) return 0;
+    __try {
+        return vh::invoke<int>(nid::UI_PROMPT_REGISTER_BEGIN_VI);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+inline int uiPromptSetControlAction(int prompt, uint32_t controlHash) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_SET_CONTROL_ACTION_VI)) return 4;
+    __try {
+        return vh::invoke<int>(nid::UI_PROMPT_SET_CONTROL_ACTION_VI, prompt, static_cast<Hash>(controlHash));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 4;
+    }
+}
+
+inline void uiPromptSetText(int prompt, uint32_t textHash) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_SET_TEXT_VI)) return;
+    __try {
+        vh::invoke<void>(nid::UI_PROMPT_SET_TEXT_VI, prompt, static_cast<Hash>(textHash));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline void uiPromptSetStandardMode(int prompt, bool releaseMode) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_SET_STANDARD_MODE_VI)) return;
+    __try {
+        vh::invoke<void>(nid::UI_PROMPT_SET_STANDARD_MODE_VI, prompt, releaseMode ? 1 : 0);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline void uiPromptSetPriority(int prompt, int priorityIdx) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_SET_PRIORITY_VI)) return;
+    __try {
+        vh::invoke<void>(nid::UI_PROMPT_SET_PRIORITY_VI, prompt, priorityIdx);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline void uiPromptSetType(int prompt, int promptType) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_SET_TYPE_VI)) return;
+    __try {
+        vh::invoke<void>(nid::UI_PROMPT_SET_TYPE_VI, prompt, promptType);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline void uiPromptSetAttribute(int prompt, int attr, bool value) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_SET_ATTRIBUTE_VI)) return;
+    __try {
+        vh::invoke<void>(nid::UI_PROMPT_SET_ATTRIBUTE_VI, prompt, attr, value ? TRUE : FALSE);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline void uiPromptEndRegistration(int prompt) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_END_REGISTRATION_VI)) return;
+    __try {
+        vh::invoke<void>(nid::UI_PROMPT_END_REGISTRATION_VI, prompt);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline void uiPromptSetEnabled(int prompt, bool enabled) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_SET_ENABLED_VI)) return;
+    __try {
+        vh::invoke<void>(nid::UI_PROMPT_SET_ENABLED_VI, prompt, enabled ? TRUE : FALSE);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline void uiPromptSetVisible(int prompt, bool visible) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_SET_VISIBLE_VI)) return;
+    __try {
+        vh::invoke<void>(nid::UI_PROMPT_SET_VISIBLE_VI, prompt, visible ? TRUE : FALSE);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline bool uiPromptIsJustPressed(int prompt) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_IS_JUST_PRESSED_VI)) return false;
+    __try {
+        return vh::invoke<BOOL>(nid::UI_PROMPT_IS_JUST_PRESSED_VI, prompt) != FALSE;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+inline bool uiPromptIsPressed(int prompt) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_IS_PRESSED_VI)) return false;
+    __try {
+        return vh::invoke<BOOL>(nid::UI_PROMPT_IS_PRESSED_VI, prompt) != FALSE;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+inline bool uiPromptIsValid(int prompt) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_IS_VALID_VI)) return false;
+    __try {
+        return vh::invoke<BOOL>(nid::UI_PROMPT_IS_VALID_VI, prompt) != FALSE;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+inline void enableControlActionHash(int padIndex, uint32_t controlHash, bool enableRelated = true) {
+    if (!nativeExists(nid::ENABLE_CONTROL_ACTION_VI)) return;
+    __try {
+        vh::invoke<void>(nid::ENABLE_CONTROL_ACTION_VI, padIndex, static_cast<Hash>(controlHash), enableRelated ? TRUE : FALSE);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline bool isControlJustPressedHash(int padIndex, uint32_t controlHash) {
+    if (!nativeExists(nid::IS_CONTROL_JUST_PRESSED_VI)) return false;
+    __try {
+        return vh::invoke<BOOL>(nid::IS_CONTROL_JUST_PRESSED_VI, padIndex, static_cast<Hash>(controlHash)) != FALSE;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+inline bool isControlPressedHash(int padIndex, uint32_t controlHash) {
+    if (!nativeExists(nid::IS_CONTROL_PRESSED_VI)) return false;
+    __try {
+        return vh::invoke<BOOL>(nid::IS_CONTROL_PRESSED_VI, padIndex, static_cast<Hash>(controlHash)) != FALSE;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+inline float getControlUnboundNormalHash(int padIndex, uint32_t controlHash) {
+    if (!nativeExists(nid::GET_CONTROL_UNBOUND_NORMAL_VI)) return 0.0f;
+    __try {
+        return vh::invoke<float>(nid::GET_CONTROL_UNBOUND_NORMAL_VI, padIndex, static_cast<Hash>(controlHash));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0.0f;
+    }
+}
+
+inline void uiPromptDelete(int prompt) {
+    if (prompt == 0 || !nativeExists(nid::UI_PROMPT_DELETE_VI)) return;
+    __try {
+        vh::invoke<void>(nid::UI_PROMPT_DELETE_VI, prompt);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+inline bool isPlayerInteractiveFocusing() {
+    if (!nativeExists(nid::IS_PLAYER_INTERACTIVE_FOCUSING_VI)) return false;
+    __try {
+        return vh::invoke<BOOL>(nid::IS_PLAYER_INTERACTIVE_FOCUSING_VI, 0) != FALSE;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+inline bool getPlayerInteractionTargetEntity(Entity& outEnt, bool p2 = false, bool p3 = false) {
+    outEnt = Entity{};
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::GET_PLAYER_INTERACTION_TARGET_ENTITY_VI);
+    if (!h) return false;
+    Entity tmp{};
+    const BOOL ok = vh::invoke<BOOL>(h, 0, &tmp, p2 ? TRUE : FALSE, p3 ? TRUE : FALSE);
+    if (ok && tmp.valid()) {
+        outEnt = tmp;
+        return true;
+    }
+    return false;
+}
+
+inline bool getPlayerTargetEntity(Entity& outEnt) {
+    outEnt = Entity{};
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::GET_PLAYER_TARGET_ENTITY_VI);
+    if (!h) return false;
+    Entity tmp{};
+    const BOOL ok = vh::invoke<BOOL>(h, 0, &tmp);
+    if (ok && tmp.valid()) {
+        outEnt = tmp;
+        return true;
+    }
+    return false;
+}
+
 inline void setParticleFxNonLoopedColour(float r, float g, float b) {
     static const uint64_t h = phys_nat_detail::resolveOne(nid::SET_PTFX_NON_LOOPED_COLOUR_VI);
     if (!h) return;
@@ -1412,6 +1658,19 @@ inline bool disableMenuNavConflictActions(int padIndex = 0) {
         0x4403F97Fu, // INPUT_GAME_MENU_DOWN (verified 1.0.2.1 DPAD_DOWN)
         0xB1DA5574u, // INPUT_SCRIPT_PAD_DOWN (verified 1.0.2.1 DPAD_DOWN)
         0x05CA7C52u, // INPUT_FRONTEND_DOWN (verified 1.0.2.1 DPAD_DOWN)
+        // Weapon wheel, holster, shoulder & cover actions (prevents LB/RB bleeding through menus & Quick Align)
+        0xAC4BD4F1u, // INPUT_OPEN_WHEEL_MENU
+        0x080B8809u, // INPUT_SELECT_WEAPON
+        0xB238FE0Bu, // INPUT_TOGGLE_HOLSTER
+        0x9469BE68u, // draw weapon
+        0x67AB52BDu, // INPUT_WEAPON_WHEEL
+        0xC1989F95u, // INPUT_QUICK_USE_ITEM
+        0x6070D032u, // INPUT_QUICK_EQUIP_ITEM
+        0xE885EF16u, // INPUT_FRONTEND_LB
+        0x17BEC168u, // INPUT_FRONTEND_RB
+        0xCBD5B26Eu, // INPUT_GAME_MENU_TAB_LEFT
+        0x110AD1D2u, // INPUT_GAME_MENU_TAB_RIGHT
+        0xDE794E3Eu, // INPUT_COVER
     };
     for (uint32_t actionHash : kDisableRelatedActions) {
         vh::invoke<void>(hOne, padIndex, actionHash, TRUE);
@@ -1421,7 +1680,13 @@ inline bool disableMenuNavConflictActions(int padIndex = 0) {
     }
 
     static constexpr uint32_t kMenuConflictActions[] = {
-        0xAC4BD4F1u, // wheel menu
+        0xAC4BD4F1u, // wheel menu (INPUT_OPEN_WHEEL_MENU)
+        0x080B8809u, // INPUT_SELECT_WEAPON
+        0xB238FE0Bu, // INPUT_TOGGLE_HOLSTER
+        0x67AB52BDu, // INPUT_WEAPON_WHEEL
+        0xC1989F95u, // INPUT_QUICK_USE_ITEM
+        0x6070D032u, // INPUT_QUICK_EQUIP_ITEM
+        0xDE794E3Eu, // INPUT_COVER
         0x07CE1E61u, // attack
         0xF84FA74Fu, // aim
         0xB2F377E8u, // melee
@@ -1486,6 +1751,19 @@ inline bool disableAllControlActions(int padIndex = 0) {
         0x4403F97Fu, // INPUT_GAME_MENU_DOWN (verified 1.0.2.1 DPAD_DOWN)
         0xB1DA5574u, // INPUT_SCRIPT_PAD_DOWN (verified 1.0.2.1 DPAD_DOWN)
         0x05CA7C52u, // INPUT_FRONTEND_DOWN (verified 1.0.2.1 DPAD_DOWN)
+        // Weapon wheel, holster, shoulder & cover actions (prevents LB/RB bleeding through menus & Quick Align)
+        0xAC4BD4F1u, // INPUT_OPEN_WHEEL_MENU
+        0x080B8809u, // INPUT_SELECT_WEAPON
+        0xB238FE0Bu, // INPUT_TOGGLE_HOLSTER
+        0x9469BE68u, // draw weapon
+        0x67AB52BDu, // INPUT_WEAPON_WHEEL
+        0xC1989F95u, // INPUT_QUICK_USE_ITEM
+        0x6070D032u, // INPUT_QUICK_EQUIP_ITEM
+        0xE885EF16u, // INPUT_FRONTEND_LB
+        0x17BEC168u, // INPUT_FRONTEND_RB
+        0xCBD5B26Eu, // INPUT_GAME_MENU_TAB_LEFT
+        0x110AD1D2u, // INPUT_GAME_MENU_TAB_RIGHT
+        0xDE794E3Eu, // INPUT_COVER
     };
     for (uint32_t actionHash : kDisableRelatedActions) {
         vh::invoke<void>(hOne, padIndex, actionHash, TRUE);
@@ -1529,6 +1807,13 @@ inline bool disableAllControlActions(int padIndex = 0) {
         0x5B9FD4E2u, 0x6E1F639Bu, // vehicle accelerate / brake
         0xF4330038u, 0xD7CAFCEFu, // vehicle attack / aim
         0x4915AC0Au,              // vehicle radio wheel
+        // Camera look (prevents right-stick rotation during Quick Align & gamepad menus)
+        0xA987235Fu, // INPUT_LOOK_LR
+        0xD2047988u, // INPUT_LOOK_UD
+        0x0AF99998u, // INPUT_LOOK_UP_ONLY
+        0x5572F386u, // INPUT_LOOK_DOWN_ONLY
+        0x1C22758Bu, // INPUT_LOOK_LEFT_ONLY
+        0x2B942A4Au, // INPUT_LOOK_RIGHT_ONLY
     };
     for (uint32_t actionHash : kGameplayActions) {
         vh::invoke<void>(hOne, padIndex, actionHash, FALSE);
@@ -1568,6 +1853,139 @@ inline bool blipAddModifier(int blip, uint32_t modifierHash) {
 inline bool blipRemoveModifier(int blip, uint32_t modifierHash) {
     if (!blip || !modifierHash || !nativeExists(nid::BLIP_REMOVE_MODIFIER)) return false;
     return vh::invoke<BOOL>(nid::BLIP_REMOVE_MODIFIER, blip, static_cast<Hash>(modifierHash)) != FALSE;
+}
+
+// ---- Companion Groups, Following & Vehicles (script fiber only; all nativeExists-guarded) ----
+inline bool isEntityAMissionEntity(Entity e) {
+    if (!e.valid() || !nativeExists(nid::IS_ENTITY_A_MISSION_ENTITY)) return false;
+    return vh::invoke<BOOL>(nid::IS_ENTITY_A_MISSION_ENTITY, e) != FALSE;
+}
+inline Entity getPedGroupIndex(Ped p) {
+    if (!p.valid() || !nativeExists(nid::GET_PED_GROUP_INDEX)) return Entity{};
+    return vh::invoke<Entity>(nid::GET_PED_GROUP_INDEX, p);
+}
+inline Entity createGroup(int type = 0) {
+    if (!nativeExists(nid::CREATE_GROUP)) return Entity{};
+    return vh::invoke<Entity>(nid::CREATE_GROUP, type);
+}
+inline bool doesGroupExist(Entity grp) {
+    if (!grp.valid() || !nativeExists(nid::DOES_GROUP_EXIST)) return false;
+    return vh::invoke<BOOL>(nid::DOES_GROUP_EXIST, grp) != FALSE;
+}
+inline void setPedAsGroupLeader(Ped p, Entity grp, bool p2 = true) {
+    if (p.valid() && grp.valid() && nativeExists(nid::SET_PED_AS_GROUP_LEADER)) {
+        vh::invoke<void>(nid::SET_PED_AS_GROUP_LEADER, p, grp, p2 ? TRUE : FALSE);
+    }
+}
+inline void setPedAsGroupMember(Ped p, Entity grp) {
+    if (p.valid() && grp.valid() && nativeExists(nid::SET_PED_AS_GROUP_MEMBER)) {
+        vh::invoke<void>(nid::SET_PED_AS_GROUP_MEMBER, p, grp);
+    }
+}
+inline bool isPedGroupMember(Ped p, Entity grp, bool p2 = false) {
+    if (!p.valid() || !grp.valid() || !nativeExists(nid::IS_PED_GROUP_MEMBER)) return false;
+    return vh::invoke<BOOL>(nid::IS_PED_GROUP_MEMBER, p, grp, p2 ? TRUE : FALSE) != FALSE;
+}
+inline void removePedFromGroup(Ped p) {
+    if (p.valid() && nativeExists(nid::REMOVE_PED_FROM_GROUP)) {
+        vh::invoke<void>(nid::REMOVE_PED_FROM_GROUP, p);
+    }
+}
+inline void setGroupFormation(Entity grp, int formation) {
+    if (grp.valid() && nativeExists(nid::SET_GROUP_FORMATION)) {
+        vh::invoke<void>(nid::SET_GROUP_FORMATION, grp, formation);
+    }
+}
+inline void setGroupFormationSpacing(Entity grp, float x, float y, float z) {
+    if (grp.valid() && nativeExists(nid::SET_GROUP_FORMATION_SPACING)) {
+        vh::invoke<void>(nid::SET_GROUP_FORMATION_SPACING, grp, x, y, z);
+    }
+}
+inline void setGroupSeparationRange(Entity grp, float range) {
+    if (grp.valid() && nativeExists(nid::SET_GROUP_SEPARATION_RANGE)) {
+        vh::invoke<void>(nid::SET_GROUP_SEPARATION_RANGE, grp, range);
+    }
+}
+inline void setPedCanTeleportToGroupLeader(Ped p, Entity grp, bool toggle) {
+    if (p.valid() && grp.valid() && nativeExists(nid::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER)) {
+        vh::invoke<void>(nid::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER, p, grp, toggle ? TRUE : FALSE);
+    }
+}
+inline void setPedConfigFlag(Ped p, int flagId, bool value) {
+    if (p.valid() && flagId >= 0 && flagId <= 1115 && nativeExists(nid::SET_PED_CONFIG_FLAG)) {
+        vh::invoke<void>(nid::SET_PED_CONFIG_FLAG, p, flagId, value ? TRUE : FALSE);
+    }
+}
+inline void setPedFleeAttributes(Ped p, int attrFlags, bool enabled) {
+    if (p.valid() && nativeExists(nid::SET_PED_FLEE_ATTRIBUTES)) {
+        vh::invoke<void>(nid::SET_PED_FLEE_ATTRIBUTES, p, attrFlags, enabled ? TRUE : FALSE);
+    }
+}
+inline void setPedCombatAttributes(Ped p, int attrId, bool enabled) {
+    if (p.valid() && nativeExists(nid::SET_PED_COMBAT_ATTRIBUTES)) {
+        vh::invoke<void>(nid::SET_PED_COMBAT_ATTRIBUTES, p, attrId, enabled ? TRUE : FALSE);
+    }
+}
+inline bool isPedInAnyVehicle(Ped p, bool atGetIn = false) {
+    if (!p.valid() || !nativeExists(nid::IS_PED_IN_ANY_VEHICLE)) return false;
+    return vh::invoke<BOOL>(nid::IS_PED_IN_ANY_VEHICLE, p, atGetIn ? TRUE : FALSE, FALSE, FALSE) != FALSE;
+}
+inline Entity getVehiclePedIsUsing(Ped p, bool p1 = false) {
+    if (!p.valid() || !nativeExists(nid::GET_VEHICLE_PED_IS_USING)) return Entity{};
+    return vh::invoke<Entity>(nid::GET_VEHICLE_PED_IS_USING, p, p1 ? TRUE : FALSE);
+}
+inline bool isPedSittingInAnyVehicle(Ped p) {
+    if (!p.valid() || !nativeExists(nid::IS_PED_SITTING_IN_ANY_VEHICLE)) return false;
+    return vh::invoke<BOOL>(nid::IS_PED_SITTING_IN_ANY_VEHICLE, p) != FALSE;
+}
+inline bool isPedGettingIntoAVehicle(Ped p) {
+    if (!p.valid() || !nativeExists(nid::IS_PED_GETTING_INTO_A_VEHICLE)) return false;
+    return vh::invoke<BOOL>(nid::IS_PED_GETTING_INTO_A_VEHICLE, p) != FALSE;
+}
+inline void setPedIntoVehicle(Ped p, Entity veh, int seatIndex) {
+    if (p.valid() && veh.valid() && nativeExists(nid::SET_PED_INTO_VEHICLE)) {
+        vh::invoke<void>(nid::SET_PED_INTO_VEHICLE, p, veh, seatIndex);
+    }
+}
+inline bool isVehicleSeatFree(Entity veh, int seatIndex) {
+    if (!veh.valid() || !nativeExists(nid::IS_VEHICLE_SEAT_FREE)) return false;
+    return vh::invoke<BOOL>(nid::IS_VEHICLE_SEAT_FREE, veh, seatIndex) != FALSE;
+}
+inline int getVehicleMaxNumberOfPassengers(Entity veh) {
+    if (!veh.valid() || !nativeExists(nid::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS)) return 0;
+    return vh::invoke<int>(nid::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS, veh);
+}
+inline void taskFollowToOffsetOfEntity(Ped ped, Entity target, Vector3 offset,
+                                       float moveSpeed = 1.6f, int timeoutMs = -1,
+                                       float stoppingRange = 2.0f, bool persistFollowing = true) {
+    if (ped.valid() && target.valid() && nativeExists(nid::TASK_FOLLOW_TO_OFFSET_OF_ENTITY)) {
+        vh::invoke<void>(nid::TASK_FOLLOW_TO_OFFSET_OF_ENTITY, ped, target, offset,
+                         moveSpeed, timeoutMs, stoppingRange,
+                         persistFollowing ? TRUE : FALSE, FALSE, FALSE, FALSE, FALSE);
+    }
+}
+inline void taskEnterVehicle(Ped ped, Entity veh, int timeoutMs = 10000, int seatIndex = 0,
+                             float speed = 2.0f, int flag = 1) {
+    if (ped.valid() && veh.valid() && nativeExists(nid::TASK_ENTER_VEHICLE)) {
+        vh::invoke<void>(nid::TASK_ENTER_VEHICLE, ped, veh, timeoutMs, seatIndex, speed, flag);
+    }
+}
+inline void taskLeaveVehicle(Ped ped, Entity veh, int flags = 0) {
+    if (ped.valid() && veh.valid() && nativeExists(nid::TASK_LEAVE_VEHICLE)) {
+        Entity emptyPed{};
+        vh::invoke<void>(nid::TASK_LEAVE_VEHICLE, ped, veh, flags, emptyPed, 0, 0);
+    }
+}
+inline void taskTurnPedToFaceEntity(Ped ped, Entity target, int durationMs = 1200) {
+    if (ped.valid() && target.valid() && nativeExists(nid::TASK_TURN_PED_TO_FACE_ENTITY)) {
+        vh::invoke<void>(nid::TASK_TURN_PED_TO_FACE_ENTITY, ped, target, durationMs, 0.0f, 0.0f, 0.0f);
+    }
+}
+inline void taskGoToEntity(Ped ped, Entity target, int durationMs = -1,
+                           float distance = 2.0f, float speed = 1.5f) {
+    if (ped.valid() && target.valid() && nativeExists(nid::TASK_GO_TO_ENTITY)) {
+        vh::invoke<void>(nid::TASK_GO_TO_ENTITY, ped, target, durationMs, distance, speed);
+    }
 }
 
 }  // namespace nat

@@ -299,25 +299,25 @@ struct KeyHintLabels {
     std::string toggleHud    = "-";
     std::string cinematicCam = "C";
     std::string hideAllUi    = "H";
-    std::string photoMode    = "J";
-    std::string autoLight    = "U";
+    std::string photoMode     = "J";
+    std::string autoLight     = "U";
 
     static KeyHintLabels fromConfig(const OStimConfig& cfg) {
         KeyHintLabels k;
-        k.menuStart    = OStimConfig::vkToShortLabel(cfg.keyMenuStart);
-        k.endScene     = OStimConfig::vkToShortLabel(cfg.keyEndScene);
-        k.freeCam      = OStimConfig::vkToShortLabel(cfg.keyFreeCam);
-        k.speedDown    = OStimConfig::vkToShortLabel(cfg.keySpeedDown);
-        k.speedUp      = OStimConfig::vkToShortLabel(cfg.keySpeedUp);
-        k.alignMenu    = OStimConfig::vkToShortLabel(cfg.keyAlignMenu);
-        k.searchMenu   = OStimConfig::vkToShortLabel(cfg.keySearchMenu);
-        k.autoMode     = OStimConfig::vkToShortLabel(cfg.keyAutoMode);
-        k.pullout      = OStimConfig::vkToShortLabel(cfg.keyPullout);
-        k.toggleHud    = OStimConfig::vkToShortLabel(cfg.keyToggleHud);
-        k.cinematicCam = OStimConfig::vkToShortLabel(cfg.keyCinematicCam);
-        k.hideAllUi    = OStimConfig::vkToShortLabel(cfg.keyHideAllUi);
-        k.photoMode    = OStimConfig::vkToShortLabel(cfg.keyPhotoMode);
-        k.autoLight    = OStimConfig::vkToShortLabel(cfg.keyAutoLight);
+        k.menuStart     = OStimConfig::vkToShortLabel(cfg.keyMenuStart);
+        k.endScene      = OStimConfig::vkToShortLabel(cfg.keyEndScene);
+        k.freeCam       = OStimConfig::vkToShortLabel(cfg.keyFreeCam);
+        k.speedDown     = OStimConfig::vkToShortLabel(cfg.keySpeedDown);
+        k.speedUp       = OStimConfig::vkToShortLabel(cfg.keySpeedUp);
+        k.alignMenu     = OStimConfig::vkToShortLabel(cfg.keyAlignMenu);
+        k.searchMenu    = OStimConfig::vkToShortLabel(cfg.keySearchMenu);
+        k.autoMode      = OStimConfig::vkToShortLabel(cfg.keyAutoMode);
+        k.pullout       = OStimConfig::vkToShortLabel(cfg.keyPullout);
+        k.toggleHud     = OStimConfig::vkToShortLabel(cfg.keyToggleHud);
+        k.cinematicCam  = OStimConfig::vkToShortLabel(cfg.keyCinematicCam);
+        k.hideAllUi     = OStimConfig::vkToShortLabel(cfg.keyHideAllUi);
+        k.photoMode     = OStimConfig::vkToShortLabel(cfg.keyPhotoMode);
+        k.autoLight     = OStimConfig::vkToShortLabel(cfg.keyAutoLight);
         return k;
     }
 };
@@ -385,6 +385,9 @@ struct UiViewState {
     bool        nearestNpcFemale    = false;
     std::string nearestNpcName;
     int         nearbyAdultNpcCount = 0;
+
+    // Active companion display name (Instant Invite uses native GTA VI HUD::_UI_PROMPT_* in RMB/LT focus menu)
+    std::string activeCompanionName;
 
     // Actors (excitement bars & alignment)
     std::vector<ActorHudView>      actors;
@@ -1180,7 +1183,7 @@ public:
                                               isTabPrev, isTabNext, shiftDown);
                 break;
             case UiPanel::KEYBINDS_MENU:
-                handleKeybindsMenuInputLocked(isNavUp, isNavDown, isSelect, shiftDown);
+                handleKeybindsMenuInputLocked(isNavUp, isNavDown, isNavLeft, isNavRight, isSelect, shiftDown);
                 break;
             case UiPanel::APPEARANCE_MENU:
                 handleAppearanceMenuInputLocked(isNavUp, isNavDown, isNavLeft, isNavRight, isSelect,
@@ -1694,6 +1697,7 @@ private:
         GamepadSpeedBind,
         GamepadActionBind,
         GamepadQuickAlign,
+        NativePromptAction,
     };
 
     struct SettingItemDesc {
@@ -1815,9 +1819,11 @@ private:
             {Str::SetCineClimaxFocus,  SettingKind::Bool,        &OStimConfig::cinematicClimaxFocus,    nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetCineHandheld,     SettingKind::FloatPct,    nullptr, &OStimConfig::cinematicHandheld,       0.0f,  1.5f, 0.1f},
             {Str::SetCineWallAvoid,    SettingKind::Bool,        &OStimConfig::cinematicWallAvoid,      nullptr, 0.0f, 0.0f, 0.0f},
-            {Str::SetShowExcBars,      SettingKind::Bool,        &OStimConfig::showExcitementBars,      nullptr, 0.0f, 0.0f, 0.0f},
-            {Str::SetMatchBarColor,    SettingKind::Bool,        &OStimConfig::matchBarColorToGender,   nullptr, 0.0f, 0.0f, 0.0f},
-            {Str::SetShowKeyHints,     SettingKind::Bool,        &OStimConfig::showKeyHints,            nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetShowExcBars,               SettingKind::Bool,               &OStimConfig::showExcitementBars,      nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetMatchBarColor,             SettingKind::Bool,               &OStimConfig::matchBarColorToGender,   nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetShowKeyHints,              SettingKind::Bool,               &OStimConfig::showKeyHints,            nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetShowInstantInvitePrompt,   SettingKind::Bool,               &OStimConfig::showInstantInvitePrompt, nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetInstantInvitePromptAction, SettingKind::NativePromptAction, nullptr, nullptr, 0.0f, 0.0f, 1.0f, &OStimConfig::instantInvitePromptAction},
         };
         static const SettingItemDesc kGamepad[] = {
             {Str::SetGamepadEnabled,        SettingKind::Bool,              &OStimConfig::gamepadEnabled,          nullptr, 0.0f, 0.0f, 0.0f},
@@ -1833,8 +1839,9 @@ private:
             {Str::SetGamepadBindCineCam,    SettingKind::GamepadActionBind, nullptr, nullptr, 0.0f, 0.0f, 1.0f, &OStimConfig::gamepadBindCineCam},
             {Str::SetGamepadBindSwapRoles,  SettingKind::GamepadActionBind, nullptr, nullptr, 0.0f, 0.0f, 1.0f, &OStimConfig::gamepadBindSwapRoles},
             {Str::SetGamepadBindSearchMenu, SettingKind::GamepadActionBind, nullptr, nullptr, 0.0f, 0.0f, 1.0f, &OStimConfig::gamepadBindSearchMenu},
-            {Str::SetGamepadBindToggleHud,  SettingKind::GamepadActionBind, nullptr, nullptr, 0.0f, 0.0f, 1.0f, &OStimConfig::gamepadBindToggleHud},
-            {Str::SetGamepadQuickAlign,     SettingKind::GamepadQuickAlign, nullptr, nullptr, 0.0f, 0.0f, 1.0f, &OStimConfig::gamepadQuickAlignMode},
+            {Str::SetGamepadBindToggleHud,      SettingKind::GamepadActionBind,  nullptr, nullptr, 0.0f, 0.0f, 1.0f, &OStimConfig::gamepadBindToggleHud},
+            {Str::SetGamepadQuickAlign,         SettingKind::GamepadQuickAlign,  nullptr, nullptr, 0.0f, 0.0f, 1.0f, &OStimConfig::gamepadQuickAlignMode},
+            {Str::SetInstantInvitePromptAction, SettingKind::NativePromptAction, nullptr, nullptr, 0.0f, 0.0f, 1.0f, &OStimConfig::instantInvitePromptAction},
         };
 
         switch (tab) {
@@ -1850,7 +1857,10 @@ private:
     }
 
     // ---- Rebindable keys (KEYBINDS_MENU) ----
-    static constexpr int kKeybindCount = 14;
+    static constexpr int kKeybindCount            = 14;
+    static constexpr int kKeybindInstantInviteRow = kKeybindCount;      // native RMB/LT prompt button preset cycler
+    static constexpr int kKeybindResetRow         = kKeybindCount + 1;  // reset all keybinds + invite button
+    static constexpr int kKeybindTotalRows        = kKeybindCount + 2;
     struct KeybindRow {
         i18n::Str            labelId;
         DWORD OStimConfig::* field;
@@ -1860,20 +1870,20 @@ private:
     static const KeybindRow* keybindRows() {
         using i18n::Str;
         static const KeybindRow rows[kKeybindCount] = {
-            {Str::KbMenuStart,    &OStimConfig::keyMenuStart,    nullptr, nullptr},
-            {Str::KbEndScene,     &OStimConfig::keyEndScene,     nullptr, nullptr},
-            {Str::KbFreeCam,      &OStimConfig::keyFreeCam,      nullptr, nullptr},
-            {Str::KbCinematicCam, &OStimConfig::keyCinematicCam, nullptr, nullptr},
-            {Str::KbSpeedDown,    &OStimConfig::keySpeedDown,    nullptr, nullptr},
-            {Str::KbSpeedUp,      &OStimConfig::keySpeedUp,      nullptr, nullptr},
-            {Str::KbAlignMenu,    &OStimConfig::keyAlignMenu,    nullptr, nullptr},
-            {Str::KbSearchMenu,   &OStimConfig::keySearchMenu,   nullptr, nullptr},
-            {Str::KbAutoMode,     &OStimConfig::keyAutoMode,     nullptr, nullptr},
-            {Str::KbPullout,      &OStimConfig::keyPullout,      nullptr, nullptr},
-            {Str::KbToggleHud,    &OStimConfig::keyToggleHud,    nullptr, nullptr},
-            {Str::KbToggleHud,    &OStimConfig::keyHideAllUi,    "Скрыть весь UI",          "Hide All UI"},
-            {Str::KbFreeCam,      &OStimConfig::keyPhotoMode,    "Фоторежим (Стоп-кадр)",   "PhotoMode (Freeze-Frame)"},
-            {Str::KbFreeCam,      &OStimConfig::keyAutoLight,    "Авто-свет / Студия",      "AutoLight / Studio"},
+            {Str::KbMenuStart,     &OStimConfig::keyMenuStart,     nullptr, nullptr},
+            {Str::KbEndScene,      &OStimConfig::keyEndScene,      nullptr, nullptr},
+            {Str::KbFreeCam,       &OStimConfig::keyFreeCam,       nullptr, nullptr},
+            {Str::KbCinematicCam,  &OStimConfig::keyCinematicCam,  nullptr, nullptr},
+            {Str::KbSpeedDown,     &OStimConfig::keySpeedDown,     nullptr, nullptr},
+            {Str::KbSpeedUp,       &OStimConfig::keySpeedUp,       nullptr, nullptr},
+            {Str::KbAlignMenu,     &OStimConfig::keyAlignMenu,     nullptr, nullptr},
+            {Str::KbSearchMenu,    &OStimConfig::keySearchMenu,    nullptr, nullptr},
+            {Str::KbAutoMode,      &OStimConfig::keyAutoMode,      nullptr, nullptr},
+            {Str::KbPullout,       &OStimConfig::keyPullout,       nullptr, nullptr},
+            {Str::KbToggleHud,     &OStimConfig::keyToggleHud,     nullptr, nullptr},
+            {Str::KbToggleHud,     &OStimConfig::keyHideAllUi,     "Скрыть весь UI",          "Hide All UI"},
+            {Str::KbFreeCam,       &OStimConfig::keyPhotoMode,     "Фоторежим (Стоп-кадр)",   "PhotoMode (Freeze-Frame)"},
+            {Str::KbFreeCam,       &OStimConfig::keyAutoLight,     "Авто-свет / Студия",      "AutoLight / Studio"},
         };
         return rows;
     }
@@ -2435,23 +2445,39 @@ private:
         }
     }
 
-    // KEYBINDS_MENU: Enter on a key row -> capture mode; last row resets all to defaults.
-    void handleKeybindsMenuInputLocked(bool up, bool down, bool select, bool shiftDown) {
-        const int total = kKeybindCount + 1;  // +1 = "reset to defaults" row
-        const int secs[2] = {0, kKeybindCount};
-        stepCursorSection(cursor_, scroll_, total, up, down, shiftDown, secs, 2);
-        if (!select) return;
+    // KEYBINDS_MENU: Enter on a key row -> capture mode; Instant Invite row -> Left/Right/Enter cycles
+    // native prompt preset live; last row resets all keybinds + Instant Invite button to defaults.
+    void handleKeybindsMenuInputLocked(bool up, bool down, bool left, bool right, bool select, bool shiftDown) {
+        const int total = kKeybindTotalRows;
+        const int secs[3] = {0, kKeybindInstantInviteRow, kKeybindResetRow};
+        stepCursorSection(cursor_, scroll_, total, up, down, shiftDown, secs, 3);
 
         if (cursor_ < kKeybindCount) {
-            rebindCapture_ = cursor_;  // next key press (via onKey) becomes the new bind
+            if (select) {
+                rebindCapture_ = cursor_;  // next key press (via onKey) becomes the new bind
+            }
             return;
         }
+
+        if (cursor_ == kKeybindInstantInviteRow) {
+            if (left || right || select) {
+                const int n = native_prompt::presetCount();
+                const int delta = left ? -1 : +1;
+                const int cur = native_prompt::clampPresetIndex(view_.settings.instantInvitePromptAction);
+                view_.settings.instantInvitePromptAction = (cur + delta + n) % n;
+                pushSaveConfigLocked();
+            }
+            return;
+        }
+
+        if (!select) return;
 
         // Reset-to-defaults row
         OStimConfig def;
         for (int i = 0; i < kKeybindCount; ++i) {
             view_.settings.*(keybindRows()[i].field) = def.*(keybindRows()[i].field);
         }
+        view_.settings.instantInvitePromptAction = def.instantInvitePromptAction;
         pushSaveConfigLocked();
     }
 
@@ -3524,6 +3550,11 @@ private:
         } else if (desc.kind == SettingKind::GamepadQuickAlign && desc.iField != nullptr) {
             const int d = (dir != 0) ? dir : +1;
             const int n = gamepad::kQuickAlignCount;
+            const int curVal = std::clamp(c.*(desc.iField), 0, n - 1);
+            c.*(desc.iField) = (curVal + d + n) % n;
+        } else if (desc.kind == SettingKind::NativePromptAction && desc.iField != nullptr) {
+            const int d = (dir != 0) ? dir : +1;
+            const int n = native_prompt::presetCount();
             const int curVal = std::clamp(c.*(desc.iField), 0, n - 1);
             c.*(desc.iField) = (curVal + d + n) % n;
         } else if (desc.kind == SettingKind::Bool && desc.bField != nullptr) {
@@ -5850,6 +5881,10 @@ private:
                 const char* lbl = (iv == gamepad::kQuickAlignOff) ? tr(Str::Off) : gamepad::quickAlignModeLabel(iv);
                 std::snprintf(val, sizeof(val), "◄ %s ►", lbl);
                 vc = (iv == gamepad::kQuickAlignOff) ? col::kTextDim : col::kAccentPink;
+            } else if (desc.kind == SettingKind::NativePromptAction && desc.iField != nullptr) {
+                const int iv = native_prompt::clampPresetIndex(c.*(desc.iField));
+                std::snprintf(val, sizeof(val), "◄ %s ►", native_prompt::presetLabel(iv));
+                vc = c.showInstantInvitePrompt ? col::kAccentTeal : col::kTextDim;
             } else if (desc.kind == SettingKind::Bool && desc.bField != nullptr) {
                 const bool bv = c.*(desc.bField);
                 std::snprintf(val, sizeof(val), "%s", boolTxt(bv));
@@ -5916,7 +5951,7 @@ private:
         constexpr float rowH    = 0.034f;
         constexpr float footerH = 0.030f;
 
-        const int total   = kKeybindCount + 1;  // +reset row
+        const int total   = kKeybindTotalRows;  // 14 VK rows + Instant Invite native button + Reset row
         const int visible = std::min(total, kMaxVisibleRows);
         const float listH = static_cast<float>(visible) * rowH + 0.010f;
         const float h     = headerH + listH + footerH;
@@ -5935,7 +5970,7 @@ private:
             const float ry = listY + static_cast<float>(vi) * rowH;
             const bool sel = (idx == cursor);
 
-            if (idx == kKeybindCount) {
+            if (idx == kKeybindInstantInviteRow || idx == kKeybindResetRow) {
                 drawRect(x + 0.010f, ry - 0.001f, w - 0.020f, 0.0014f, col::kSeparator);
             }
             if (sel) {
@@ -5956,6 +5991,14 @@ private:
                          sel ? col::kTextPrimary : col::kTextSecondary, 0);
                 drawText(keyLbl.c_str(), x + w - 0.016f, ry + 0.0085f, 0.0130f,
                          capturing ? col::kAccentAmber : (sel ? col::kTextPrimary : col::kAccentTeal), 2);
+            } else if (idx == kKeybindInstantInviteRow) {
+                char valBuf[64];
+                std::snprintf(valBuf, sizeof(valBuf), "◄ %s ►",
+                              native_prompt::presetLabel(c.instantInvitePromptAction));
+                drawText(tr(Str::SetInstantInvitePromptAction), x + 0.014f, ry + 0.008f, 0.0136f,
+                         sel ? col::kTextPrimary : col::kTextSecondary, 0);
+                drawText(valBuf, x + w - 0.016f, ry + 0.0085f, 0.0130f,
+                         sel ? col::kTextPrimary : (c.showInstantInvitePrompt ? col::kAccentTeal : col::kTextDim), 2);
             } else {
                 drawText(tr(Str::KbResetDefaults), x + 0.014f, ry + 0.008f, 0.0136f,
                          sel ? col::kTextPrimary : col::kTextSecondary, 0);

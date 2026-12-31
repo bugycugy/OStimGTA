@@ -57,11 +57,11 @@ inline constexpr Entry kEntries[kIdCount] = {
 struct Feature {
     const char* name;
     int         count;
-    Id          ids[8];
+    Id          ids[26];
 };
 enum FeatureId : int {
     kCore, kFrameSync, kHairFloor, kFaceDriver, kUndress, kRemoval, kDonorPin,
-    kWholeLook, kItemLookup, kCensorGate, kBodyExpr, kHairCloth, kFeatureCount
+    kWholeLook, kItemLookup, kCensorGate, kBodyExpr, kHairCloth, kPhoneUi, kPromptText, kPromptGroup, kFeatureCount
 };
 inline constexpr Feature kFeatures[kFeatureCount] = {
     {"skeleton engine (core)", 6, {ResolvePed, BoneIndex, SkelPose, SkelUpdate, WorldPos, WorldRot}},
@@ -77,6 +77,15 @@ inline constexpr Feature kFeatures[kFeatureCount] = {
     {"censor gate", 1, {IntimateGate}},
     {"body expressions", 5, {AnimRoot, SetExpr, ExprIdx1, ExprIdx2, ExprIdx3}},
     {"hair/cloth pose feed", 2, {PoseJob, ClothJob}},
+    {"native smartphone app", 25, {
+        UiDmRegisterRoot, UiDmBuildPath, UiDmNotifyProp, UiDmCanonicalize,
+        ParRegisterStruct, ParCreateDmNode, ParBindDmNode, UiItemStatRefresh,
+        UiItemStatCollChg, UiItemStatCreateW, UiItemClear, UiPropPushS23,
+        UiScriptPushEvent, UiRouterFireTrans, UiAppIsActive, UiAppGetCurPage,
+        UiTextLookup, UiPlayFrontSound, UiDataModelMgr, ParManager,
+        ParRwAttrKey, UiDataCtxVtbl, UiParPropVtbl, UiScriptEventMgr, UiAppMgr}},
+    {"native prompt text", 1, {UiLocTextResolve}},
+    {"native prompt group", 3, {PromptMgrGlobal, PromptHandleToPtr, PromptSetGroup}},
 };
 
 enum class Status : uint8_t { Unresolved, Unique, NotFound, Multiple, Insufficient, NoBytes, BadTarget, Incomplete };

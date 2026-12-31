@@ -64,6 +64,12 @@
 #include "scene_lighting.h"
 #include "photomode.h"
 #include "saved_characters.h"
+#include "contacts_store.h"
+#include "companion_ai.h"
+#include "phone_app.h"
+#include "phone_ui_hooks.h"
+#define OSTIM_NATIVE_PROMPT_RUNTIME
+#include "native_prompt.h"
 #include "vicepeds_compat.h"
 #include "undress_metaped.h"
 #include "physiology_engine.h"
@@ -155,6 +161,11 @@ static OStimConfig                  g_cfg;
 static std::vector<vsu::UndressPreset> g_userUndressPresets;
 static AppearancePresetStore        g_appearancePresets;
 static SavedCharacterStore          g_savedChars;
+static ContactsStore                g_contacts;
+static CompanionController          g_companion;
+#if !defined(OSTIM_PENGVIN)
+static native_prompt::NativeInvitePromptController g_nativeInvitePrompt;
+#endif
 static SceneCastPresetStore         g_castPresets;
 static GraphTable                   g_graph;
 static AlignmentDB                  g_alignDB;
@@ -221,6 +232,12 @@ static Ped                             g_nearestNpc{};
 static float                           g_nearestNpcDist      = 0.0f;
 static bool                            g_nearestNpcFemale    = true;
 static int                             g_nearbyAdultNpcCount = 0;
+
+// Contextual target-lock NPC focus (4.7)
+static bool                            g_hasFocusedNpc       = false;
+static Ped                             g_focusedNpc{};
+static float                           g_focusedNpcDist      = 0.0f;
+static bool                            g_focusedNpcFemale    = true;
 
 // Status banner (shown in top-center UI overlay)
 static std::string                     g_statusBanner;
@@ -714,7 +731,207 @@ static std::vector<NearbyNpcCandidate> gatherNearbyAdultNpcs(float maxRadius = 1
     std::sort(out.begin(), out.end(), [](const NearbyNpcCandidate& a, const NearbyNpcCandidate& b) {
         return a.distSq < b.distSq;
     });
+    // Prioritize actively target-locked adult NPC as partner #0, and active companion right next (or #0 when no other target locked)
+    size_t nextPrioritySlot = 0;
+    if (g_hasFocusedNpc && g_focusedNpc.valid()) {
+        auto it = std::find_if(out.begin(), out.end(), [&](const NearbyNpcCandidate& c) {
+            return c.ped == g_focusedNpc;
+        });
+        if (it != out.end()) {
+            if (it != out.begin()) {
+                std::rotate(out.begin(), it, it + 1);
+            }
+            nextPrioritySlot = 1;
+        }
+    }
+    if (g_companion.isActive()) {
+        const Ped compPed = g_companion.ped();
+        if (compPed.valid()) {
+            auto it = std::find_if(out.begin(), out.end(), [&](const NearbyNpcCandidate& c) {
+                return c.ped == compPed;
+            });
+            if (it != out.end()) {
+                const size_t idx = static_cast<size_t>(it - out.begin());
+                if (idx > nextPrioritySlot && nextPrioritySlot < out.size()) {
+                    std::rotate(out.begin() + static_cast<std::ptrdiff_t>(nextPrioritySlot), it, it + 1);
+                }
+            }
+        }
+    }
     return out;
+}
+
+// Strictly tracks GTA VI's live RMB / LT interactive NPC focus target (never triggers unfocused).
+static void pollFocusedNpcPrompt() {
+    bool  found  = false;
+    Ped   ped{};
+    float dist   = 0.0f;
+    bool  female = true;
+
+    if (!g_thread.isActive() && !g_ui.isMenuOpen() && nat::isPlayerInteractiveFocusing()) {
+        const Ped player = nat::playerPedId();
+        if (safety::isAdultLivingHumanPed(player)) {
+            const Vector3 pPos = nat::getEntityCoords(player);
+            const float   maxD = std::min(g_cfg.npcSearchRadius, 12.0f);
+
+            Entity ent{};
+            if (!nat::getPlayerInteractionTargetEntity(ent, false, false) || !ent.valid()) {
+                if (!nat::getPlayerInteractionTargetEntity(ent, true, false) || !ent.valid()) {
+                    nat::getPlayerTargetEntity(ent);
+                }
+            }
+            if (ent.valid() && ent != player && nat::doesEntityExist(ent) &&
+                nat::isEntityVisible(ent) && safety::isAdultLivingHumanPed(ent)) {
+                const Vector3 cPos = nat::getEntityCoords(ent);
+                const float dx = cPos.x - pPos.x;
+                const float dy = cPos.y - pPos.y;
+                const float dz = cPos.z - pPos.z;
+                const float d  = std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (d <= maxD) {
+                    found  = true;
+                    ped    = ent;
+                    dist   = d;
+                    female = vicepeds::isPedFemaleSmart(ent);
+                }
+            }
+        }
+    }
+
+    g_hasFocusedNpc    = found;
+    g_focusedNpc       = found ? ped : Ped{};
+    g_focusedNpcDist   = found ? dist : 0.0f;
+    g_focusedNpcFemale = found ? female : true;
+}
+
+static void syncContactsToPhone() {
+    phone_ui::PhoneUiBridge::instance().syncContacts(
+        g_contacts.entries(),
+        g_companion.isActive() ? g_companion.contactId() : 0u,
+        g_companion.isActive() ? g_companion.displayName() : std::string{});
+}
+
+static void performInstantInvite(uint64_t nowMs) {
+    if (g_thread.isActive() || g_ui.isMenuOpen()) return;
+    if (phone_ui::PhoneUiBridge::instance().isPhoneActive()) return;
+
+    pollFocusedNpcPrompt();
+    if (!g_hasFocusedNpc || !g_focusedNpc.valid()) return;
+    const Ped targetPed = g_focusedNpc;
+    if (!safety::isAdultLivingHumanPed(targetPed)) return;
+
+    // 1. Capture 1:1 MetaPed Look + outfit + expressions + gender/model for persistent ContactsStore
+    SavedCharacter sc{};
+    const bool captured = capturePedCharacter1to1(targetPed, g_cfg.defaultFemale, g_cfg.defaultMale, "", sc);
+    if (!captured || sc.modelKey == 0) {
+        sc.modelKey  = nat::getEntityModel(targetPed);
+        sc.isFemale  = vicepeds::isPedFemaleSmart(targetPed);
+        sc.femaleApp = g_cfg.defaultFemale;
+        sc.maleApp   = g_cfg.defaultMale;
+    }
+    const uint32_t existingId = g_companion.isCompanionPed(targetPed) ? g_companion.contactId() : 0u;
+    const ContactUpsertResult up = g_contacts.upsertFromCapture(std::move(sc), existingId);
+    const ContactEntry* saved = (up.id != 0) ? g_contacts.findById(up.id) : nullptr;
+    const std::string displayName = saved ? saved->character.name
+                                          : i18n::tr(g_focusedNpcFemale ? i18n::Str::GenderFemale : i18n::Str::GenderMale);
+    const bool isFemale = saved ? saved->character.isFemale : g_focusedNpcFemale;
+
+    // 2. Immediately adopt live NPC as active companion (zero flirting minigame / zero rejection)
+    if (g_companion.adopt(targetPed, up.id, displayName, isFemale, /*spawnedByUs=*/false, nowMs)) {
+        syncContactsToPhone();
+        phone_ui::PhoneUiBridge::instance().playConfirmSound();
+        char msg[192];
+        std::snprintf(msg, sizeof(msg), i18n::tr(i18n::Str::MsgCompanionJoinedFmt), displayName.c_str());
+        setBanner(msg, 3400ULL, true);
+        logf("InstantInvite: adopted companion '%s' (contactId=%u updated=%d pieces=%zu)",
+             displayName.c_str(), up.id, up.updated ? 1 : 0,
+             saved ? saved->character.pieces.size() : size_t{0});
+        g_viewDirty = true;
+    }
+}
+
+static void onPhoneSummonContact(uint32_t contactId) {
+    static ULONGLONG s_lastPhoneSummonMs = 0;
+    const ULONGLONG nowMs = GetTickCount64();
+    if (nowMs - s_lastPhoneSummonMs < 750ULL) return;
+    s_lastPhoneSummonMs = nowMs;
+
+    if (g_thread.isActive()) {
+        setBanner(i18n::tr(i18n::Str::MsgContactSummonErr), 2800ULL, true);
+        return;
+    }
+    const ContactEntry* ce = g_contacts.findById(contactId);
+    if (!ce) {
+        setBanner(i18n::tr(i18n::Str::MsgContactSummonErr), 2800ULL, true);
+        return;
+    }
+    const Ped player = nat::playerPedId();
+    if (!safety::isAdultLivingHumanPed(player)) return;
+
+    float headingDeg = 0.0f;
+    const Vector3 spawnPos = CompanionController::computeSafeSummonPos(player, headingDeg);
+    const float headingRad = headingDeg * 0.0174532925f;
+
+    Ped newPed{};
+    if (!spawnSavedCharacter1to1(ce->character, spawnPos, headingRad, newPed) || !newPed.valid()) {
+        setBanner(i18n::tr(i18n::Str::MsgContactSummonErr), 3200ULL, true);
+        return;
+    }
+
+    if (g_companion.adopt(newPed, ce->id, ce->character.name, ce->character.isFemale, /*spawnedByUs=*/true, nowMs)) {
+        g_contacts.markSummoned(ce->id);
+        syncContactsToPhone();
+        char msg[192];
+        std::snprintf(msg, sizeof(msg), i18n::tr(i18n::Str::MsgContactSummonedFmt), ce->character.name.c_str());
+        setBanner(msg, 3400ULL, true);
+        logf("PhoneSummon: summoned 1:1 contact '%s' (id=%u pieces=%zu)",
+             ce->character.name.c_str(), ce->id, ce->character.pieces.size());
+        g_viewDirty = true;
+    } else {
+        setBanner(i18n::tr(i18n::Str::MsgContactSummonErr), 3200ULL, true);
+    }
+}
+
+static void onPhoneDismissCompanion() {
+    if (!g_companion.isActive()) return;
+    const std::string name = g_companion.displayName();
+    if (g_companion.dismiss(true)) {
+        syncContactsToPhone();
+        char msg[192];
+        std::snprintf(msg, sizeof(msg), i18n::tr(i18n::Str::MsgCompanionDismissedFmt), name.c_str());
+        setBanner(msg, 3000ULL, true);
+        logf("PhoneDismiss: dismissed companion '%s'", name.c_str());
+        g_viewDirty = true;
+    }
+}
+
+static void onPhoneDeleteArmed(uint32_t contactId) {
+    const ContactEntry* ce = g_contacts.findById(contactId);
+    char msg[192];
+    if (ce) {
+        std::snprintf(msg, sizeof(msg), "%s — %s",
+                      i18n::tr(i18n::Str::PhoneConfirmDelete), ce->character.name.c_str());
+    } else {
+        std::snprintf(msg, sizeof(msg), "%s", i18n::tr(i18n::Str::PhoneConfirmDelete));
+    }
+    setBanner(msg, 3800ULL, true);
+    g_viewDirty = true;
+}
+
+static void onPhoneDeleteContact(uint32_t contactId) {
+    const ContactEntry* ce = g_contacts.findById(contactId);
+    if (!ce) return;
+    const std::string name = ce->character.name;
+    if (g_companion.isActive() && g_companion.contactId() == contactId) {
+        g_companion.dismiss(true);
+    }
+    if (g_contacts.removeById(contactId)) {
+        syncContactsToPhone();
+        char msg[192];
+        std::snprintf(msg, sizeof(msg), i18n::tr(i18n::Str::MsgContactDeletedFmt), name.c_str());
+        setBanner(msg, 3000ULL, true);
+        logf("PhoneDelete: deleted contact '%s' (id=%u)", name.c_str(), contactId);
+        g_viewDirty = true;
+    }
 }
 
 static void refreshNearestAdultNpc(float maxRadius = 12.0f) {
@@ -2453,6 +2670,10 @@ static void togglePhotoModeFreeze() {
 
 static void applyAllConfigToEngines() {
     i18n::applyConfigLanguage(g_cfg.language);
+#if !defined(OSTIM_PENGVIN)
+    phone_ui::PhoneUiBridge::instance().refreshLocalizedTexts();
+    g_nativeInvitePrompt.markTextDirty();
+#endif
     g_keys.loadFrom(g_cfg);
     g_thread.applyConfig(g_cfg);
     g_skelMgr.setTransitionBlendSec(g_cfg.transitionBlendSec);
@@ -3933,6 +4154,8 @@ static void processUiCommands() {
                 g_cfg.showExcitementBars          = p.showExcitementBars;
                 g_cfg.matchBarColorToGender       = p.matchBarColorToGender;
                 g_cfg.showKeyHints                = p.showKeyHints;
+                g_cfg.showInstantInvitePrompt     = p.showInstantInvitePrompt;
+                g_cfg.instantInvitePromptAction   = native_prompt::clampPresetIndex(p.instantInvitePromptAction);
 
                 // Gamepad / Controller
                 g_cfg.gamepadEnabled          = p.gamepadEnabled;
@@ -3976,8 +4199,8 @@ static void processUiCommands() {
                 g_cfg.keyPullout      = p.keyPullout;
                 g_cfg.keyToggleHud    = p.keyToggleHud;
                 g_cfg.keyHideAllUi    = p.keyHideAllUi;
-                g_cfg.keyPhotoMode    = p.keyPhotoMode;
-                g_cfg.keyAutoLight    = p.keyAutoLight;
+                g_cfg.keyPhotoMode     = p.keyPhotoMode;
+                g_cfg.keyAutoLight     = p.keyAutoLight;
 
                 applyAllConfigToEngines();
 
@@ -4916,6 +5139,8 @@ static void publishUiViewState() {
                                 : "";
     v.nearbyAdultNpcCount = g_nearbyAdultNpcCount;
 
+    v.activeCompanionName       = g_companion.isActive() ? g_companion.displayName() : std::string{};
+
     v.freeCamActive    = g_freeCam.isActive();
     v.cinematicCamMode = static_cast<int>(g_cineCam.mode());
     v.cinematicPovIdx  = g_cineCam.povActorIdx();
@@ -5269,8 +5494,8 @@ static void onKey(DWORD key, WORD /*repeats*/, BYTE scanCode, BOOL isExtended,
     const DWORD kToggleHud    = g_keys.toggleHud.load(std::memory_order_relaxed);
     const DWORD kCinematicCam = g_keys.cinematicCam.load(std::memory_order_relaxed);
     const DWORD kHideAllUi    = g_keys.hideAllUi.load(std::memory_order_relaxed);
-    const DWORD kPhotoMode    = g_keys.photoMode.load(std::memory_order_relaxed);
-    const DWORD kAutoLight    = g_keys.autoLight.load(std::memory_order_relaxed);
+    const DWORD kPhotoMode     = g_keys.photoMode.load(std::memory_order_relaxed);
+    const DWORD kAutoLight     = g_keys.autoLight.load(std::memory_order_relaxed);
 
     // ---- 0b. Master Hide/Show ALL UI key (default 'H'; works even when a menu is open) ----
     if (!isUpNow && !wasDownBefore && kHideAllUi != 0 && key == kHideAllUi &&
@@ -5488,6 +5713,10 @@ static void refreshDetectedLanguageFromGame() {
         g_lastGtaLangVal = rawVal;
         const i18n::Lang det = i18n::initDetectedLanguage(rawVal, ok);
         const i18n::Lang act = i18n::applyConfigLanguage(g_cfg.language);
+#if !defined(OSTIM_PENGVIN)
+        phone_ui::PhoneUiBridge::instance().refreshLocalizedTexts();
+        g_nativeInvitePrompt.markTextDirty();
+#endif
         logf("Localization: gtaVal=0x%08X (ok=%d) detected=%s cfg='%s' active=%s",
              rawVal, ok ? 1 : 0, i18n::langCode(det), g_cfg.language, i18n::langCode(act));
         g_viewDirty = true;
@@ -6222,6 +6451,26 @@ static void scriptMainImpl() {
     loadPersistedBodyMorphs(bodyMorphsPath);
     logf("BodyMorphsStore: loaded %zu persisted model preset(s) from '%s'",
          persistedBodyMorphCount(), bodyMorphsPath.c_str());
+
+    const std::string contactsPath = (!g_cfg.dataDir.empty() ? pjoin(g_cfg.dataDir, "contacts.ini")
+                                                             : pjoin(g_dllDir, "contacts.ini"));
+    g_contacts.load(contactsPath);
+    logf("ContactsStore: loaded %zu contacts from '%s'", g_contacts.count(), contactsPath.c_str());
+
+#if !defined(OSTIM_PENGVIN)
+    if (g_engineReady) {
+        phone_ui::HostCallbacks pcb{};
+        pcb.onSummonContact    = &onPhoneSummonContact;
+        pcb.onDismissCompanion = &onPhoneDismissCompanion;
+        pcb.onDeleteContact    = &onPhoneDeleteContact;
+        pcb.onDeleteArmed      = &onPhoneDeleteArmed;
+        pcb.onStateChanged     = []() { g_viewDirty = true; };
+        phone_ui::PhoneUiBridge::instance().setCallbacks(pcb);
+        phone_ui::PhoneUiBridge::instance().install(gameBase, &logLine);
+        syncContactsToPhone();
+        g_nativeInvitePrompt.init(&logLine);
+    }
+#endif
 
     const std::string castPresetsPath = (!g_cfg.dataDir.empty() ? pjoin(g_cfg.dataDir, "scene_cast_presets.ini")
                                                                 : pjoin(g_dllDir, "scene_cast_presets.ini"));
@@ -7242,6 +7491,29 @@ static void scriptMainImpl() {
             lastNpcScanMs = nowMs;
             g_viewDirty   = true;
         }
+        // Poll RMB / LT interactive NPC focus every frame for instant native prompt docking
+        pollFocusedNpcPrompt();
+
+        // ---- 8b. Tick Companion AI, Native Smartphone App & Native GTA VI Instant Invite Prompt ----
+        if (g_companion.tick(nowMs, g_thread.isActive())) {
+            setBanner(i18n::tr(i18n::Str::MsgCompanionLost), 2800ULL, true);
+            syncContactsToPhone();
+            g_viewDirty = true;
+        }
+        phone_ui::PhoneUiBridge::instance().tick(nowMs);
+#if !defined(OSTIM_PENGVIN)
+        {
+            const bool phoneActive = phone_ui::PhoneUiBridge::instance().isPhoneActive();
+            const bool inviteEligible = g_hasFocusedNpc && g_focusedNpc.valid() &&
+                                        !g_companion.isCompanionPed(g_focusedNpc) &&
+                                        !g_thread.isActive() && !g_ui.isMenuOpen() && !phoneActive;
+            if (g_nativeInvitePrompt.update(g_cfg.showInstantInvitePrompt,
+                                            g_cfg.instantInvitePromptAction,
+                                            inviteEligible, nowMs)) {
+                performInstantInvite(nowMs);
+            }
+        }
+#endif
 
         // ---- 9. Publish thread-safe UiViewState to uiScriptMain (20 Hz active / 4 Hz idle) ----
         const ULONGLONG uiInterval = (g_thread.isActive() || g_ui.isMenuOpen()) ? 50ULL : 250ULL;
@@ -7253,6 +7525,10 @@ static void scriptMainImpl() {
     }
 
     // Graceful fiber-side cleanup if loop exits before DLL_PROCESS_DETACH
+#if !defined(OSTIM_PENGVIN)
+    g_nativeInvitePrompt.shutdown();
+#endif
+    g_companion.shutdown();
     stopActiveScene(g_cfg.redressOnEnd);
     tickWantedSuppression(false, 0);
     if (g_scriptedSceneCamMode) {
@@ -7322,6 +7598,7 @@ extern "C" void ostim_pengvin_detach(void* modHandle, bool processTerminating) {
     SetEnvironmentVariableA("__OSTIMGTA_MENU_OPEN", "0");
     SetEnvironmentVariableA("__OSTIMGTA_SCENE_ACTIVE", "0");
     if (ostim::cam_hook::isInstalled()) ostim::cam_hook::shutdown(ostim::skel::g_base, processTerminating);
+    ostim::phone_ui::PhoneUiBridge::instance().shutdown(ostim::skel::g_base, processTerminating);
     ostim::cloth::shutdown(ostim::skel::g_base, processTerminating);
     ostim::hair_fix::shutdown(ostim::skel::g_base, processTerminating);
     ostim::smh::shutdown(ostim::skel::g_base, processTerminating);
@@ -7352,6 +7629,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved) {
         SetEnvironmentVariableA("__OSTIMGTA_MENU_OPEN", "0");
         SetEnvironmentVariableA("__OSTIMGTA_SCENE_ACTIVE", "0");
         ostim::cam_hook::shutdown(ostim::skel::g_base, processTerminating);
+        ostim::phone_ui::PhoneUiBridge::instance().shutdown(ostim::skel::g_base, processTerminating);
 #if !defined(OSTIM_PENGVIN)
         ostim::ocum_gfx::D3D12FluidRenderer::instance().shutdown(processTerminating);
 #endif
