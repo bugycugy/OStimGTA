@@ -41,6 +41,7 @@ python -m PyInstaller ^
     --workpath "%TOOLS_DIR%\build\%EXE_NAME%_work" ^
     --specpath "%TOOLS_DIR%\build" ^
     !LOCAL_ARGS! ^
+    --hidden-import launcher_i18n ^
     --hidden-import inspect_hkx ^
     --hidden-import oanim_writer ^
     --hidden-import ostim_retarget ^

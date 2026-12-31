@@ -104,6 +104,7 @@ REQUIRED_DISTS = [
 
 TOOL_SCRIPTS = [
     "launcher.py",
+    "launcher_i18n.py",
     "convert_ostim.py",
     "ostim_retarget.py",
     "bsa_extract.py",

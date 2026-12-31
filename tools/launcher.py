@@ -3,7 +3,7 @@
 OStimGTA Standalone GUI Installer & Pack Manager (tkinter, dark OStim theme).
 
 Features:
-  - Bilingual RU / EN UI (auto-detected from Windows locale + instant toggle).
+  - 12-language UI (EN, FR, DE, IT, ES, PT, PL, RU, KO, JA, ZH-CN, ZH-TW; auto-detected + dropdown).
   - Auto-detects VODKA / Larp / VIctory mods folder, ViceHook.dll, and OStimGTA.asi.
   - Built-in OStimNG base (GPL-3.0) + universal importer for any GitHub repo or local .zip/.7z OStim pack.
   - Preserves existing installed packs on OStimGTA.asi updates and auto-bakes contact_tracks.bin.
@@ -65,6 +65,10 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
+try:
+    import launcher_i18n  # noqa: E402
+except ImportError:
+    from tools import launcher_i18n  # type: ignore  # noqa: E402
 try:
     import convert_ostim  # noqa: E402
 except ImportError:
@@ -1071,289 +1075,10 @@ def install_voice_pack_from_dir(
 
 
 # ---------------------------------------------------------------------------
-# Bilingual Strings (RU / EN)
+# 12-Language Localization (delegated to launcher_i18n.py)
 # ---------------------------------------------------------------------------
 
-STRINGS: Dict[str, Dict[str, str]] = {
-    "ru": {
-        "subtitle": "Установщик и менеджер паков анимаций для GTA (VODKA / Larp / VIctory)",
-        "lang_btn": "EN",
-        "sec_mods": "1. Папка модов (ViceHook mods\\ или VISE plugins\\)",
-        "browse": "Обзор…",
-        "open_folder": "Открыть папку",
-        "vh_found": "ViceHook.dll найден",
-        "vise_found": "VISE + ViceHook.dll найден",
-        "vise_root_warn": "Указана корневая папка VISE — нужна подпапка plugins\\",
-        "mods_root_warn": "Указана корневая папка — нужна подпапка mods\\",
-        "vh_missing": "ViceHook.dll / VISE не найден",
-        "vh_download": "Скачать ViceHook ↗",
-        "asi_install_cb": "Установить / обновить OStimGTA.asi",
-        "asi_checking": "Проверка обновлений OStimGTA.asi…",
-        "asi_gh_available": "Доступен v{ver} (GitHub)",
-        "asi_gh_current": "Актуален v{ver} (GitHub)",
-        "asi_local_only": "GitHub недоступен — будет использован OStimGTA.asi рядом с установщиком",
-        "asi_unavailable": "GitHub недоступен, OStimGTA.asi рядом с установщиком нет",
-        "asi_found_in_mods": "OStimGTA.asi уже в папке модов",
-        "reconvert_cb": "Переконвертировать заново",
-        "sec_packs": "2. Паки анимаций",
-        "preset_base": "База (1 клик, ~10 сек)",
-        "preset_rec": "Рекомендуемый",
-        "preset_all": "Выбрать все GitHub-паки",
-        "col_pack": "Пак",
-        "col_scenes": "Сцены",
-        "col_anims": "Анимации",
-        "col_size": "Размер",
-        "col_source": "Источник",
-        "col_status": "Статус",
-        "badge_gh": "GitHub 1-Click",
-        "badge_local": "Локальный ZIP",
-        "badge_manual": "Nexus / ZIP",
-        "status_installed": "Установлен",
-        "status_not_installed": "Не установлен",
-        "btn_pick_zip": ".zip/.7z",
-        "btn_page": "↗",
-        "tip_pick_zip": "Указать локальный архив или пак (.zip / .7z / .package / .var / .bvh)",
-        "tip_page": "Открыть страницу мода",
-        "tier1": "Открытые лицензии — спасибо авторам за открытость! ♥",
-        "tier1_sub": "Авторы разрешили свободно переносить свою работу. Кнопка git копирует ссылку для установки.",
-        "tier2": "Без лицензии — все права у авторов",
-        "tier2_sub": "Разрешения на перенос нет, но и прямого запрета нет.",
-        "tier3": "Авторы против использования вне Skyrim",
-        "tier3_sub": "Лицензия добавлена 5 декабря 2026 года: авторы разрешают только Skyrim.",
-        "tier4": "Авторы явно запретили портирование",
-        "tier4_sub": "Авторы попросили не переносить свои анимации в другие игры.",
-        "tier_imported": "Добавлены вами по ссылке",
-        "tier_imported_sub": "Импортированы универсальным импортёром.",
-        "btn_git_install": "⎇ git · для установки",
-        "btn_git_read": "⎇ git · для ознакомления",
-        "btn_nexus_install": "↗ Nexus · для установки",
-        "btn_nexus_read": "↗ Nexus · для ознакомления",
-        "btn_wicked_install": "↗ WickedCC · для установки",
-        "btn_wicked_read": "↗ WickedCC · для ознакомления",
-        "tip_git_read": "Скопировать ссылку на GitHub",
-        "tip_nexus_read": "Скопировать ссылку на Nexus Mods",
-        "tip_wicked_read": "Скопировать ссылку на WickedCC (Sims 4 WW)",
-        "tip_move_up": "Выше: при совпадении сцен или анимаций приоритет у пака выше",
-        "tip_move_down": "Ниже",
-        "tip_remove_pack": "Удалить пак из списка и из папки игры",
-        "confirm_remove_title": "Удалить пак?",
-        "confirm_remove_body": "Удалить пак «{name}» из списка импортированных, удалить его сцены из папки игры (mods\\OStimGTA\\data\\scenes\\{pid}) и очистить его кэш?",
-        "pack_removed": "Пак «{name}» удалён.",
-        "link_copied": "Ссылка скопирована: {url}",
-        "imp_label": "Импорт по ссылке на GitHub:",
-        "imp_do": "Импортировать",
-        "imp_archive": "Из файла (.zip/.7z/.package/.var/.bvh)…",
-        "imp_bad_url": "Это не похоже на ссылку на репозиторий GitHub.",
-        "imp_not_found": "Репозиторий {repo} не найден или GitHub недоступен.",
-        "imp_not_ostim": "{repo}: не найдено анимаций (OStim .hkx, Sims 4 WW .package или VaM .var/.bvh).",
-        "imp_base_already": "OStimNG База уже встроена и устанавливается автоматически.",
-        "confirm_legacy_title": "Обнаружены паки от прошлой версии",
-        "confirm_legacy_body": "В папке OStimGTA найдены уже установленные паки от прошлой версии:\n{packs}\n\nПолная конвертация пересоберёт папку только из базы OStimNG и паков из раздела «Добавлены вами» (старые паки будут заменены — их можно заново импортировать по ссылке или из архива).\n\nЕсли вы хотите просто обновить OStimGTA.asi и сохранить старые паки — нажмите «Нет» и снимите галочку «Переконвертировать с нуля».\n\nПродолжить пересборку?",
-        "status_queued": "К установке",
-        "status_not_imported": "Не импортирован",
-        "summary_fmt": "Паков в установке: {n}  •  ~{scenes:,} сцен",
-        "sec_install": "3. Установка и прогресс",
-        "btn_install": "Установить / Обновить",
-        "btn_cancel": "Отмена",
-        "btn_clear_cache": "Очистить кэш ({size})",
-        "asi_hash_mismatch": "Ошибка проверки SHA-256 OStimGTA.asi!",
-        "status_asi_only_done": "Готово! OStimGTA.asi обновлён (паки уже установлены)",
-        "status_asi_only_current": "Готово! OStimGTA.asi уже актуален (паки уже установлены)",
-        "status_ready": "Готово. Нажмите «Установить / Обновить».",
-        "status_cancelling": "Отмена операции…",
-        "status_cancelled": "Установка отменена.",
-        "status_done": "Готово! Установлено сцен: {scenes:,} за {sec:.1f} сек.",
-        "status_error": "Ошибка: {err}",
-        "log_show": "Показать лог ▾",
-        "log_hide": "Скрыть лог ▴",
-        "confirm_clear_title": "Очистить кэш?",
-        "confirm_clear_body": "Удалить все скачанные и распакованные исходники паков из:\n{path}\n\nУже установленные моды в папке mods\\ затронуты не будут.",
-        "cache_cleared": "Кэш скачиваний очищен.",
-        "err_no_mods_dir": "Укажите корректную папку модов.",
-        "dl_status": "Скачивание {name}: {done:.1f} / {tot} ({speed:.1f} МБ/с)",
-        "dl_status_unk": "Скачивание {name}: {done:.1f} МБ ({speed:.1f} МБ/с)",
-        "extract_status": "Распаковка {name}: {cur} / {tot}",
-        "convert_status": "Конвертация: {msg}",
-        "select_archive_title": "Выберите архив .zip или .7z для пака {pack}",
-        "select_mods_title": "Выберите папку mods (VODKA / Larp / VIctory)",
-        "done_dialog_title": "Установка завершена",
-        "done_dialog_body": "OStimGTA успешно установлен!\n\nПапка: {out}\nСцен: {scenes:,}\nВремя: {sec:.1f} сек.",
-        "btn_support": "♥ Поблагодарить",
-        "tip_support": "Поддержать разработку OStimGTA (Tribute)",
-        "support_title": "Поблагодарить автора ♥",
-        "support_desc": "Если вам нравится OStimGTA, вы можете поддержать разработку через Tribute:",
-        "support_open": "Открыть Tribute ↗",
-        "support_copy": "Копировать",
-        "support_copied": "Скопировано ✓",
-        "support_close": "Закрыть",
-        "support_switch_to_en": "Зарубежная карта? Переключить на EN-ссылку",
-        "support_switch_to_ru": "Карта РФ (₽)? Переключить на RU-ссылку",
-        "tab_anims": "Анимации",
-        "tab_audio": "Аудио и голоса",
-        "audio_imp_label": "Импорт голосового пака (GitHub):",
-        "audio_imp_archive": "Из архива (.zip/.7z/.bsa/.wav)…",
-        "audio_open_voices": "Папка voices ↗",
-        "audio_tier_installed": "Установленные голосовые паки (sounds\\voices\\)",
-        "audio_tier_installed_sub": "Выбираются в игре: Настройки → Аудио и мимика → Голосовой пак (жен./муж.). Аудио-липсинк работает автоматически.",
-        "audio_tier_gh": "Открытые аудио-репозитории (GitHub · 1 клик)",
-        "audio_tier_gh_sub": "Нажмите «Установить» — установщик сам скачает и сконвертирует пак в sounds\\voices\\.",
-        "audio_tier_pop": "Популярные голосовые и звуковые паки (Nexus Mods / LoversLab)",
-        "audio_tier_pop_sub": "Скачайте архив со страницы мода и нажмите «Из архива…» — установщик сам разложит WAV (и распакует BSA / конвертирует MP3, OGG, XWM, FUZ при наличии ffmpeg).",
-        "audio_default_name": "OStimNG Базовая озвучка (по умолчанию)",
-        "audio_default_note": "Встроенные стоны, оргазмы и фоли-эффекты OStimGTA",
-        "audio_clips_fmt": "Ж: {f}  •  М: {m}  •  Всего: {tot} WAV",
-        "audio_btn_install": "⬇ Установить",
-        "audio_btn_open": "↗ Открыть страницу",
-        "audio_tip_open": "Открыть страницу пака в браузере",
-        "audio_tip_remove": "Удалить голосовой пак из sounds\\voices\\",
-        "audio_confirm_remove_title": "Удалить голосовой пак?",
-        "audio_confirm_remove_body": "Удалить голосовой пак «{name}» из папки игры (mods\\OStimGTA\\sounds\\voices\\{name})?",
-        "audio_removed": "Голосовой пак «{name}» удалён.",
-        "audio_import_ok": "Голосовой пак «{name}» установлен ({count} WAV).",
-        "audio_import_ok_skip": "Голосовой пак «{name}» установлен ({count} WAV, пропущено {skipped} без ffmpeg).",
-        "audio_import_empty": "{name}: не найдено подходящих аудиофайлов (.wav/.mp3/.ogg/.xwm/.fuz).",
-        "audio_import_need_ffmpeg": "{name}: найдены только не-WAV файлы ({skipped} шт.), а ffmpeg не установлен. Установите ffmpeg в PATH или используйте .wav.",
-    },
-    "en": {
-        "subtitle": "Animation Pack Installer & Manager for GTA (VODKA / Larp / VIctory)",
-        "lang_btn": "RU",
-        "sec_mods": "1. Mods Folder (ViceHook mods\\ or VISE plugins\\)",
-        "browse": "Browse…",
-        "open_folder": "Open Folder",
-        "vh_found": "ViceHook.dll found",
-        "vise_found": "VISE + ViceHook.dll found",
-        "vise_root_warn": "VISE root folder selected — use plugins\\ subfolder",
-        "mods_root_warn": "Root folder selected — use mods\\ subfolder",
-        "vh_missing": "ViceHook.dll / VISE not found",
-        "vh_download": "Download ViceHook ↗",
-        "asi_install_cb": "Install / update OStimGTA.asi",
-        "asi_checking": "Checking for OStimGTA.asi updates…",
-        "asi_gh_available": "Available v{ver} (GitHub)",
-        "asi_gh_current": "Up to date v{ver} (GitHub)",
-        "asi_local_only": "GitHub unreachable — bundled OStimGTA.asi will be used",
-        "asi_unavailable": "GitHub unreachable and no bundled OStimGTA.asi",
-        "asi_found_in_mods": "OStimGTA.asi is already in mods folder",
-        "reconvert_cb": "Re-convert from scratch",
-        "sec_packs": "2. Animation Packs",
-        "preset_base": "Base (1-Click, ~10s)",
-        "preset_rec": "Recommended",
-        "preset_all": "Select All GitHub Packs",
-        "col_pack": "Pack",
-        "col_scenes": "Scenes",
-        "col_anims": "Animations",
-        "col_size": "Size",
-        "col_source": "Source",
-        "col_status": "Status",
-        "badge_gh": "GitHub 1-Click",
-        "badge_local": "Local ZIP",
-        "badge_manual": "Nexus / ZIP",
-        "status_installed": "Installed",
-        "status_not_installed": "Not installed",
-        "btn_pick_zip": ".zip/.7z",
-        "btn_page": "↗",
-        "tip_pick_zip": "Pick a local pack (.zip / .7z / .package / .var / .bvh)",
-        "tip_page": "Open mod page in browser",
-        "tier1": "Open licences — thank you to the authors for being open! ♥",
-        "tier1_sub": "The authors allow their work to be ported freely. The git button copies the link for installing.",
-        "tier2": "No licence — all rights stay with the authors",
-        "tier2_sub": "No permission to port, but no explicit ban either.",
-        "tier3": "Authors object to use outside Skyrim",
-        "tier3_sub": "Licence added on 5 December 2026: the authors allow Skyrim only.",
-        "tier4": "Authors explicitly forbid porting",
-        "tier4_sub": "The authors asked not to port their animations to other games.",
-        "tier_imported": "Added by you via link",
-        "tier_imported_sub": "Imported with the universal importer.",
-        "btn_git_install": "⎇ git · to install",
-        "btn_git_read": "⎇ git · to read",
-        "btn_nexus_install": "↗ Nexus · to install",
-        "btn_nexus_read": "↗ Nexus · to read",
-        "btn_wicked_install": "↗ WickedCC · to install",
-        "btn_wicked_read": "↗ WickedCC · to read",
-        "tip_git_read": "Copy the GitHub link",
-        "tip_nexus_read": "Copy the Nexus Mods link",
-        "tip_wicked_read": "Copy the WickedCC link (Sims 4 WW)",
-        "tip_move_up": "Up: when scenes or animations overlap, the pack higher in the list wins",
-        "tip_move_down": "Down",
-        "tip_remove_pack": "Remove pack from list and game folder",
-        "confirm_remove_title": "Remove pack?",
-        "confirm_remove_body": "Remove \"{name}\" from your imported list, delete its scenes from the game folder (mods\\OStimGTA\\data\\scenes\\{pid}), and clear its download cache?",
-        "pack_removed": "Pack \"{name}\" removed.",
-        "link_copied": "Link copied: {url}",
-        "imp_label": "Import from a GitHub link:",
-        "imp_do": "Import",
-        "imp_archive": "From file (.zip/.7z/.package/.var/.bvh)…",
-        "imp_bad_url": "That does not look like a GitHub repository link.",
-        "imp_not_found": "Repository {repo} not found, or GitHub is unreachable.",
-        "imp_not_ostim": "{repo}: no supported animations found (OStim .hkx, Sims 4 WW .package, or VaM .var/.bvh).",
-        "imp_base_already": "OStimNG Base is already built in and installed automatically.",
-        "confirm_legacy_title": "Existing packs from previous version",
-        "confirm_legacy_body": "Packs from a previous installation were found in OStimGTA:\n{packs}\n\nA full conversion rebuilds the folder using only OStimNG Base and packs listed under \"Added by you\" (older packs will be replaced — you can re-import them via link or archive).\n\nTo just update OStimGTA.asi and keep your existing packs, click No and uncheck \"Re-convert from scratch\".\n\nContinue rebuilding?",
-        "status_queued": "Queued",
-        "status_not_imported": "Not imported",
-        "summary_fmt": "Packs in the install: {n}  •  ~{scenes:,} scenes",
-        "sec_install": "3. Install & Progress",
-        "btn_install": "Install / Update",
-        "btn_cancel": "Cancel",
-        "btn_clear_cache": "Clear Cache ({size})",
-        "asi_hash_mismatch": "OStimGTA.asi SHA-256 verification failed!",
-        "status_asi_only_done": "Done! OStimGTA.asi updated (packs already installed)",
-        "status_asi_only_current": "Done! OStimGTA.asi is already up to date (packs already installed)",
-        "status_ready": "Ready. Click Install / Update.",
-        "status_cancelling": "Cancelling…",
-        "status_cancelled": "Installation cancelled.",
-        "status_done": "Done! Installed {scenes:,} scenes in {sec:.1f}s.",
-        "status_error": "Error: {err}",
-        "log_show": "Show Log ▾",
-        "log_hide": "Hide Log ▴",
-        "confirm_clear_title": "Clear Download Cache?",
-        "confirm_clear_body": "Delete all cached downloads and extracted source archives from:\n{path}\n\nInstalled files in your mods\\ folder will NOT be touched.",
-        "cache_cleared": "Download cache cleared.",
-        "err_no_mods_dir": "Please specify a valid mods folder.",
-        "dl_status": "Downloading {name}: {done:.1f} / {tot} ({speed:.1f} MB/s)",
-        "dl_status_unk": "Downloading {name}: {done:.1f} MB ({speed:.1f} MB/s)",
-        "extract_status": "Extracting {name}: {cur} / {tot}",
-        "convert_status": "Converting: {msg}",
-        "select_archive_title": "Select .zip or .7z archive for {pack}",
-        "select_mods_title": "Select mods folder (VODKA / Larp / VIctory)",
-        "done_dialog_title": "Installation Complete",
-        "done_dialog_body": "OStimGTA installed successfully!\n\nFolder: {out}\nScenes: {scenes:,}\nTime: {sec:.1f}s",
-        "btn_support": "♥ Support",
-        "tip_support": "Support OStimGTA development (Tribute)",
-        "support_title": "Support the Author ♥",
-        "support_desc": "If you enjoy OStimGTA, you can support development via Tribute:",
-        "support_open": "Open Tribute ↗",
-        "support_copy": "Copy Link",
-        "support_copied": "Copied ✓",
-        "support_close": "Close",
-        "support_switch_to_en": "International card? Switch to EN link",
-        "support_switch_to_ru": "Russian card (₽)? Switch to RU link",
-        "tab_anims": "Animations",
-        "tab_audio": "Audio & Voices",
-        "audio_imp_label": "Import voice pack (GitHub):",
-        "audio_imp_archive": "From archive (.zip/.7z/.bsa/.wav)…",
-        "audio_open_voices": "Voices folder ↗",
-        "audio_tier_installed": "Installed Voice Packs (sounds\\voices\\)",
-        "audio_tier_installed_sub": "Select in-game: Settings → Audio & Facial → Female/Male Voice Pack. Real-time Audio Lip-Sync works automatically.",
-        "audio_tier_gh": "Open-Source Audio Repositories (GitHub · 1-Click)",
-        "audio_tier_gh_sub": "Click Install to automatically download and convert the pack into sounds\\voices\\.",
-        "audio_tier_pop": "Popular Voice & Sound Packs (Nexus Mods / LoversLab)",
-        "audio_tier_pop_sub": "Download the archive from the mod page and click «From archive…» — the installer auto-sorts WAVs (and unpacks BSA / converts MP3, OGG, XWM, FUZ if ffmpeg is installed).",
-        "audio_default_name": "OStimNG Base Audio (Default)",
-        "audio_default_note": "Built-in OStimGTA moans, climaxes & stroke foley",
-        "audio_clips_fmt": "F: {f}  •  M: {m}  •  Total: {tot} WAV",
-        "audio_btn_install": "⬇ Install",
-        "audio_btn_open": "↗ Open page",
-        "audio_tip_open": "Open pack page in browser",
-        "audio_tip_remove": "Delete voice pack from sounds\\voices\\",
-        "audio_confirm_remove_title": "Remove voice pack?",
-        "audio_confirm_remove_body": "Delete voice pack \"{name}\" from the game folder (mods\\OStimGTA\\sounds\\voices\\{name})?",
-        "audio_removed": "Voice pack \"{name}\" removed.",
-        "audio_import_ok": "Voice pack \"{name}\" installed ({count} WAV).",
-        "audio_import_ok_skip": "Voice pack \"{name}\" installed ({count} WAV, skipped {skipped} without ffmpeg).",
-        "audio_import_empty": "{name}: no supported audio files found (.wav/.mp3/.ogg/.xwm/.fuz).",
-        "audio_import_need_ffmpeg": "{name}: only non-WAV files found ({skipped}), and ffmpeg is not installed. Add ffmpeg to PATH or use .wav files.",
-    },
-}
+STRINGS: Dict[str, Dict[str, str]] = launcher_i18n.STRINGS
 
 
 # ---------------------------------------------------------------------------
@@ -1361,22 +1086,11 @@ STRINGS: Dict[str, Dict[str, str]] = {
 # ---------------------------------------------------------------------------
 
 def detect_default_language() -> str:
-    """Auto-detect Russian vs English from Windows UI language / Python locale."""
-    if sys.platform == "win32":
-        try:
-            lang_id = ctypes.windll.kernel32.GetUserDefaultUILanguage()
-            # Primary language ID 0x19 = LANG_RUSSIAN
-            if (lang_id & 0x3FF) == 0x19:
-                return "ru"
-        except Exception:
-            pass
-    try:
-        loc = (locale.getlocale()[0] or "").lower()
-        if loc.startswith("ru"):
-            return "ru"
-    except Exception:
-        pass
-    return "en"
+    """Return user's saved installer language, or auto-detect from Windows UI / Python locale."""
+    saved = load_saved_language()
+    if saved:
+        return saved
+    return launcher_i18n.detect_system_language()
 
 
 def enable_windows_dpi_awareness() -> None:
@@ -1407,6 +1121,12 @@ def apply_dark_titlebar(root: tk.Tk) -> None:
 
 class DarkDialogs:
     """Message boxes drawn in the installer's own style (replaces the native Windows ones)."""
+
+    current_lang: str = "en"
+
+    @classmethod
+    def set_lang(cls, lang: str) -> None:
+        cls.current_lang = lang if lang in STRINGS else "en"
 
     @staticmethod
     def _show(title: str, message: str, kind: str, buttons: Tuple[Tuple[str, object], ...]) -> object:
@@ -1459,24 +1179,24 @@ class DarkDialogs:
 
     @classmethod
     def showinfo(cls, title: str, message: str, **_k) -> str:
-        cls._show(title, message, "info", (("OK", "ok"),))
+        cls._show(title, message, "info", ((launcher_i18n.tr(cls.current_lang, "dlg_ok"), "ok"),))
         return "ok"
 
     @classmethod
     def showerror(cls, title: str, message: str, **_k) -> str:
-        cls._show(title, message, "error", (("OK", "ok"),))
+        cls._show(title, message, "error", ((launcher_i18n.tr(cls.current_lang, "dlg_ok"), "ok"),))
         return "ok"
 
     @classmethod
     def showwarning(cls, title: str, message: str, **_k) -> str:
-        cls._show(title, message, "warning", (("OK", "ok"),))
+        cls._show(title, message, "warning", ((launcher_i18n.tr(cls.current_lang, "dlg_ok"), "ok"),))
         return "ok"
 
     @classmethod
     def askyesno(cls, title: str, message: str, **_k) -> bool:
-        ru = any("\u0400" <= ch <= "\u04FF" for ch in message + title)
-        return bool(cls._show(title, message, "question",
-                              (("Да" if ru else "Yes", True), ("Нет" if ru else "No", False))))
+        yes_lbl = launcher_i18n.tr(cls.current_lang, "dlg_yes")
+        no_lbl = launcher_i18n.tr(cls.current_lang, "dlg_no")
+        return bool(cls._show(title, message, "question", ((yes_lbl, True), (no_lbl, False))))
 
 
 messagebox = DarkDialogs  # every dialog in the installer uses the app's style
@@ -1554,6 +1274,39 @@ def resolve_loader_subdir(path: str) -> Tuple[str, Optional[str]]:
 def get_settings_path() -> str:
     local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     return os.path.join(local_app, "OStimGTA_Installer", "settings.json")
+
+
+def load_saved_language() -> str:
+    try:
+        with open(get_settings_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return launcher_i18n.normalize_lang_code(str(data.get("language") or ""))
+    except Exception:
+        pass
+    return ""
+
+
+def save_language(lang_code: str) -> None:
+    norm = launcher_i18n.normalize_lang_code(lang_code)
+    if not norm:
+        return
+    path = get_settings_path()
+    try:
+        data: Dict[str, object] = {}
+        if os.path.isfile(path):
+            with open(path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                data = loaded
+        if data.get("language") == norm:
+            return
+        data["language"] = norm
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 
 def load_last_mods_dir() -> str:
@@ -2663,6 +2416,9 @@ class OStimLauncherApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.lang = detect_default_language()
+        DarkDialogs.set_lang(self.lang)
+        self._lang_popup: Optional[tk.Toplevel] = None
+        self._lang_popup_closed_at: float = 0.0
         self.cache_root = get_cache_root()
         self.bundled_asi = find_bundled_asi()
         self.gh_release: Optional[Dict[str, object]] = None
@@ -2711,8 +2467,10 @@ class OStimLauncherApp:
         threading.Thread(target=self._bg_check_github_release, daemon=True).start()
 
     def tr(self, key: str, **kwargs) -> str:
-        s = STRINGS[self.lang].get(key, key)
-        return s.format(**kwargs) if kwargs else s
+        return launcher_i18n.tr(self.lang, key, **kwargs)
+
+    def _pack_text(self, pack_id: str, field: str, fallback: str = "") -> str:
+        return launcher_i18n.pack_text(self.lang, pack_id, field, fallback)
 
     def _setup_window(self) -> None:
         self.root.title(f"{APP_TITLE} v{APP_VERSION}")
@@ -2893,7 +2651,8 @@ class OStimLauncherApp:
         ToolTip(self.btn_support, lambda: self.tr("tip_support"))
         self.btn_support.pack(side="left", padx=(0, 8))
 
-        self.btn_lang = self._make_btn(hdr_right, "EN", self._toggle_lang, small=True)
+        self.btn_lang = self._make_btn(hdr_right, "", self._toggle_lang_menu, small=True)
+        ToolTip(self.btn_lang, lambda: self.tr("tip_lang"))
         self.btn_lang.pack(side="left")
 
         # ---- Section 1: Mods Folder ----
@@ -3033,13 +2792,13 @@ class OStimLauncherApp:
         self.lbl_col_pack.pack(side="left", fill="x", expand=True)
         tk.Frame(hdr, bg=BG_CARD, width=13).pack(side="right")  # scrollbar
         hdr_git = self._make_btn(hdr, "", lambda: None, small=True)
-        hdr_git.configure(width=24, state="disabled", bg=BG_CARD, relief="flat", cursor="arrow")
+        hdr_git.configure(width=26, state="disabled", bg=BG_CARD, relief="flat", cursor="arrow")
         hdr_git.pack(side="right")
         self.lbl_col_scenes = tk.Label(hdr, text="", bg=BG_CARD, fg=TEXT_SECONDARY, font=("Segoe UI", 9),
-                                       width=8, anchor="e")
+                                       width=9, anchor="e")
         self.lbl_col_scenes.pack(side="right", padx=(4, 8))
         self.lbl_col_anims = tk.Label(hdr, text="", bg=BG_CARD, fg=TEXT_SECONDARY, font=("Segoe UI", 9),
-                                      width=9, anchor="e")
+                                      width=11, anchor="e")
         self.lbl_col_anims.pack(side="right", padx=(4, 0))
 
         # Scrollable list container
@@ -3315,8 +3074,8 @@ class OStimLauncherApp:
                 tk.Label(row, text="●", bg=row_bg, fg=COLOR_GREEN, font=("Segoe UI", 8), width=2).pack(side="left")
                 nb = tk.Frame(row, bg=row_bg)
                 nb.pack(side="left", fill="x", expand=True)
-                title = ap.display_ru if self.lang == "ru" else ap.display_en
-                note = ap.note_ru if self.lang == "ru" else ap.note_en
+                title = self._pack_text(ap.pack_id, "display", ap.display_en)
+                note = self._pack_text(ap.pack_id, "note", ap.note_en)
                 tk.Label(nb, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(fill="x")
                 if note:
                     tk.Label(nb, text=note, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
@@ -3325,7 +3084,7 @@ class OStimLauncherApp:
                     row, self.tr("audio_btn_install"), lambda r=ap.repo: self._audio_install_github_repo(r),
                     small=True, fg=COLOR_GREEN,
                 )
-                btn.configure(width=20)
+                btn.configure(width=22)
                 btn.pack(side="right", padx=(8, 0))
                 ToolTip(btn, lambda u=f"https://github.com/{ap.repo}": u)
                 idx += 1
@@ -3341,9 +3100,9 @@ class OStimLauncherApp:
                 tk.Label(row, text="●", bg=row_bg, fg=COLOR_AMBER, font=("Segoe UI", 8), width=2).pack(side="left")
                 nb = tk.Frame(row, bg=row_bg)
                 nb.pack(side="left", fill="x", expand=True)
-                title = ap.display_ru if self.lang == "ru" else ap.display_en
-                note = ap.note_ru if self.lang == "ru" else ap.note_en
-                tag = ap.tag_ru if self.lang == "ru" else ap.tag_en
+                title = self._pack_text(ap.pack_id, "display", ap.display_en)
+                note = self._pack_text(ap.pack_id, "note", ap.note_en)
+                tag = self._pack_text(ap.pack_id, "tag", ap.tag_en)
                 tk.Label(nb, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(fill="x")
                 if note:
                     tk.Label(nb, text=note, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
@@ -3355,7 +3114,7 @@ class OStimLauncherApp:
                     row, self.tr("audio_btn_open"), lambda u=ap.page_url: webbrowser.open(u),
                     small=True, fg=COLOR_CYAN,
                 )
-                btn.configure(width=20)
+                btn.configure(width=22)
                 btn.pack(side="right")
                 ToolTip(btn, lambda: self.tr("audio_tip_open"))
                 idx += 1
@@ -3429,8 +3188,8 @@ class OStimLauncherApp:
         chosen = filedialog.askopenfilename(
             title=self.tr("audio_imp_archive"),
             filetypes=[
-                ("Audio pack / archive", "*.zip;*.7z;*.rar;*.bsa;*.wav;*.mp3;*.ogg;*.xwm;*.fuz"),
-                ("All files", "*.*"),
+                (self.tr("ft_audio_pack"), "*.zip;*.7z;*.rar;*.bsa;*.wav;*.mp3;*.ogg;*.xwm;*.fuz"),
+                (self.tr("ft_all_files"), "*.*"),
             ],
         )
         if not chosen:
@@ -3617,9 +3376,8 @@ class OStimLauncherApp:
         def on_menu(event):
             w = event.widget
             menu.delete(0, "end")
-            for label, ev in (("Вставить / Paste", "<<Paste>>"), ("Копировать / Copy", "<<Copy>>"),
-                              ("Вырезать / Cut", "<<Cut>>")):
-                menu.add_command(label=label, command=lambda e=ev: w.event_generate(e))
+            for key, ev in (("ctx_paste", "<<Paste>>"), ("ctx_copy", "<<Copy>>"), ("ctx_cut", "<<Cut>>")):
+                menu.add_command(label=self.tr(key), command=lambda e=ev: w.event_generate(e))
             menu.tk_popup(event.x_root, event.y_root)
 
         self.root.bind_class("Entry", "<Button-3>", on_menu, add="+")
@@ -3657,7 +3415,7 @@ class OStimLauncherApp:
         pk = PACK_BY_ID.get(pid)
         if not pk or not getattr(pk, "generic", False):
             return
-        name = pk.display_ru if self.lang == "ru" else pk.display_en
+        name = self._pack_text(pk.pack_id, "display", pk.display_en)
         if not messagebox.askyesno(
             self.tr("confirm_remove_title"),
             self.tr("confirm_remove_body", name=name, pid=pid),
@@ -3718,7 +3476,7 @@ class OStimLauncherApp:
         self._emit("log", "[Contacts] Расчёт касаний рук, рта и ног по всем сценам...")
 
         def prog(done: int, total: int) -> None:
-            self._emit("progress", (99.0, f"Касания: {done:,} / {total:,} сцен"))
+            self._emit("progress", (99.0, self.tr("contacts_progress", done=done, total=total)))
 
         try:
             bake_contacts.bake_dist(out_dir, log=lambda line: self._emit("log", line), progress=prog,
@@ -3779,26 +3537,27 @@ class OStimLauncherApp:
 
         name_box = tk.Frame(row, bg=row_bg)
         name_box.pack(side="left", fill="x", expand=True)
-        name = pk.display_ru if self.lang == "ru" else pk.display_en
+        name = self._pack_text(pid, "display", pk.display_en)
         lbl_name = tk.Label(name_box, text=name, bg=row_bg,
                             fg=TEXT_SECONDARY if (is_info and tier == 4) else TEXT_PRIMARY,
                             font=("Segoe UI Semibold" if getattr(pk, "required", False) else "Segoe UI", 9),
                             anchor="w")
         lbl_name.pack(fill="x")
         if is_info:
-            note_txt = pk.note_ru if self.lang == "ru" else pk.note_en
+            note_txt = self._pack_text(pid, "note", pk.note_en)
         else:
             note = PACK_NOTES.get(pid)
-            note_txt = (note[0] if self.lang == "ru" else note[1]) if note else getattr(pk, "note", "")
+            note_fallback = (note[0] if self.lang == "ru" else note[1]) if note else getattr(pk, "note", "")
+            note_txt = self._pack_text(pid, "note", note_fallback)
         if note_txt:
             tk.Label(name_box, text=note_txt, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8), anchor="w",
                      justify="left", wraplength=520).pack(fill="x")
 
         n_anims = getattr(pk, "anims", 0)
         tk.Label(row, text=f"{n_anims:,}" if n_anims else "—", bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 9),
-                 width=9, anchor="e").pack(side="left", padx=(4, 0))
+                 width=11, anchor="e").pack(side="left", padx=(4, 0))
         meta = f"{pk.scenes:,}" if pk.scenes else "—"
-        lbl_meta = tk.Label(row, text=meta, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 9), width=8, anchor="e")
+        lbl_meta = tk.Label(row, text=meta, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 9), width=9, anchor="e")
         lbl_meta.pack(side="left", padx=(4, 8))
 
         lbl_status = tk.Label(row, text="", bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8, "bold"),
@@ -3810,7 +3569,7 @@ class OStimLauncherApp:
         install_link = tier == 1 or (tier == 0 and getattr(pk, "tier", 2) == 1)
         if not url:  # imported from a local archive: nothing to copy, keep the column width
             spacer = self._make_btn(row, "", lambda: None, small=True)
-            spacer.configure(width=24, state="disabled", bg=row_bg, relief="flat", cursor="arrow")
+            spacer.configure(width=26, state="disabled", bg=row_bg, relief="flat", cursor="arrow")
             spacer.pack(side="left")
             self.pack_row_widgets[pid] = {"cb": cb, "name": lbl_name, "meta": lbl_meta, "status": lbl_status,
                                           "btn_zip": None, "btn_git": None}
@@ -3831,14 +3590,14 @@ class OStimLauncherApp:
                 owner, lbl,
                 lambda u=link: self._copy_link(u), small=True, fg=COLOR_GREEN if open_lic else COLOR_CYAN,
             )
-            b.configure(width=24)
+            b.configure(width=26)
             b.pack(side="left")
             tip_key = "tip_nexus_read" if is_nexus else ("tip_wicked_read" if is_wicked else "tip_git_read")
             ToolTip(b, lambda k=tip_key: self.tr(k))
             return b
 
         if len(repos) > 1:
-            tk.Label(row, text="", bg=row_bg, width=26).pack(side="left")  # git column of the header row
+            tk.Label(row, text="", bg=row_bg, width=28).pack(side="left")  # git column of the header row
             btn_git = None
             for r in repos:
                 sub = tk.Frame(parent, bg=row_bg, padx=8, pady=2)
@@ -3890,8 +3649,8 @@ class OStimLauncherApp:
         chosen = filedialog.askopenfilename(
             title=self.tr("imp_archive"),
             filetypes=[
-                ("Animation packs (*.zip, *.7z, *.rar, *.bsa, *.package, *.var, *.bvh, *.json, *.vap)", "*.zip *.7z *.rar *.bsa *.package *.var *.bvh *.json *.vap"),
-                ("All files", "*.*"),
+                (self.tr("ft_anim_packs"), "*.zip *.7z *.rar *.bsa *.package *.var *.bvh *.json *.vap"),
+                (self.tr("ft_all_files"), "*.*"),
             ],
         )
         if not chosen:
@@ -4025,8 +3784,131 @@ class OStimLauncherApp:
     # UI State & Localization
     # -----------------------------------------------------------------------
 
-    def _toggle_lang(self) -> None:
-        self.lang = "en" if self.lang == "ru" else "ru"
+    def _close_lang_menu(self) -> None:
+        popup = self._lang_popup
+        self._lang_popup = None
+        if popup is not None:
+            self._lang_popup_closed_at = time.monotonic()
+            try:
+                if popup.winfo_exists():
+                    popup.destroy()
+            except Exception:
+                pass
+
+    def _toggle_lang_menu(self) -> None:
+        if self._lang_popup is not None:
+            self._close_lang_menu()
+            return
+        if time.monotonic() - self._lang_popup_closed_at < 0.18:
+            return
+
+        popup = tk.Toplevel(self.root, bg=BORDER)
+        popup.withdraw()
+        popup.overrideredirect(True)
+        popup.transient(self.root)
+        self._lang_popup = popup
+
+        inner = tk.Frame(popup, bg=BG_CARD, padx=4, pady=4)
+        inner.pack(fill="both", expand=True, padx=1, pady=1)
+
+        for code, native_name, badge in launcher_i18n.LANGUAGES:
+            active = code == self.lang
+            row_bg = "#272C40" if active else BG_CARD
+            row = tk.Frame(inner, bg=row_bg, cursor="hand2")
+            row.pack(fill="x", pady=1)
+
+            mark = tk.Label(
+                row,
+                text="✓" if active else "",
+                bg=row_bg,
+                fg=ACCENT,
+                font=("Segoe UI", 9, "bold"),
+                width=2,
+                anchor="center",
+                cursor="hand2",
+            )
+            mark.pack(side="left", padx=(4, 2), pady=3)
+
+            lbl_name = tk.Label(
+                row,
+                text=native_name,
+                bg=row_bg,
+                fg="#FFFFFF" if active else TEXT_PRIMARY,
+                font=("Segoe UI Semibold" if active else "Segoe UI", 9),
+                anchor="w",
+                cursor="hand2",
+            )
+            lbl_name.pack(side="left", fill="x", expand=True, padx=(0, 10), pady=3)
+
+            lbl_code = tk.Label(
+                row,
+                text=badge,
+                bg=row_bg,
+                fg=ACCENT if active else TEXT_SECONDARY,
+                font=("Segoe UI", 8, "bold" if active else "normal"),
+                anchor="e",
+                cursor="hand2",
+            )
+            lbl_code.pack(side="right", padx=(0, 8), pady=3)
+
+            widgets = (row, mark, lbl_name, lbl_code)
+
+            def _bind_row(ws=widgets, c=code, base_bg=row_bg) -> None:
+                def on_enter(_e) -> None:
+                    for w in ws:
+                        w.configure(bg="#30364D")
+
+                def on_leave(_e) -> None:
+                    for w in ws:
+                        w.configure(bg=base_bg)
+
+                def on_click(_e) -> None:
+                    self._close_lang_menu()
+                    self._set_lang(c)
+
+                for w in ws:
+                    w.bind("<Enter>", on_enter)
+                    w.bind("<Leave>", on_leave)
+                    w.bind("<Button-1>", on_click)
+
+            _bind_row()
+
+        popup.update_idletasks()
+        pw = max(172, popup.winfo_reqwidth())
+        ph = popup.winfo_reqheight()
+        bx = self.btn_lang.winfo_rootx()
+        by = self.btn_lang.winfo_rooty()
+        bw = self.btn_lang.winfo_width()
+        bh = self.btn_lang.winfo_height()
+        x = max(0, bx + bw - pw)
+        y = by + bh + 4
+        popup.geometry(f"{pw}x{ph}+{x}+{y}")
+        popup.deiconify()
+        popup.lift()
+        popup.focus_force()
+
+        def on_focus_out(_e) -> None:
+            def _check() -> None:
+                if self._lang_popup is not popup or not popup.winfo_exists():
+                    return
+                foc = popup.focus_get()
+                if foc is None or foc.winfo_toplevel() is not popup:
+                    self._close_lang_menu()
+            self.root.after(20, _check)
+
+        popup.bind("<Escape>", lambda _e: self._close_lang_menu())
+        popup.bind("<FocusOut>", on_focus_out)
+
+    def _set_lang(self, lang_code: str) -> None:
+        norm = launcher_i18n.normalize_lang_code(lang_code)
+        if not norm or norm == self.lang:
+            return
+        old_ready = self.tr("status_ready")
+        self.lang = norm
+        DarkDialogs.set_lang(self.lang)
+        save_language(self.lang)
+        if not self.is_running and (not self.status_var.get() or self.status_var.get() == old_ready):
+            self.status_var.set(self.tr("status_ready"))
         self._refresh_texts()
         self._refresh_env_indicators()
         self._refresh_pack_statuses()
@@ -4035,7 +3917,7 @@ class OStimLauncherApp:
     def _refresh_texts(self) -> None:
         self.lbl_subtitle.configure(text=self.tr("subtitle"))
         self.btn_support.configure(text=self.tr("btn_support"))
-        self.btn_lang.configure(text=self.tr("lang_btn"))
+        self.btn_lang.configure(text=f"{self.tr('lang_btn')} ▾")
         self.lbl_sec1.configure(text=self.tr("sec_mods"))
         self.btn_browse.configure(text=self.tr("browse"))
         self.btn_open_mods.configure(text=self.tr("open_folder"))
@@ -4419,8 +4301,8 @@ class OStimLauncherApp:
         chosen = filedialog.askopenfilename(
             title=self.tr("select_archive_title", pack=pack_id),
             filetypes=[
-                ("Animation packs (*.zip, *.7z, *.rar, *.bsa, *.package, *.var, *.bvh, *.json, *.vap)", "*.zip *.7z *.rar *.bsa *.package *.var *.bvh *.json *.vap"),
-                ("All files", "*.*"),
+                (self.tr("ft_anim_packs"), "*.zip *.7z *.rar *.bsa *.package *.var *.bvh *.json *.vap"),
+                (self.tr("ft_all_files"), "*.*"),
             ],
         )
         if chosen:
