@@ -364,6 +364,7 @@ struct PieceKey {
 struct WornItem {
     uint32_t item   = 0;
     uint32_t cat    = 0;
+    uint32_t state  = 0;
     uint64_t keyLo  = 0;
     uint32_t keyHi  = 0;
     bool     hasKey = false;
@@ -1506,6 +1507,14 @@ inline bool readWorn(const Ped& p, std::vector<WornItem>& out) {
     const int n = guardedWorn(meta, buf.data(), kMaxComp);
     if (n < 0) return false;
     out.assign(buf.begin(), buf.begin() + n);
+    // Capture live wearable state hash (e.g. unbuttoned/untucked/rolled/raised) via
+    // _GET_ITEMSLOT_KIT_FOR_PED (0x8822848B713C385E), strictly outside SEH blocks.
+    for (auto& w : out) {
+        if (!w.item) continue;
+        const uint32_t slotState = nat::getItemSlotKitForPed(p, w.item);
+        const uint32_t recState  = (w.hasKey && w.keyLo) ? static_cast<uint32_t>(w.keyLo >> 32) : 0u;
+        w.state = slotState ? slotState : recState;
+    }
     return true;
 }
 
@@ -1734,6 +1743,15 @@ inline bool isItemWorn(const std::vector<WornItem>& worn, uint32_t item) {
     return false;
 }
 
+inline bool isItemWornWithState(const std::vector<WornItem>& worn, uint32_t item, uint32_t expectedState) {
+    for (const auto& w : worn) {
+        if (w.item != item) continue;
+        if (!expectedState || !w.state) return true;
+        return w.state == expectedState;
+    }
+    return false;
+}
+
 inline void recordObservedPacks(const std::vector<WornItem>& worn, std::vector<uint32_t>& outPacks) {
     for (const auto& w : worn) {
         if (!w.hasKey || !w.keyLo) continue;
@@ -1823,7 +1841,7 @@ inline bool equipRawPieceKey(const Ped& p, uint64_t keyLo, uint32_t keyHi, uint3
 // streams it to residency, waits for the ped composite to settle, equips via WEAR_METAPED_PIECE,
 // and confirms via readWorn() before returning true.
 inline bool buildAndWearVerified(const Ped& p, uint32_t item, uint32_t gender, uint32_t pack,
-                                 bool allowZeroPack = false) {
+                                 bool allowZeroPack = false, uint32_t expectedState = 0) {
     if (!initMetaPed() || !item || !nat::doesEntityExist(p)) return false;
     const uint32_t effPack = (pack || allowZeroPack) ? pack : kBasePack;
 
@@ -1863,14 +1881,24 @@ inline bool buildAndWearVerified(const Ped& p, uint32_t item, uint32_t gender, u
     for (int attempt = 0; attempt < 3; ++attempt) {
         if (!nat::doesEntityExist(p)) return false;
         if (nat::wearMetaPedPiece(p, keyLo, keyHi, true)) {
+            bool wornAnyState = false;
             for (int poll = 0; poll < 8; ++poll) {
                 WAIT(75);
                 if (!nat::doesEntityExist(p)) return false;
                 std::vector<WornItem> w;
-                if (readWorn(p, w) && isItemWorn(w, item)) {
-                    waitPedReadyToRender(p, 500);
-                    return true;
+                if (readWorn(p, w)) {
+                    if (isItemWornWithState(w, item, expectedState)) {
+                        waitPedReadyToRender(p, 500);
+                        return true;
+                    }
+                    if (isItemWorn(w, item)) {
+                        wornAnyState = true;
+                    }
                 }
+            }
+            if (wornAnyState && !expectedState) {
+                waitPedReadyToRender(p, 500);
+                return true;
             }
             waitPedReadyToRender(p, 500);
         } else {
@@ -2653,6 +2681,7 @@ struct PedMapHash {
 struct SavedPieceKey {
     uint32_t item   = 0;
     uint32_t cat    = 0;
+    uint32_t state  = 0;
     uint64_t keyLo  = 0;
     uint32_t keyHi  = 0;
     bool     hasKey = false;
@@ -2790,36 +2819,58 @@ inline int stripCategoriesFromPed(const Ped& ped,
     return (outUsedKind3 && *outUsedKind3) ? static_cast<int>(catsToRemove.size()) : 0;
 }
 
-// Verified restore of a single SavedPieceKey: checks live readWorn first, tries normalized raw key,
-// then BuildItemKey with savedPack / kBasePack / pack=0 (catalog_sp) / observed ped packs.
+inline uint32_t desiredStateFor(const SavedPieceKey& sp) {
+    if (sp.state) return sp.state;
+    return (sp.hasKey && sp.keyLo) ? static_cast<uint32_t>(sp.keyLo >> 32) : 0u;
+}
+
+inline void logSavedNonBaseState(const Ped& ped, const SavedPieceKey& sp) {
+    if (!sp.state || sp.state == kBasePack) return;
+    const uint32_t recPack = sp.keyLo ? static_cast<uint32_t>(sp.keyLo >> 32) : 0u;
+    char logBuf[256];
+    std::snprintf(logBuf, sizeof(logBuf),
+                  "[OStimGTA] MetaPed saved wearable state: ped=%016llX item=0x%08X cat=0x%08X state=0x%08X recPack=0x%08X hasKey=%d",
+                  static_cast<unsigned long long>(ped.a),
+                  sp.item, sp.cat, sp.state, recPack, sp.hasKey ? 1 : 0);
+    logLine(logBuf);
+}
+
+// Verified restore of a single SavedPieceKey: checks live readWorn + wearable state first,
+// never equips a stale `base` raw key ahead of a captured non-base wearable state,
+// then tries BuildItemKey with wantState / recState / kBasePack / pack=0 / observed ped packs.
 // Always waits for composite readiness and confirms via readWorn() before returning true.
 inline bool equipSavedPieceVerified(const Ped& ped, const SavedPieceKey& sp, uint32_t keyGender,
                                     const std::vector<uint32_t>& observedPacks) {
     if (!nat::doesEntityExist(ped) || !sp.item) return false;
 
+    const uint32_t wantState = desiredStateFor(sp);
+    const uint32_t recState  = (sp.hasKey && sp.keyLo) ? static_cast<uint32_t>(sp.keyLo >> 32) : 0u;
+
     std::vector<WornItem> liveWorn;
-    if (readWorn(ped, liveWorn) && isItemWorn(liveWorn, sp.item)) {
+    if (readWorn(ped, liveWorn) && isItemWornWithState(liveWorn, sp.item, wantState)) {
         return true;
     }
 
-    if (sp.hasKey && sp.keyLo && sp.keyHi) {
+    if (sp.hasKey && sp.keyLo && sp.keyHi && (wantState == 0u || recState == wantState)) {
         if (equipRawPieceKey(ped, sp.keyLo, sp.keyHi, sp.item)) {
             return true;
         }
     }
 
-    const uint32_t savedPack = sp.keyLo ? static_cast<uint32_t>(sp.keyLo >> 32) : 0u;
-    if (savedPack && buildAndWearVerified(ped, sp.item, keyGender, savedPack)) {
+    if (wantState && buildAndWearVerified(ped, sp.item, keyGender, wantState, false, wantState)) {
         return true;
     }
-    if (savedPack != kBasePack && buildAndWearVerified(ped, sp.item, keyGender, kBasePack)) {
+    if (recState && recState != wantState && buildAndWearVerified(ped, sp.item, keyGender, recState, false, wantState)) {
+        return true;
+    }
+    if (wantState != kBasePack && recState != kBasePack && buildAndWearVerified(ped, sp.item, keyGender, kBasePack)) {
         return true;
     }
     if (buildAndWearVerified(ped, sp.item, keyGender, 0u, /*allowZeroPack=*/true)) {
         return true;
     }
     for (uint32_t pk : observedPacks) {
-        if (!pk || pk == savedPack || pk == kBasePack) continue;
+        if (!pk || pk == wantState || pk == recState || pk == kBasePack) continue;
         if (buildAndWearVerified(ped, sp.item, keyGender, pk)) {
             return true;
         }
@@ -2849,8 +2900,8 @@ inline bool tryKind3BatchRestore(const Ped& ped,
     for (const auto& sp : items) {
         if (!sp.item) continue;
         if (skipSocks && inList(kSocksCats, std::size(kSocksCats), sp.cat)) continue;
-        const uint32_t savedPack = sp.keyLo ? static_cast<uint32_t>(sp.keyLo >> 32) : 0u;
-        const uint32_t pk = resolvePackForItem(sp.item, savedPack, keyGender, observedPacks);
+        const uint32_t wantState = desiredStateFor(sp);
+        const uint32_t pk = resolvePackForItem(sp.item, wantState, keyGender, observedPacks);
         addPairs.push_back(ItemPackPair{sp.item, pk});
     }
     if (addPairs.empty()) return false;
@@ -2873,7 +2924,7 @@ inline bool tryKind3BatchRestore(const Ped& ped,
         if (readWorn(ped, afterWorn)) {
             bool allBack = true;
             for (const auto& pr : addPairs) {
-                if (!isItemWorn(afterWorn, pr.item)) {
+                if (!isItemWornWithState(afterWorn, pr.item, pr.pack)) {
                     allBack = false;
                     break;
                 }
@@ -2977,10 +3028,12 @@ inline int undressPed(Ped ped, uint32_t skyrimSlotMask, bool fullStrip, bool app
                 SavedPieceKey sp{};
                 sp.item   = x.item;
                 sp.cat    = x.cat;
+                sp.state  = x.state;
                 sp.keyLo  = x.keyLo;
                 sp.keyHi  = x.keyHi;
                 sp.hasKey = x.hasKey;
                 newlyRemoved.push_back(sp);
+                if (!isEnforcePass) logSavedNonBaseState(ped, sp);
             }
         }
     }
@@ -3217,10 +3270,12 @@ inline int undressPedVsuStage(Ped ped, vsu::UndressStage stage, bool bottomOnly,
                 SavedPieceKey sp{};
                 sp.item   = x.item;
                 sp.cat    = x.cat;
+                sp.state  = x.state;
                 sp.keyLo  = x.keyLo;
                 sp.keyHi  = x.keyHi;
                 sp.hasKey = x.hasKey;
                 newlyRemoved.push_back(sp);
+                if (!isEnforcePass) logSavedNonBaseState(ped, sp);
             }
         }
     }
@@ -3458,10 +3513,12 @@ inline int applyPedUndressMask(Ped ped, uint16_t targetStripMask, bool applyAnat
             SavedPieceKey sp{};
             sp.item   = x.item;
             sp.cat    = x.cat;
+            sp.state  = x.state;
             sp.keyLo  = x.keyLo;
             sp.keyHi  = x.keyHi;
             sp.hasKey = x.hasKey;
             newlyRemoved.push_back(sp);
+            logSavedNonBaseState(ped, sp);
         }
     }
 
@@ -3619,11 +3676,16 @@ inline int applyPedUndressMask(Ped ped, uint16_t targetStripMask, bool applyAnat
         // Verify live worn state so any piece that failed to equip is NEVER silently lost from saved.removedItems
         std::vector<WornItem> postWorn;
         const bool havePostWorn = nat::doesEntityExist(ped) && readWorn(ped, postWorn);
+        std::vector<SavedPieceKey> stateFixItems;
         for (const auto& sp : toRestore) {
             if (!sp.item) continue;
             if (skipPlayerSocks && inList(kSocksCats, std::size(kSocksCats), sp.cat)) continue;
             if (havePostWorn && isItemWorn(postWorn, sp.item)) {
                 ++restoredVerified;
+                const uint32_t wantState = desiredStateFor(sp);
+                if (wantState && wantState != kBasePack && !isItemWornWithState(postWorn, sp.item, wantState)) {
+                    stateFixItems.push_back(sp);
+                }
             } else {
                 ++restoreMissing;
                 remainingSaved.push_back(sp);
@@ -3635,6 +3697,34 @@ inline int applyPedUndressMask(Ped ped, uint16_t targetStripMask, bool applyAnat
                               sp.keyLo ? static_cast<uint32_t>(sp.keyLo >> 32) : 0u,
                               sp.hasKey ? 1 : 0);
                 logLine(missBuf);
+            }
+        }
+        if (!stateFixItems.empty() && nat::doesEntityExist(ped)) {
+            waitPedReadyToRender(ped, 600);
+            tryKind3BatchRestore(ped, stateFixItems, false, g, saved.observedPacks, 1200ULL);
+            std::vector<WornItem> postFixWorn;
+            if (nat::doesEntityExist(ped) && readWorn(ped, postFixWorn)) {
+                for (const auto& sp : stateFixItems) {
+                    const uint32_t wantState = desiredStateFor(sp);
+                    if (!isItemWornWithState(postFixWorn, sp.item, wantState)) {
+                        buildAndWearVerified(ped, sp.item, g, wantState, false, wantState);
+                    }
+                }
+                if (readWorn(ped, postFixWorn)) {
+                    for (const auto& sp : stateFixItems) {
+                        const uint32_t wantState = desiredStateFor(sp);
+                        uint32_t gotState = 0;
+                        for (const auto& w : postFixWorn) {
+                            if (w.item == sp.item) { gotState = w.state; break; }
+                        }
+                        char stBuf[256];
+                        std::snprintf(stBuf, sizeof(stBuf),
+                                      "[OStimGTA] MetaPed wearable state restore: ped=%016llX item=0x%08X want=0x%08X got=0x%08X",
+                                      static_cast<unsigned long long>(ped.a),
+                                      sp.item, wantState, gotState);
+                        logLine(stBuf);
+                    }
+                }
             }
         }
     }
@@ -4167,6 +4257,49 @@ inline int redressPed(Ped ped) {
                 if (footwearBack && !sockCatsToStrip.empty()) {
                     const Slice sl{sockCatsToStrip.data(), static_cast<uint32_t>(sockCatsToStrip.size()), 0};
                     guardedRemove(cped, &sl);
+                }
+            }
+        }
+    }
+
+    // Targeted wearable state restoration pass: if restoring lower garments / pants auto-tucked
+    // or reset a styled upper/accessory garment back to `base`, re-apply its exact saved state hash.
+    if (nat::doesEntityExist(ped) && readWorn(ped, finalWorn)) {
+        std::vector<SavedPieceKey> stateFixItems;
+        for (const auto& sp : saved.removedItems) {
+            if (!sp.item) continue;
+            if (skipPlayerSocks && inList(kSocksCats, std::size(kSocksCats), sp.cat)) continue;
+            const uint32_t wantState = desiredStateFor(sp);
+            if (!wantState || wantState == kBasePack) continue;
+            if (isItemWorn(finalWorn, sp.item) && !isItemWornWithState(finalWorn, sp.item, wantState)) {
+                stateFixItems.push_back(sp);
+            }
+        }
+        if (!stateFixItems.empty()) {
+            waitPedReadyToRender(ped, 600);
+            tryKind3BatchRestore(ped, stateFixItems, false, g, saved.observedPacks, 1200ULL);
+            std::vector<WornItem> checkWorn;
+            if (nat::doesEntityExist(ped) && readWorn(ped, checkWorn)) {
+                for (const auto& sp : stateFixItems) {
+                    const uint32_t wantState = desiredStateFor(sp);
+                    if (!isItemWornWithState(checkWorn, sp.item, wantState)) {
+                        buildAndWearVerified(ped, sp.item, g, wantState, false, wantState);
+                    }
+                }
+            }
+            if (nat::doesEntityExist(ped) && readWorn(ped, finalWorn)) {
+                for (const auto& sp : stateFixItems) {
+                    const uint32_t wantState = desiredStateFor(sp);
+                    uint32_t gotState = 0;
+                    for (const auto& w : finalWorn) {
+                        if (w.item == sp.item) { gotState = w.state; break; }
+                    }
+                    char stBuf[256];
+                    std::snprintf(stBuf, sizeof(stBuf),
+                                  "[OStimGTA] MetaPed wearable state restore: ped=%016llX item=0x%08X want=0x%08X got=0x%08X",
+                                  static_cast<unsigned long long>(ped.a),
+                                  sp.item, wantState, gotState);
+                    logLine(stBuf);
                 }
             }
         }

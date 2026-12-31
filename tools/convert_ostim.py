@@ -382,8 +382,13 @@ def scan_external_pack_files(root: str) -> Tuple[List[str], List[str]]:
         elif fl.endswith((".json", ".vap")) and fl != "meta.json" and not fl.startswith(".ready_"):
             try:
                 with open(root, "rb") as fh:
-                    head = fh.read(65536)
-                if b'"Clips"' in head or (b'"atoms"' in head and b'"storables"' in head):
+                    head = fh.read(262144)
+                if (
+                    b'"Clips"' in head
+                    or b'"VamTimeline"' in head
+                    or (b'"atoms"' in head and b'"storables"' in head)
+                    or (b'"Animation"' in head and b'"Controllers"' in head)
+                ):
                     vam_files.append(root)
             except OSError:
                 pass
@@ -407,8 +412,13 @@ def scan_external_pack_files(root: str) -> Tuple[List[str], List[str]]:
             elif fl.endswith((".json", ".vap")) and not in_ostim_tree and fl != "meta.json" and not fl.startswith(".ready_"):
                 try:
                     with open(full, "rb") as fh:
-                        head = fh.read(65536)
-                    if b'"Clips"' in head or (b'"atoms"' in head and b'"storables"' in head):
+                        head = fh.read(262144)
+                    if (
+                        b'"Clips"' in head
+                        or b'"VamTimeline"' in head
+                        or (b'"atoms"' in head and b'"storables"' in head)
+                        or (b'"Animation"' in head and b'"Controllers"' in head)
+                    ):
                         vam_files.append(full)
                 except OSError:
                     pass
