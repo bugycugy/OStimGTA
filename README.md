@@ -4,7 +4,7 @@
 
 **OStim Standalone animation & scene framework for Grand Theft Auto VI (`1.0.2.1`)**
 
-🇬🇧 **English** · [🇷🇺 Русский](README.ru.md)
+🇬🇧 **English** · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md)
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/charleskleinman/OStimGTA?label=Release)](https://github.com/charleskleinman/OStimGTA/releases/latest)
@@ -16,7 +16,7 @@
 
 ---
 
-**OStimGTA** is a native plugin for **Grand Theft Auto VI (Xbox Series build `1.0.2.1` under VODKA / Larp / VIctory / Darner, plus Linux PengVIn)** that brings the **OStim Standalone** animation framework into GTA VI — complete with real-time character animations, natural body contact, soft-tissue & procedural physics, physiology effects, PhotoMode & Studio Lighting, expressive faces, 3D audio, staged undressing & anatomy customization, saved actors, Cinematic Director / POV / FreeCam, and a full 12-language in-game UI.
+**OStimGTA** is a native plugin for **Grand Theft Auto VI (Xbox Series build `1.0.2.1` under VODKA / Larp / VIctory / Darner, plus Linux PengVIn)** that brings the **OStim Standalone** animation framework into GTA VI — complete with real-time character animations, natural body contact, soft-tissue & procedural physics, physiology effects, PhotoMode & Studio Lighting, expressive faces, 3D audio, staged undressing & anatomy customization, saved actors, Cinematic Director / POV / FreeCam, and a full 13-language in-game UI.
 
 > [!IMPORTANT]
 > **18+ Adult-Only Modification.** Minors, animals, and dead NPCs are automatically excluded from all scenes.  
@@ -35,7 +35,7 @@
 - **Appearance, 37-Channel Body Morphs & Saved Characters (1:1):** Built-in undressing/redressing, 36 native body morphs + direct bone-level Breast Lift (`±200%`), "Don't get dirty" auto-cleaning (**fully standalone**), full **VicePeds (`F3`)** compatibility, and 1:1 NPC saving/spawning.
 - **Cinematic Camera Director, First-Person POV & FreeCam (`C` / `'`):** 6 scene-aware shot archetypes with automatic Orgasm Hero Close-Up cuts, wall-collision pullback, handheld sway, eye-attached First-Person POV with horizon stabilization, FreeFly/Orbit FreeCam, mouse-wheel zoom, and AFK idle camera suppression.
 - **Smart Scene Search (`K`) & Blind Hide-UI Navigation (`H`):** Multi-word search in any order, stage/pack/category filters (`R`), inline sequence expansion (`X`), Cast Presets, Compact UI mode, and full UI hiding (`H`) with blind `↑/↓` + `Enter` scene transitions.
-- **12 UI Languages & In-Game Keybind Remapping:** English, Russian, French, German, Italian, Spanish, Portuguese, Polish, Korean, Japanese, Simplified Chinese, and Traditional Chinese — auto-detected from GTA VI or selectable in-game, with 6 settings tabs saved to `OStimGTA.ini`.
+- **13 UI Languages & In-Game Keybind Remapping:** English, Russian, Turkish, French, German, Italian, Spanish, Portuguese, Polish, Korean, Japanese, Simplified Chinese, and Traditional Chinese — auto-detected from GTA VI or selectable in-game, with settings saved to `OStimGTA.ini`.
 - **Multi-Loader & Mod Compatibility:** Works on **ViceHook** (`mods\`), **VISE** (`plugins\`, including `.vise-hot` shadow-copy hot-reload), and **Linux PengVIn** (`libostimgta.so`), alongside `Kerosene.asi`, `VISF`, `VicePeds`, and `BBC Mods`.
 
 ---

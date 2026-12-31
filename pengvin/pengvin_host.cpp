@@ -1038,6 +1038,7 @@ LANGID GetUserDefaultUILanguage() {
     if (_strnicmp(env, "es", 2) == 0) return LANG_SPANISH;
     if (_strnicmp(env, "pt", 2) == 0) return LANG_PORTUGUESE;
     if (_strnicmp(env, "pl", 2) == 0) return LANG_POLISH;
+    if (_strnicmp(env, "tr", 2) == 0) return LANG_TURKISH;
     if (_strnicmp(env, "ko", 2) == 0) return LANG_KOREAN;
     if (_strnicmp(env, "ja", 2) == 0) return LANG_JAPANESE;
     if (_strnicmp(env, "zh_TW", 5) == 0 || _strnicmp(env, "zh_HK", 5) == 0 || _strnicmp(env, "zh_MO", 5) == 0) {

@@ -431,6 +431,7 @@ typedef struct _IMAGE_SECTION_HEADER {
 #define LANG_SPANISH        0x0Au
 #define LANG_PORTUGUESE     0x16u
 #define LANG_POLISH         0x15u
+#define LANG_TURKISH        0x1Fu
 #define LANG_RUSSIAN        0x19u
 #define LANG_KOREAN         0x12u
 #define LANG_JAPANESE       0x11u

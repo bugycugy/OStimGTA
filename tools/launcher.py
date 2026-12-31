@@ -3,7 +3,7 @@
 OStimGTA Standalone GUI Installer & Pack Manager (tkinter, dark OStim theme).
 
 Features:
-  - 12-language UI (EN, FR, DE, IT, ES, PT, PL, RU, KO, JA, ZH-CN, ZH-TW; auto-detected + dropdown).
+  - 13-language UI (EN, FR, DE, IT, ES, PT, PL, RU, KO, JA, ZH-CN, ZH-TW, TR; auto-detected + dropdown).
   - Auto-detects VODKA / Larp / VIctory mods folder, ViceHook.dll, and OStimGTA.asi.
   - Built-in OStimNG base (GPL-3.0) + universal importer for any GitHub repo or local .zip/.7z OStim pack.
   - Preserves existing installed packs on OStimGTA.asi updates and auto-bakes contact_tracks.bin.
@@ -1147,7 +1147,7 @@ def install_voice_pack_from_dir(
 
 
 # ---------------------------------------------------------------------------
-# 12-Language Localization (delegated to launcher_i18n.py)
+# 13-Language Localization (delegated to launcher_i18n.py)
 # ---------------------------------------------------------------------------
 
 STRINGS: Dict[str, Dict[str, str]] = launcher_i18n.STRINGS

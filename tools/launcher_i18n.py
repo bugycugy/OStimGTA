@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-12-language UTF-8 localization catalog for OStimGTA Installer (tools/launcher.py).
+13-language UTF-8 localization catalog for OStimGTA Installer (tools/launcher.py).
 
-Matches the exact 12 languages supported in-game (src/i18n.h):
-  en, fr, de, it, es, pt, pl, ru, ko, ja, zh-cn, zh-tw
+Matches the exact 13 languages supported in-game (src/i18n.h):
+  en, fr, de, it, es, pt, pl, ru, ko, ja, zh-cn, zh-tw, tr
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ LANGUAGES: List[Tuple[str, str, str]] = [
     ("ja", "日本語", "JA"),
     ("zh-cn", "简体中文", "简中"),
     ("zh-tw", "繁體中文", "繁中"),
+    ("tr", "Türkçe", "TR"),
 ]
 
 LANG_CODES: Tuple[str, ...] = tuple(code for code, _, _ in LANGUAGES)
@@ -52,7 +53,7 @@ def normalize_lang_code(code: str) -> str:
 
 
 def detect_system_language() -> str:
-    """Auto-detect one of the 12 supported languages from Windows UI language or Python locale."""
+    """Auto-detect one of the 13 supported languages from Windows UI language or Python locale."""
     if sys.platform == "win32":
         try:
             lid = int(ctypes.windll.kernel32.GetUserDefaultUILanguage())
@@ -66,6 +67,7 @@ def detect_system_language() -> str:
                 0x0A: "es",  # LANG_SPANISH
                 0x16: "pt",  # LANG_PORTUGUESE
                 0x15: "pl",  # LANG_POLISH
+                0x1F: "tr",  # LANG_TURKISH
                 0x19: "ru",  # LANG_RUSSIAN
                 0x12: "ko",  # LANG_KOREAN
                 0x11: "ja",  # LANG_JAPANESE
@@ -95,7 +97,7 @@ def detect_system_language() -> str:
 
 
 # ---------------------------------------------------------------------------
-# UI Strings (all 12 languages, identical key sets)
+# UI Strings (all 13 languages, identical key sets)
 # ---------------------------------------------------------------------------
 
 STRINGS: Dict[str, Dict[str, str]] = {
@@ -1875,11 +1877,159 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "audio_import_empty": "{name}：未找到支援的音訊檔案 (.wav/.mp3/.ogg/.xwm/.fuz)。",
         "audio_import_need_ffmpeg": "{name}：僅找到非 WAV 檔案 ({skipped} 個)，且未安裝 ffmpeg。請將 ffmpeg 加入 PATH 或使用 .wav 檔案。",
     },
+    "tr": {
+        "subtitle": "GTA için animasyon paketi kurucu ve yöneticisi (VODKA / Larp / VIctory)",
+        "lang_btn": "Türkçe",
+        "tip_lang": "Arayüz dili",
+        "dlg_ok": "Tamam",
+        "dlg_yes": "Evet",
+        "dlg_no": "Hayır",
+        "ctx_paste": "Yapıştır",
+        "ctx_copy": "Kopyala",
+        "ctx_cut": "Kes",
+        "ft_audio_pack": "Ses paketi / arşiv",
+        "ft_anim_packs": "Animasyon paketleri (*.zip, *.7z, *.rar, *.bsa, *.package, *.var, *.bvh, *.json, *.vap)",
+        "ft_all_files": "Tüm dosyalar",
+        "contacts_progress": "Temaslar: {done:,} / {total:,} sahne",
+        "sec_mods": "1. Mod klasörü (ViceHook mods\\ veya VISE plugins\\)",
+        "browse": "Gözat…",
+        "open_folder": "Klasörü aç",
+        "vh_found": "ViceHook.dll bulundu",
+        "vise_found": "VISE + ViceHook.dll bulundu",
+        "vise_root_warn": "VISE kök klasörü seçildi — plugins\\ alt klasörünü kullanın",
+        "mods_root_warn": "Kök klasör seçildi — mods\\ alt klasörünü kullanın",
+        "vh_missing": "ViceHook.dll / VISE bulunamadı",
+        "vh_download": "ViceHook indir ↗",
+        "asi_install_cb": "OStimGTA.asi dosyasını kur / güncelle",
+        "asi_checking": "OStimGTA.asi güncellemeleri denetleniyor…",
+        "asi_gh_available": "v{ver} mevcut (GitHub)",
+        "asi_gh_current": "Güncel: v{ver} (GitHub)",
+        "asi_local_only": "GitHub'a ulaşılamıyor — paketteki OStimGTA.asi kullanılacak",
+        "asi_unavailable": "GitHub'a ulaşılamıyor ve pakette OStimGTA.asi yok",
+        "asi_found_in_mods": "OStimGTA.asi zaten mod klasöründe",
+        "reconvert_cb": "Baştan yeniden dönüştür",
+        "sec_packs": "2. Animasyon paketleri",
+        "preset_base": "Temel (tek tık, ~10 sn)",
+        "preset_rec": "Önerilen",
+        "preset_all": "Tüm GitHub paketlerini seç",
+        "col_pack": "Paket",
+        "col_scenes": "Sahne",
+        "col_anims": "Animasyon",
+        "col_size": "Boyut",
+        "col_source": "Kaynak",
+        "col_status": "Durum",
+        "badge_gh": "GitHub tek tık",
+        "badge_local": "Yerel ZIP",
+        "badge_manual": "Nexus / ZIP",
+        "btn_pick_zip": ".zip/.7z",
+        "btn_page": "↗",
+        "tip_pick_zip": "Yerel bir paket seçin (.zip / .7z / .package / .var / .bvh)",
+        "tip_page": "Mod sayfasını tarayıcıda aç",
+        "tier1": "Açık lisanslar — açık davranan yazarlara teşekkürler! ♥",
+        "tier1_sub": "Yazarlar çalışmalarının serbestçe taşınmasına izin veriyor. git düğmesi kurulum bağlantısını kopyalar.",
+        "tier2": "Lisans yok — tüm haklar yazarlarda",
+        "tier2_sub": "Taşıma izni yok, ancak açık bir yasak da yok.",
+        "tier3": "Yazarlar Skyrim dışında kullanıma karşı",
+        "tier3_sub": "Lisans 5 Aralık 2026'da eklendi: yazarlar yalnızca Skyrim'e izin veriyor.",
+        "tier4": "Yazarlar taşımayı açıkça yasaklıyor",
+        "tier4_sub": "Yazarlar animasyonlarının başka oyunlara taşınmamasını istedi.",
+        "tier_imported": "Bağlantıyla eklediklerin",
+        "tier_imported_sub": "Evrensel içe aktarıcıyla eklendi.",
+        "btn_git_install": "⎇ git · kurulum için",
+        "btn_git_read": "⎇ git · inceleme için",
+        "btn_nexus_install": "↗ Nexus · kurulum için",
+        "btn_nexus_read": "↗ Nexus · inceleme için",
+        "btn_wicked_install": "↗ WickedCC · kurulum için",
+        "btn_wicked_read": "↗ WickedCC · inceleme için",
+        "tip_git_read": "GitHub bağlantısını kopyala",
+        "tip_nexus_read": "Nexus Mods bağlantısını kopyala",
+        "tip_wicked_read": "WickedCC bağlantısını kopyala (Sims 4 WW)",
+        "tip_move_up": "Yukarı: sahne veya animasyonlar çakışırsa listede üstteki paket geçerli olur",
+        "tip_move_down": "Aşağı",
+        "tip_remove_pack": "Paketi listeden ve oyun klasöründen kaldır",
+        "confirm_remove_title": "Paket kaldırılsın mı?",
+        "confirm_remove_body": "\"{name}\" içe aktarılanlar listesinden kaldırılsın, sahneleri oyun klasöründen (mods\\OStimGTA\\data\\scenes\\{pid}) silinsin ve indirme önbelleği temizlensin mi?",
+        "pack_removed": "\"{name}\" paketi kaldırıldı.",
+        "link_copied": "Bağlantı kopyalandı: {url}",
+        "imp_label": "GitHub bağlantısından içe aktar:",
+        "imp_do": "İçe aktar",
+        "imp_archive": "Dosyadan (.zip/.7z/.package/.var/.bvh)…",
+        "imp_bad_url": "Bu bir GitHub depo bağlantısına benzemiyor.",
+        "imp_not_found": "{repo} deposu bulunamadı veya GitHub'a ulaşılamıyor.",
+        "imp_not_ostim": "{repo}: desteklenen animasyon bulunamadı (OStim .hkx, Sims 4 WW .package veya VaM .var/.bvh).",
+        "imp_base_already": "OStimNG Temel paketi zaten yerleşik ve otomatik kuruluyor.",
+        "confirm_legacy_title": "Önceki sürümden kalan paketler",
+        "confirm_legacy_body": "OStimGTA klasöründe önceki bir kurulumdan paketler bulundu:\n{packs}\n\nTam dönüştürme, klasörü yalnızca OStimNG Temel paketi ve \"Bağlantıyla eklediklerin\" altındaki paketlerle yeniden oluşturur (eski paketler değiştirilir; bağlantı veya arşivle yeniden içe aktarabilirsiniz).\n\nYalnızca OStimGTA.asi dosyasını güncelleyip mevcut paketleri korumak için Hayır'a tıklayın ve \"Baştan yeniden dönüştür\" işaretini kaldırın.\n\nYeniden oluşturmaya devam edilsin mi?",
+        "status_queued": "Sırada",
+        "status_not_imported": "İçe aktarılmadı",
+        "summary_fmt": "Kurulacak paket: {n}  •  ~{scenes:,} sahne",
+        "sec_install": "3. Kurulum ve ilerleme",
+        "btn_install": "Kur / Güncelle",
+        "btn_cancel": "İptal",
+        "btn_clear_cache": "Önbelleği temizle ({size})",
+        "asi_hash_mismatch": "OStimGTA.asi SHA-256 doğrulaması başarısız!",
+        "status_asi_only_done": "Tamam! OStimGTA.asi güncellendi (paketler zaten kurulu)",
+        "status_asi_only_current": "Tamam! OStimGTA.asi zaten güncel (paketler zaten kurulu)",
+        "status_ready": "Hazır. Kur / Güncelle'ye tıklayın.",
+        "status_cancelling": "İptal ediliyor…",
+        "status_cancelled": "Kurulum iptal edildi.",
+        "status_done": "Tamam! {scenes:,} sahne {sec:.1f} sn'de kuruldu.",
+        "status_error": "Hata: {err}",
+        "log_show": "Günlüğü göster ▾",
+        "log_hide": "Günlüğü gizle ▴",
+        "confirm_clear_title": "İndirme önbelleği temizlensin mi?",
+        "confirm_clear_body": "Şu konumdaki tüm indirmeler ve açılmış kaynak arşivleri silinsin:\n{path}\n\nmods\\ klasörünüzdeki kurulu dosyalara DOKUNULMAZ.",
+        "cache_cleared": "İndirme önbelleği temizlendi.",
+        "err_no_mods_dir": "Lütfen geçerli bir mod klasörü belirtin.",
+        "dl_status": "{name} indiriliyor: {done:.1f} / {tot} ({speed:.1f} MB/sn)",
+        "dl_status_unk": "{name} indiriliyor: {done:.1f} MB ({speed:.1f} MB/sn)",
+        "extract_status": "{name} açılıyor: {cur} / {tot}",
+        "convert_status": "Dönüştürülüyor: {msg}",
+        "select_archive_title": "{pack} için .zip veya .7z arşivi seçin",
+        "select_mods_title": "Mod klasörünü seçin (VODKA / Larp / VIctory)",
+        "done_dialog_title": "Kurulum tamamlandı",
+        "done_dialog_body": "OStimGTA başarıyla kuruldu!\n\nKlasör: {out}\nSahne: {scenes:,}\nSüre: {sec:.1f} sn",
+        "btn_support": "♥ Destek ol",
+        "tip_support": "OStimGTA geliştirmesini destekle (Tribute)",
+        "support_title": "Yazara destek ol ♥",
+        "support_desc": "OStimGTA hoşunuza gidiyorsa geliştirmeyi Tribute üzerinden destekleyebilirsiniz:",
+        "support_open": "Tribute'u aç ↗",
+        "support_copy": "Bağlantıyı kopyala",
+        "support_copied": "Kopyalandı ✓",
+        "support_close": "Kapat",
+        "support_switch_to_en": "Uluslararası kart mı? EN bağlantısına geç",
+        "support_switch_to_ru": "Rus kartı (₽) mı? RU bağlantısına geç",
+        "tab_anims": "Animasyonlar",
+        "tab_audio": "Ses ve seslendirme",
+        "audio_imp_label": "Ses paketi içe aktar (GitHub):",
+        "audio_imp_archive": "Arşivden (.zip/.7z/.bsa/.wav)…",
+        "audio_open_voices": "Ses klasörü ↗",
+        "audio_tier_installed": "Kurulu ses paketleri (sounds\\voices\\)",
+        "audio_tier_installed_sub": "Oyun içinden seçilir: Ayarlar → Ses/Yüz → Kadın/Erkek ses paketi. Gerçek zamanlı dudak senkronu kendiliğinden çalışır.",
+        "audio_tier_gh": "Açık kaynak ses depoları (GitHub · tek tık)",
+        "audio_tier_gh_sub": "Paketi otomatik indirip sounds\\voices\\ klasörüne dönüştürmek için Kur'a tıklayın.",
+        "audio_tier_pop": "Popüler seslendirme ve ses paketleri (Nexus Mods / LoversLab)",
+        "audio_tier_pop_sub": "Arşivi mod sayfasından indirip «Arşivden…» düğmesine tıklayın — kurucu WAV dosyalarını kendisi yerleştirir (ffmpeg kuruluysa BSA açar, MP3, OGG, XWM, FUZ dönüştürür).",
+        "audio_default_name": "OStimNG temel sesleri (varsayılan)",
+        "audio_default_note": "Yerleşik OStimGTA inleme, doruk ve ritim sesleri",
+        "audio_clips_fmt": "K: {f}  •  E: {m}  •  Toplam: {tot} WAV",
+        "audio_btn_install": "⬇ Kur",
+        "audio_btn_open": "↗ Sayfayı aç",
+        "audio_tip_open": "Paket sayfasını tarayıcıda aç",
+        "audio_tip_remove": "Ses paketini sounds\\voices\\ klasöründen sil",
+        "audio_confirm_remove_title": "Ses paketi kaldırılsın mı?",
+        "audio_confirm_remove_body": "\"{name}\" ses paketi oyun klasöründen (mods\\OStimGTA\\sounds\\voices\\{name}) silinsin mi?",
+        "audio_removed": "\"{name}\" ses paketi kaldırıldı.",
+        "audio_import_ok": "\"{name}\" ses paketi kuruldu ({count} WAV).",
+        "audio_import_ok_skip": "\"{name}\" ses paketi kuruldu ({count} WAV; ffmpeg olmadığı için {skipped} dosya atlandı).",
+        "audio_import_empty": "{name}: desteklenen ses dosyası bulunamadı (.wav/.mp3/.ogg/.xwm/.fuz).",
+        "audio_import_need_ffmpeg": "{name}: yalnızca WAV olmayan dosyalar bulundu ({skipped}) ve ffmpeg kurulu değil. ffmpeg'i PATH'e ekleyin veya .wav kullanın.",
+    },
 }
 
 
 # ---------------------------------------------------------------------------
-# Localized Pack Catalog Display Names, Descriptions & Tags (all 12 languages)
+# Localized Pack Catalog Display Names, Descriptions & Tags (all 13 languages)
 # ---------------------------------------------------------------------------
 
 PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
@@ -1897,6 +2047,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "OStimNG ベース (必須)",
             "zh-cn": "OStimNG 基础包（必需）",
             "zh-tw": "OStimNG 基礎包（必需）",
+            "tr": "OStimNG Temel (Gerekli)",
         },
     },
     # ---- Audio Reference Packs ----
@@ -1914,6 +2065,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "オープンソース OStim サウンドモジュール (GPL-3.0) — キス音声＆効果音",
             "zh-cn": "开源 OStim 音效模块 (GPL-3.0) — 亲吻语音与拟音音效",
             "zh-tw": "開源 OStim 音效模組 (GPL-3.0) — 親吻語音與擬音音效",
+            "tr": "Açık kaynak OStim ses modülü (GPL-3.0) — öpüşme sesleri ve temel efektler",
         },
     },
     "OSSO": {
@@ -1930,6 +2082,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "人気 No.1 OStim SA サウンド刷新 — リアルな喘ぎ声・絶頂・呼吸音＆効果音",
             "zh-cn": "OStim SA 排名第一的音效大修 — 逼真喘息、高潮、呼吸与拟音",
             "zh-tw": "OStim SA 排名第一的音效大修 — 逼真喘息、高潮、呼吸與擬音",
+            "tr": "1 numaralı OStim SA ses paketi — gerçekçi inlemeler, doruk, nefes ve foley efektleri",
         },
         "tag": {
             "en": "Nexus Mods · Top",
@@ -1944,6 +2097,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Nexus Mods · 人気",
             "zh-cn": "Nexus Mods · 热门",
             "zh-tw": "Nexus Mods · 熱門",
+            "tr": "Nexus Mods · Popüler",
         },
     },
     "PPA_Voice_Packs": {
@@ -1960,6 +2114,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "PPA ボイスパック (Kelly / Vaelira / Elowen — Nexus 検索)",
             "zh-cn": "PPA 语音包（Kelly / Vaelira / Elowen — Nexus 搜索）",
             "zh-tw": "PPA 語音包（Kelly / Vaelira / Elowen — Nexus 搜尋）",
+            "tr": "PPA Ses Paketleri (Kelly / Vaelira / Elowen — Nexus Araması)",
         },
         "note": {
             "en": "Popular PPA voice addons for OStim/SexLab — download archive & import via «From archive…»",
@@ -1974,6 +2129,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "OStim/SexLab 向け人気 PPA ボイス — アーカイブ入手後「アーカイブから…」で導入",
             "zh-cn": "热门 OStim/SexLab PPA 语音包 — 下载压缩包后点击“从压缩包导入…”",
             "zh-tw": "熱門 OStim/SexLab PPA 語音包 — 下載壓縮檔後點擊「從壓縮檔匯入…」",
+            "tr": "OStim/SexLab için popüler PPA ses eklentileri — arşivi indirip «Arşivden…» ile içe aktarın",
         },
     },
     "SOSVoicePack": {
@@ -1990,6 +2146,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Skyrim 向けオープンソース音声素材パック (自由利用可)",
             "zh-cn": "Skyrim 开源语音素材包（可自由使用）",
             "zh-tw": "Skyrim 開源語音素材包（可自由使用）",
+            "tr": "Skyrim için açık kaynak ses paketi (serbestçe kullanılabilir)",
         },
     },
     "DBVO_Studio": {
@@ -2006,6 +2163,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "DBVO Studio (OStim / PPA ボイスパック作成ツール)",
             "zh-cn": "DBVO Studio（OStim / PPA 语音包制作工具）",
             "zh-tw": "DBVO Studio（OStim / PPA 語音包製作工具）",
+            "tr": "DBVO Studio (OStim / PPA Ses Paketi Oluşturucu)",
         },
         "note": {
             "en": "Generate custom AI voice packs for OStim & PPA workflows (.wav)",
@@ -2020,6 +2178,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "OStim / PPA 向けのカスタム AI ボイスパックを生成 (.wav)",
             "zh-cn": "为 OStim / PPA 生成自定义 AI 语音包 (.wav)",
             "zh-tw": "為 OStim / PPA 產生自訂 AI 語音包 (.wav)",
+            "tr": "OStim ve PPA için özel yapay zekâ ses paketleri oluşturun (.wav)",
         },
         "tag": {
             "en": "Nexus · Tool",
@@ -2034,6 +2193,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Nexus · ツール",
             "zh-cn": "Nexus · 工具",
             "zh-tw": "Nexus · 工具",
+            "tr": "Nexus · Araç",
         },
     },
     "Nexus_OStim_Audio_Search": {
@@ -2050,6 +2210,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "その他の OStim ボイス＆サウンドパックを探す (Nexus Mods)",
             "zh-cn": "浏览更多 OStim 语音与音效包 (Nexus Mods)",
             "zh-tw": "瀏覽更多 OStim 語音與音效包 (Nexus Mods)",
+            "tr": "Daha Fazla OStim Ses Paketi (Nexus Mods)",
         },
         "note": {
             "en": "Download any archive (.zip / .7z / .bsa) and import it with «From archive…» above",
@@ -2064,6 +2225,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "任意のアーカイブ (.zip / .7z / .bsa) を入手し上の「アーカイブから…」で導入",
             "zh-cn": "下载任意压缩包 (.zip / .7z / .bsa) 后使用上方“从压缩包导入…”导入",
             "zh-tw": "下載任意壓縮檔 (.zip / .7z / .bsa) 後使用上方「從壓縮檔匯入…」匯入",
+            "tr": "İstediğiniz arşivi (.zip / .7z / .bsa) indirip yukarıdaki «Arşivden…» ile içe aktarın",
         },
         "tag": {
             "en": "Nexus Catalog",
@@ -2078,6 +2240,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Nexus 一覧",
             "zh-cn": "Nexus 目录",
             "zh-tw": "Nexus 目錄",
+            "tr": "Nexus Kataloğu",
         },
     },
     "LL_Audio_Catalog": {
@@ -2094,6 +2257,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "コミュニティ製ボイスパック一覧 (LoversLab Audio)",
             "zh-cn": "浏览社区语音包 (LoversLab Audio)",
             "zh-tw": "瀏覽社群語音包 (LoversLab Audio)",
+            "tr": "Topluluk Ses Paketleri (LoversLab Audio)",
         },
         "note": {
             "en": "Popular moan & voice packs (Skyrim / OStim / SexLab) — import via «From archive…»",
@@ -2108,6 +2272,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "人気の喘ぎ声・ボイスパック (Skyrim / OStim / SexLab) — 「アーカイブから…」で導入",
             "zh-cn": "热门喘息与语音包 (Skyrim / OStim / SexLab) — 通过“从压缩包导入…”导入",
             "zh-tw": "熱門喘息與語音包 (Skyrim / OStim / SexLab) — 透過「從壓縮檔匯入…」匯入",
+            "tr": "Popüler inleme ve ses paketleri (Skyrim / OStim / SexLab) — «Arşivden…» ile içe aktarın",
         },
         "tag": {
             "en": "LL Catalog",
@@ -2122,6 +2287,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "LL 一覧",
             "zh-cn": "LL 目录",
             "zh-tw": "LL 目錄",
+            "tr": "LL Kataloğu",
         },
     },
     # ---- Animation Reference Packs ----
@@ -2139,6 +2305,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "OARE (オープン ロマンス＆エロティカ)",
             "zh-cn": "OARE（开源浪漫与情色动画）",
             "zh-tw": "OARE（開源浪漫與情色動畫）",
+            "tr": "OARE (Açık Romantizm ve Erotik Animasyonlar)",
         },
         "note": {
             "en": "Own licence: retargeting to other games explicitly allowed",
@@ -2153,6 +2320,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "独自ライセンス：他ゲームへのリターゲットを明示的に許可",
             "zh-cn": "独立许可：明确允许重定向移植到其他游戏",
             "zh-tw": "獨立授權：明確允許重定向移植到其他遊戲",
+            "tr": "Kendi lisansı: başka oyunlara uyarlamaya açıkça izin verilir",
         },
     },
     "SolePurpose": {
@@ -2169,6 +2337,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "CallMeMoon：作者表記を条件に他ゲームへの移植を許可",
             "zh-cn": "CallMeMoon：注明作者即可移植到其他游戏",
             "zh-tw": "CallMeMoon：註明作者即可移植到其他遊戲",
+            "tr": "CallMeMoon: yazar adı belirtilerek başka oyunlara taşınmasına izin verilir",
         },
     },
     "OSex": {
@@ -2185,6 +2354,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "CEO のアニメーション、tetherball88 移植版",
             "zh-cn": "CEO 动画，tetherball88 移植",
             "zh-tw": "CEO 動畫，tetherball88 移植",
+            "tr": "CEO animasyonları, tetherball88 uyarlaması",
         },
     },
     "Community": {
@@ -2201,6 +2371,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "作者はオープン化を希望していますが、メッシュ/テクスチャは他者の所有です",
             "zh-cn": "作者支持开源许可，但部分模型/贴图归他人所有",
             "zh-tw": "作者支持開源授權，但部分模型/貼圖歸他人所有",
+            "tr": "Yazar açık lisans istiyor, ancak modeller/dokular başkalarına ait",
         },
     },
     "FlufyFox": {
@@ -2217,6 +2388,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "FlufyFox のアニメーション、Foamimi 移植版",
             "zh-cn": "FlufyFox 动画，Foamimi 移植",
             "zh-tw": "FlufyFox 動畫，Foamimi 移植",
+            "tr": "FlufyFox animasyonları, Foamimi uyarlaması",
         },
     },
     "Mitos": {
@@ -2233,6 +2405,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Mitos のアニメーション、Foamimi 移植版",
             "zh-cn": "Mitos 动画，Foamimi 移植",
             "zh-tw": "Mitos 動畫，Foamimi 移植",
+            "tr": "Mitos animasyonları, Foamimi uyarlaması",
         },
     },
     "Mike24": {
@@ -2249,6 +2422,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Mike24 のアニメーション、Foamimi 移植版",
             "zh-cn": "Mike24 动画，Foamimi 移植",
             "zh-tw": "Mike24 動畫，Foamimi 移植",
+            "tr": "Mike24 animasyonları, Foamimi uyarlaması",
         },
     },
     "WW_Anarcis": {
@@ -2265,6 +2439,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 295 MB · ストーリー＆グループ",
             "zh-cn": "Sims 4 WickedWhims · 295 MB · 剧情与多人",
             "zh-tw": "Sims 4 WickedWhims · 295 MB · 劇情與多人",
+            "tr": "Sims 4 WickedWhims · 295 MB · hikâye odaklı ve grup",
         },
     },
     "WW_Lupobianco": {
@@ -2281,6 +2456,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 154 MB (v2.6.4 + OLD) · 段階シリーズ・全カテゴリ",
             "zh-cn": "Sims 4 WickedWhims · 154 MB (v2.6.4 + OLD) · 分阶段系列，全分类",
             "zh-tw": "Sims 4 WickedWhims · 154 MB (v2.6.4 + OLD) · 分階段系列，全分類",
+            "tr": "Sims 4 WickedWhims · 154 MB (v2.6.4 + OLD) · aşamalı seriler, tüm kategoriler",
         },
     },
     "WW_Mike24": {
@@ -2297,6 +2473,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 117 MB · Classic + DF (WW 名誉アニメーター)",
             "zh-cn": "Sims 4 WickedWhims · 117 MB · Classic + DF（WW 荣誉动画师）",
             "zh-tw": "Sims 4 WickedWhims · 117 MB · Classic + DF（WW 榮譽動畫師）",
+            "tr": "Sims 4 WickedWhims · 117 MB · Classic + DF (Onursal WW animatörü)",
         },
     },
     "WW_ooOLaLaWorld": {
@@ -2313,6 +2490,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 105 MB · 大規模無料パック",
             "zh-cn": "Sims 4 WickedWhims · 105 MB · 大型免费包",
             "zh-tw": "Sims 4 WickedWhims · 105 MB · 大型免費包",
+            "tr": "Sims 4 WickedWhims · 105 MB · büyük ücretsiz paket",
         },
     },
     "WW_Azmodan22": {
@@ -2329,6 +2507,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 91 MB · Gold + Platinum (WickedCC 1位)",
             "zh-cn": "Sims 4 WickedWhims · 91 MB · Gold + Platinum（WickedCC 第 1 名）",
             "zh-tw": "Sims 4 WickedWhims · 91 MB · Gold + Platinum（WickedCC 第 1 名）",
+            "tr": "Sims 4 WickedWhims · 91 MB · Gold + Platinum (WickedCC 1. sıra)",
         },
     },
     "WW_GreyNaya": {
@@ -2345,6 +2524,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 265 MB · 最人気パックの一つ (WickedCC 2位)",
             "zh-cn": "Sims 4 WickedWhims · 265 MB · 最受欢迎的动画包之一（WickedCC 第 2 名）",
             "zh-tw": "Sims 4 WickedWhims · 265 MB · 最受歡迎的動畫包之一（WickedCC 第 2 名）",
+            "tr": "Sims 4 WickedWhims · 265 MB · en popüler paketlerden biri (WickedCC 2. sıra)",
         },
     },
     "WW_SexyLunella": {
@@ -2361,6 +2541,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 101 MB · 最終パック",
             "zh-cn": "Sims 4 WickedWhims · 101 MB · 最终合集包",
             "zh-tw": "Sims 4 WickedWhims · 101 MB · 最終合集包",
+            "tr": "Sims 4 WickedWhims · 101 MB · final paketi",
         },
     },
     "WW_Nevely42": {
@@ -2377,6 +2558,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 195 MB · ロマンス・ストーリー＆ハード",
             "zh-cn": "Sims 4 WickedWhims · 195 MB · 浪漫、剧情与激烈场景",
             "zh-tw": "Sims 4 WickedWhims · 195 MB · 浪漫、劇情與激烈場景",
+            "tr": "Sims 4 WickedWhims · 195 MB · romantik, hikâye ve sert sahneler",
         },
     },
     "WW_E404P": {
@@ -2393,6 +2575,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 216 MB",
             "zh-cn": "Sims 4 WickedWhims · 216 MB",
             "zh-tw": "Sims 4 WickedWhims · 216 MB",
+            "tr": "Sims 4 WickedWhims · 216 MB",
         },
     },
     "WW_QuinSims": {
@@ -2409,6 +2592,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 37 MB · BDSM / フェチ",
             "zh-cn": "Sims 4 WickedWhims · 37 MB · BDSM / 恋物",
             "zh-tw": "Sims 4 WickedWhims · 37 MB · BDSM / 戀物",
+            "tr": "Sims 4 WickedWhims · 37 MB · BDSM / fetiş",
         },
     },
     "WW_Creamydelicious": {
@@ -2425,6 +2609,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 389 MB",
             "zh-cn": "Sims 4 WickedWhims · 389 MB",
             "zh-tw": "Sims 4 WickedWhims · 389 MB",
+            "tr": "Sims 4 WickedWhims · 389 MB",
         },
     },
     "WW_0nizu": {
@@ -2441,6 +2626,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 51 MB · Regular + Group (WickedCC 3位)",
             "zh-cn": "Sims 4 WickedWhims · 51 MB · Regular + Group（WickedCC 第 3 名）",
             "zh-tw": "Sims 4 WickedWhims · 51 MB · Regular + Group（WickedCC 第 3 名）",
+            "tr": "Sims 4 WickedWhims · 51 MB · Regular + Group (WickedCC 3. sıra)",
         },
     },
     "WW_wild_guy": {
@@ -2457,6 +2643,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WickedWhims · 16 MB · MF・FF・ソロ (WW 名誉アニメーター)",
             "zh-cn": "Sims 4 WickedWhims · 16 MB · MF、FF 与单人（WW 荣誉动画师）",
             "zh-tw": "Sims 4 WickedWhims · 16 MB · MF、FF 與單人（WW 榮譽動畫師）",
+            "tr": "Sims 4 WickedWhims · 16 MB · MF, FF ve solo (Onursal WW animatörü)",
         },
     },
     "WW_Fruitydelicious": {
@@ -2473,6 +2660,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WW · 387 MB · 作者規約：「Conversions to any other game or platform are not allowed」",
             "zh-cn": "Sims 4 WW · 387 MB · 作者条款：“Conversions to any other game or platform are not allowed”",
             "zh-tw": "Sims 4 WW · 387 MB · 作者條款：「Conversions to any other game or platform are not allowed」",
+            "tr": "Sims 4 WW · 387 MB · yazar koşulları: \"Conversions to any other game or platform are not allowed\"",
         },
     },
     "WW_Khlas": {
@@ -2489,6 +2677,7 @@ PACK_TEXT: Dict[str, Dict[str, Dict[str, str]]] = {
             "ja": "Sims 4 WW · 250 MB · 作者規約：「Do not convert it」",
             "zh-cn": "Sims 4 WW · 250 MB · 作者条款：“Do not convert it”",
             "zh-tw": "Sims 4 WW · 250 MB · 作者條款：「Do not convert it」",
+            "tr": "Sims 4 WW · 250 MB · yazar koşulları: \"Do not convert it\"",
         },
     },
 }

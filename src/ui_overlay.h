@@ -1768,7 +1768,7 @@ private:
     // ---- Categorized OStim Settings Descriptors (9 categories + sub-tabs) ----
     enum class SettingKind : uint8_t {
         Bool = 0,
-        Language,     // Auto (GTA) + 12 languages, live-applied & saved immediately
+        Language,     // Auto (GTA) + 13 languages, live-applied & saved immediately
         VsuMode,      // 0=Off, 1=Staged, 2=BottomOnly
         KeyHintsMode, // 0=Off, 1=Compact, 2=Full
         LightMode,    // 0=Off, 1=Auto, 2=AlwaysOn
