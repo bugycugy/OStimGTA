@@ -652,6 +652,16 @@ inline BOOL DeleteFileA(LPCSTR path) {
     const std::string np = ostim::pv::normPath(path);
     return (unlink(np.c_str()) == 0) ? TRUE : FALSE;
 }
+inline DWORD GetTempPathA(DWORD cap, LPSTR buf) {
+    const char* td = std::getenv("TMPDIR");
+    if (!td || !*td) td = "/tmp";
+    std::string p = td;
+    if (p.back() != '/') p.push_back('/');
+    const size_t len = p.size();
+    if (!buf || cap <= len) return static_cast<DWORD>(len + 1);
+    std::memcpy(buf, p.c_str(), len + 1);
+    return static_cast<DWORD>(len);
+}
 
 struct PvFindHandle {
     DIR*        dir = nullptr;

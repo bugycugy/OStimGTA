@@ -108,13 +108,13 @@ struct AnatomicalRomLimits {
     static constexpr float kDipMin          =  -5.0f * kD2R;
     static constexpr float kDipMax          =  75.0f * kD2R;
 
-    // Thumb (f=0) TOTAL joint angles
-    static constexpr float kThumbCmcMin     = -25.0f * kD2R;
+    // Thumb (f=0) TOTAL joint angles (V9: widened extension/abduction for curved breast clearance)
+    static constexpr float kThumbCmcMin     = -48.0f * kD2R;
     static constexpr float kThumbCmcMax     =  45.0f * kD2R;
-    static constexpr float kThumbCmcAbdMax  =  32.0f * kD2R;
-    static constexpr float kThumbMcpMin     = -10.0f * kD2R;
+    static constexpr float kThumbCmcAbdMax  =  54.0f * kD2R;
+    static constexpr float kThumbMcpMin     = -16.0f * kD2R;
     static constexpr float kThumbMcpMax     =  55.0f * kD2R;
-    static constexpr float kThumbIpMin      = -10.0f * kD2R;
+    static constexpr float kThumbIpMin      = -22.0f * kD2R;
     static constexpr float kThumbIpMax      =  70.0f * kD2R;
 
     // Per-joint IK delta caps (on top of total ROM)
@@ -331,8 +331,9 @@ inline void clampFingerDeltaBounds(int f,
     // Author-preserving rule: never fight an extreme authored pose, but NEVER push past anatomy!
     const float loLim = std::min(tMin, authFlex);
     const float hiLim = std::max(tMax, authFlex);
-    const float dLo   = std::max(loLim - authFlex, -R::kFingerDeltaMax[j]);
-    const float dHi   = std::min(hiLim - authFlex, +R::kFingerDeltaMax[j]);
+    const float dCap  = R::kFingerDeltaMax[j];
+    const float dLo   = std::max(loLim - authFlex, -dCap);
+    const float dHi   = std::min(hiLim - authFlex, +dCap);
     ioDAng = std::clamp(ioDAng, dLo, dHi);
 
     if (j == 0) {

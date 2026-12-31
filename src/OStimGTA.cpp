@@ -6378,6 +6378,176 @@ static void scriptMainImpl() {
         tickDiag(nowMs);
 #endif
 
+        // ---- 4a-live-diag. Zero-overhead on-demand hand/breast diagnostic JSON dump ----
+        {
+            static uint64_t s_lastDiagPollMs = 0;
+            if (g_thread.isActive()) {
+                const int dSt = skel::g_liveDiagState.load(std::memory_order_acquire);
+                if (dSt == 3) {
+                    char tmpDir[MAX_PATH] = {};
+                    const DWORD tn = GetTempPathA(MAX_PATH, tmpDir);
+                    if (tn > 0 && tn < MAX_PATH - 40) {
+                        std::string reqPath = std::string(tmpDir) + "OStimGTA_diag_req.txt";
+                        if (skel::g_liveTraceMode.load(std::memory_order_relaxed) == 1 && skel::g_liveTraceFrames) {
+                            std::string outPath = std::string(tmpDir) + "OStimGTA_diag_trace.json";
+                            FILE* f = std::fopen(outPath.c_str(), "wb");
+                            if (f) {
+                                const int nF = std::clamp(skel::g_liveTraceCount, 0, skel::kMaxLiveTraceFrames);
+                                std::fprintf(f, "{\"frameCount\":%d,\"frames\":[", nF);
+                                for (int fi = 0; fi < nF; ++fi) {
+                                    const auto& fr = skel::g_liveTraceFrames[fi];
+                                    if (fi > 0) std::fprintf(f, ",");
+                                    std::fprintf(f, "{\"t\":%.4f,\"dt\":%.4f,\"chP\":[%.4f,%.4f,%.4f],\"chQ\":[%.5f,%.5f,%.5f,%.5f],",
+                                                 fr.tSec, fr.dt,
+                                                 fr.chestPosW[0], fr.chestPosW[1], fr.chestPosW[2],
+                                                 fr.chestQuatW[0], fr.chestQuatW[1], fr.chestQuatW[2], fr.chestQuatW[3]);
+                                    std::fprintf(f, "\"br\":[[[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f]],"
+                                                    "[[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f]]],",
+                                                 fr.brChMm[0][0][0], fr.brChMm[0][0][1], fr.brChMm[0][0][2],
+                                                 fr.brChMm[0][1][0], fr.brChMm[0][1][1], fr.brChMm[0][1][2],
+                                                 fr.brChMm[0][2][0], fr.brChMm[0][2][1], fr.brChMm[0][2][2],
+                                                 fr.brChMm[0][3][0], fr.brChMm[0][3][1], fr.brChMm[0][3][2],
+                                                 fr.brChMm[1][0][0], fr.brChMm[1][0][1], fr.brChMm[1][0][2],
+                                                 fr.brChMm[1][1][0], fr.brChMm[1][1][1], fr.brChMm[1][1][2],
+                                                 fr.brChMm[1][2][0], fr.brChMm[1][2][1], fr.brChMm[1][2][2],
+                                                 fr.brChMm[1][3][0], fr.brChMm[1][3][1], fr.brChMm[1][3][2]);
+                                    std::fprintf(f, "\"bpT\":[[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f]],",
+                                                 fr.bodyPhysT[0][0], fr.bodyPhysT[0][1], fr.bodyPhysT[0][2],
+                                                 fr.bodyPhysT[1][0], fr.bodyPhysT[1][1], fr.bodyPhysT[1][2]);
+                                    std::fprintf(f, "\"stD\":[[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f]],",
+                                                 fr.stcpDisp[0][0], fr.stcpDisp[0][1], fr.stcpDisp[0][2],
+                                                 fr.stcpDisp[1][0], fr.stcpDisp[1][1], fr.stcpDisp[1][2]);
+                                    std::fprintf(f, "\"stTilt\":[%.2f,%.2f],", fr.stcpTiltDeg[0], fr.stcpTiltDeg[1]);
+                                    std::fprintf(f, "\"stSc\":[[%.3f,%.3f,%.3f],[%.3f,%.3f,%.3f]],",
+                                                 fr.stcpScale[0][0], fr.stcpScale[0][1], fr.stcpScale[0][2],
+                                                 fr.stcpScale[1][0], fr.stcpScale[1][1], fr.stcpScale[1][2]);
+                                    std::fprintf(f, "\"pole\":[[[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f]],"
+                                                      "[[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f]]],",
+                                                 fr.poleLoc[0][0][0], fr.poleLoc[0][0][1], fr.poleLoc[0][0][2],
+                                                 fr.poleLoc[0][1][0], fr.poleLoc[0][1][1], fr.poleLoc[0][1][2],
+                                                 fr.poleLoc[0][2][0], fr.poleLoc[0][2][1], fr.poleLoc[0][2][2],
+                                                 fr.poleLoc[1][0][0], fr.poleLoc[1][0][1], fr.poleLoc[1][0][2],
+                                                 fr.poleLoc[1][1][0], fr.poleLoc[1][1][1], fr.poleLoc[1][1][2],
+                                                 fr.poleLoc[1][2][0], fr.poleLoc[1][2][1], fr.poleLoc[1][2][2]);
+                                    std::fprintf(f, "\"hold\":[%.3f,%.3f],\"samp\":[%d,%d],\"pen\":[%.2f,%.2f],",
+                                                 fr.hold[0], fr.hold[1], fr.samples[0], fr.samples[1],
+                                                 fr.effPenMm[0], fr.effPenMm[1]);
+                                    std::fprintf(f, "\"hV\":[%u,%u],\"hW\":[[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f]],\"iT\":[[%.2f,%.2f,%.2f],[%.2f,%.2f,%.2f]]}",
+                                                 (unsigned)fr.handValid[0], (unsigned)fr.handValid[1],
+                                                 fr.handChMm[0][0], fr.handChMm[0][1], fr.handChMm[0][2],
+                                                 fr.handChMm[1][0], fr.handChMm[1][1], fr.handChMm[1][2],
+                                                 fr.idxTipChMm[0][0], fr.idxTipChMm[0][1], fr.idxTipChMm[0][2],
+                                                 fr.idxTipChMm[1][0], fr.idxTipChMm[1][1], fr.idxTipChMm[1][2]);
+                                }
+                                std::fprintf(f, "]}\n");
+                                std::fclose(f);
+                            }
+                        } else {
+                            std::string outPath = std::string(tmpDir) + "OStimGTA_diag_hand.json";
+                            FILE* f = std::fopen(outPath.c_str(), "wb");
+                            if (f) {
+                                const auto& sn = skel::g_liveDiagSnap;
+                                std::fprintf(f, "{\"capturedSec\":%.3f,\"actorCount\":%d,\"actors\":[", sn.capturedSec, sn.actorCount);
+                                bool firstA = true;
+                                for (int ai = 0; ai < skel::kMaxActors; ++ai) {
+                                    const auto& da = sn.actors[ai];
+                                    if (!da.valid) continue;
+                                    if (!firstA) std::fprintf(f, ",");
+                                    firstA = false;
+                                    std::fprintf(f, "{\"idx\":%d,\"isMale\":%s,\"scale\":%.4f,\"yaw\":%.4f,\"hasSdfBreast\":%s,",
+                                                 ai, da.isMale ? "true" : "false", da.entityScale, da.sceneLocalYawRad,
+                                                 da.hasSdfBreast ? "true" : "false");
+                                    std::fprintf(f, "\"sdfBrCtr\":[[%.4f,%.4f,%.4f],[%.4f,%.4f,%.4f]],",
+                                                 da.sdfBrCtr[0][0], da.sdfBrCtr[0][1], da.sdfBrCtr[0][2],
+                                                 da.sdfBrCtr[1][0], da.sdfBrCtr[1][1], da.sdfBrCtr[1][2]);
+                                    std::fprintf(f, "\"sdfBrRad\":[[%.4f,%.4f,%.4f],[%.4f,%.4f,%.4f]],",
+                                                 da.sdfBrRad[0][0], da.sdfBrRad[0][1], da.sdfBrRad[0][2],
+                                                 da.sdfBrRad[1][0], da.sdfBrRad[1][1], da.sdfBrRad[1][2]);
+                                    std::fprintf(f, "\"liveTipClrBr\":[%.2f,%.2f],\"liveTipSide\":[%d,%d],",
+                                                 da.liveTipClrBr[0], da.liveTipClrBr[1], da.liveTipSide[0], da.liveTipSide[1]);
+                                    std::fprintf(f, "\"stcpDispLoc\":[[%.4f,%.4f,%.4f],[%.4f,%.4f,%.4f]],",
+                                                 da.stcpDispLoc[0][0], da.stcpDispLoc[0][1], da.stcpDispLoc[0][2],
+                                                 da.stcpDispLoc[1][0], da.stcpDispLoc[1][1], da.stcpDispLoc[1][2]);
+                                    std::fprintf(f, "\"stcpScaleLoc\":[[%.4f,%.4f,%.4f],[%.4f,%.4f,%.4f]],",
+                                                 da.stcpScaleLoc[0][0], da.stcpScaleLoc[0][1], da.stcpScaleLoc[0][2],
+                                                 da.stcpScaleLoc[1][0], da.stcpScaleLoc[1][1], da.stcpScaleLoc[1][2]);
+                                    std::fprintf(f, "\"bones\":{");
+                                    static const char* const kBN[18] = {
+                                        "lHand","rHand","lF00","lF01","lF02","rF00","rF01","rF02",
+                                        "lBrFull","lBrMid","lBrTop","lBrBot","rBrFull","rBrMid","rBrTop","rBrBot","lMidRef","rMidRef"
+                                    };
+                                    bool firstB = true;
+                                    for (int k = 0; k < 18; ++k) {
+                                        if (!da.hasBone[k]) continue;
+                                        if (!firstB) std::fprintf(f, ",");
+                                        firstB = false;
+                                        std::fprintf(f, "\"%s\":[%.4f,%.4f,%.4f]", kBN[k],
+                                                     da.bonePos[k][0], da.bonePos[k][1], da.bonePos[k][2]);
+                                    }
+                                    std::fprintf(f, "},\"hands\":[");
+                                    for (int hs = 0; hs < 2; ++hs) {
+                                        const auto& h = da.hand[hs];
+                                        if (hs > 0) std::fprintf(f, ",");
+                                        std::fprintf(f, "{\"valid\":%s,\"mode\":%d,\"tb\":%d,\"wSnap\":%.2f,\"wBrCup\":%.2f,"
+                                                     "\"compGain\":%.3f,\"antiSandDot\":%.3f,\"pinchBr\":%s,"
+                                                     "\"maxPushMm\":%.2f,\"wRomSat\":%.3f,"
+                                                     "\"origHa\":[%.4f,%.4f,%.4f],\"finalHa\":[%.4f,%.4f,%.4f],"
+                                                     "\"thAuthDeg\":[%.1f,%.1f,%.1f],\"thDAngDeg\":[%.1f,%.1f,%.1f],"
+                                                     "\"thAbdDeg\":%.1f,\"thTipClrMm\":%.2f,\"thZone\":%u,\"thBody\":%d,"
+                                                     "\"thBrPenMm\":%.2f,\"pMcp\":[%.4f,%.4f,%.4f],\"pTip\":[%.4f,%.4f,%.4f],\"gTip\":[%.3f,%.3f,%.3f]}",
+                                                     h.valid ? "true" : "false", h.mode, h.targetBody, h.wSnap, h.wBreastCup,
+                                                     h.complianceGain, h.antiSandDot, h.pinchBreast ? "true" : "false",
+                                                     h.maxRawPushMm, h.wristRomSat,
+                                                     h.origArmHa[0], h.origArmHa[1], h.origArmHa[2],
+                                                     h.finalHa[0], h.finalHa[1], h.finalHa[2],
+                                                     h.thumbAuthFlex[0], h.thumbAuthFlex[1], h.thumbAuthFlex[2],
+                                                     h.thumbDAngDeg[0], h.thumbDAngDeg[1], h.thumbDAngDeg[2],
+                                                     h.thumbAbdDeg, h.thumbTipClrMm, (unsigned)h.thumbHitZone, h.thumbHitBody,
+                                                     h.thumbBreastPenMm,
+                                                     h.pMcp[0], h.pMcp[1], h.pMcp[2],
+                                                     h.pTip[0], h.pTip[1], h.pTip[2],
+                                                     h.gTip[0], h.gTip[1], h.gTip[2]);
+                                    }
+                                    std::fprintf(f, "]}");
+                                }
+                                std::fprintf(f, "]}\n");
+                                std::fclose(f);
+                            }
+                        }
+                        DeleteFileA(reqPath.c_str());
+                    }
+                    skel::g_liveTraceMode.store(0, std::memory_order_release);
+                    skel::g_liveDiagState.store(0, std::memory_order_release);
+                } else if (dSt == 0 && (nowMs - s_lastDiagPollMs) >= 250ULL) {
+                    s_lastDiagPollMs = nowMs;
+                    char tmpDir[MAX_PATH] = {};
+                    const DWORD tn = GetTempPathA(MAX_PATH, tmpDir);
+                    if (tn > 0 && tn < MAX_PATH - 40) {
+                        std::string reqPath = std::string(tmpDir) + "OStimGTA_diag_req.txt";
+                        if (GetFileAttributesA(reqPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                            char bufReq[64] = {};
+                            if (FILE* rf = std::fopen(reqPath.c_str(), "rb")) {
+                                const size_t nr = std::fread(bufReq, 1, sizeof(bufReq) - 1, rf);
+                                bufReq[nr] = '\0';
+                                std::fclose(rf);
+                            }
+                            int traceN = 0;
+                            if (std::sscanf(bufReq, "trace %d", &traceN) == 1 && traceN > 0) {
+                                skel::g_liveTraceTarget = std::clamp(traceN, 1, skel::kMaxLiveTraceFrames);
+                                skel::g_liveTraceCount  = 0;
+                                skel::g_liveTraceLastSec = 0.0;
+                                skel::g_liveTraceMode.store(1, std::memory_order_release);
+                            } else {
+                                skel::g_liveTraceMode.store(0, std::memory_order_release);
+                                for (int ai = 0; ai < skel::kMaxActors; ++ai) skel::g_liveDiagSnap.actors[ai] = skel::LiveDiagActor{};
+                            }
+                            skel::g_liveDiagState.store(1, std::memory_order_release);
+                        }
+                    }
+                }
+            }
+        }
+
         // ---- 4b. Lightweight CopyJob/FrameSync telemetry (every 5s while scene active) ----
         if (g_thread.isActive() && (nowMs - lastDiagLogMs) >= 5000ULL) {
             lastDiagLogMs = nowMs;
@@ -6415,6 +6585,14 @@ static void scriptMainImpl() {
                  skel::bodyik::g_legAvoidMaxPenMm.exchange(0), skel::bodyik::g_legAvoidMaxExcessMm.exchange(0),
                  skel::bodyik::g_legAvoidMaxPushMm.exchange(0), skel::bodyik::g_legContactWin.load(),
                  skel::bodyik::g_legContactMaxGainPct.exchange(0));
+            logf("STCP: solves=%u scrotumHits=%u zoneHits=%u maxSplayMm=%d maxBellyMm=%d maxThighMm=%d seams=%d",
+                 skel::stcp::g_stcpSolves.load(std::memory_order_relaxed),
+                 skel::stcp::g_stcpScrotumHits.load(std::memory_order_relaxed),
+                 skel::stcp::g_stcpZoneHits.load(std::memory_order_relaxed),
+                 skel::stcp::g_stcpMaxScrotumSplayMm.exchange(0, std::memory_order_relaxed),
+                 skel::stcp::g_stcpMaxBellyIndentMm.exchange(0, std::memory_order_relaxed),
+                 skel::stcp::g_stcpMaxThighIndentMm.exchange(0, std::memory_order_relaxed),
+                 skel::stcp::g_stcpActiveSeamCount.load(std::memory_order_relaxed));
             logf("ForearmTwist: applied=%u maxDeg=%d | HelperRules: applied=%u clampedInputs=%u frameWrites=%u copyHits=%u",
                  skel::g_forearmTwistApplied.load(std::memory_order_relaxed),
                  skel::g_forearmTwistMaxDeg.exchange(0, std::memory_order_relaxed),
@@ -6584,7 +6762,7 @@ static void scriptMainImpl() {
                                                  g_photoFrozen.load(std::memory_order_relaxed),
                                                  queryActorSlot);
             if (bellyChanged && changedSlot >= 0) {
-                skel::requestSoftMorphRecapture(changedSlot, 300ULL);
+                skel::requestSoftBellyMorphRecapture(changedSlot, 300ULL);
             }
             if (waterWashed) {
                 setBanner(i18n::tr(i18n::Str::MsgWaterWashed), 2800ULL, false);

@@ -95,6 +95,8 @@ struct BodySdfRig {
     float chestRad[3]      = {0.142f, 0.098f, 0.125f};
 
     float breastRelSp2[2][3] = {{-0.095f, 0.103f, 0.080f}, {+0.095f, 0.103f, 0.080f}};
+    float breastRelChest[2][3] = {{-0.095f, 0.103f, -0.048f}, {+0.095f, 0.103f, -0.048f}};
+    bool  hasBreastRelChest  = false;
     float breastRad[3]       = {0.058f, 0.048f, 0.060f};
     float breastYawRad       = 0.35f;  // outward ribcage wrap yaw (~20 deg)
 
@@ -257,12 +259,13 @@ inline void buildRig(GetPos&& getPos,
         if (hasSp4 && getPos("mh_sternum", mhStn)) {
             const float dY = mhStn[1] - rawSp4[1];
             if (dY > 0.08f && dY < 0.30f) {
-                r.chestRad[1] = std::clamp(0.55f * dY + 0.018f, 0.078f, 0.220f);
+                // V9.1: Never let the upper jugular-notch mh_sternum shrink female mid-chest depth below default!
+                r.chestRad[1] = std::max(r.chestRad[1], std::clamp(0.55f * dY + 0.018f, 0.078f, 0.220f));
             }
         } else if (hasSp4 && getPos("bm_l_pectoralis", bmLPec)) {
             const float dY = bmLPec[1] - rawSp4[1];
             if (dY > 0.07f && dY < 0.28f) {
-                r.chestRad[1] = std::clamp(0.55f * dY + 0.020f, 0.078f, 0.220f);
+                r.chestRad[1] = std::max(r.chestRad[1], std::clamp(0.55f * dY + 0.020f, 0.078f, 0.220f));
             }
         }
     }
@@ -278,12 +281,35 @@ inline void buildRig(GetPos&& getPos,
             const bool hasRF = getPos("sec_r_full_breast", rFull);
             float ctr[2][3];
             for (int d = 0; d < 3; ++d) {
-                ctr[0][d] = hasLF ? (0.45f * lFull[d] + 0.55f * lMid[d]) : lMid[d];
-                ctr[1][d] = hasRF ? (0.45f * rFull[d] + 0.55f * rMid[d]) : rMid[d];
+                ctr[0][d] = lMid[d];
+                ctr[1][d] = rMid[d];
             }
+            // Match publishActorWorldSdf() mound center (-0.018m back along breast forward axis from mid-breast apex)
+            // and store relative to refChest (0.55*sp2 + 0.45*neck) so supine/arched spines stay within ~2-4mm!
+            constexpr float kBrYaw = 0.35f;
             for (int s = 0; s < 2; ++s) {
+                const float yawH = 0.5f * (s == 0 ? +kBrYaw : -kBrYaw);
+                const float bBack[3] = {std::sin(2.0f * yawH) * 0.018f, -std::cos(2.0f * yawH) * 0.018f, 0.0f};
+                for (int d = 0; d < 3; ++d) ctr[s][d] = (s == 0 ? lMid[d] : rMid[d]) + bBack[d];
                 for (int d = 0; d < 3; ++d) r.breastRelSp2[s][d] = ctr[s][d] - bindSp2[d];
             }
+            const float refCh[3] = {
+                0.55f * bindSp2[0] + 0.45f * bindNeck[0],
+                0.55f * bindSp2[1] + 0.45f * bindNeck[1],
+                0.55f * bindSp2[2] + 0.45f * bindNeck[2],
+            };
+            float rawSp4B[3], rawNeckB[3];
+            const bool hasSp4B  = getPos("skel_spine4", rawSp4B) || getPos("skel_spine3", rawSp4B);
+            const bool hasNeckB = getPos("skel_neck0", rawNeckB);
+            const float trueRefCh[3] = {
+                (hasSp4B && hasNeckB) ? (0.55f * rawSp4B[0] + 0.45f * rawNeckB[0]) : refCh[0],
+                (hasSp4B && hasNeckB) ? (0.55f * rawSp4B[1] + 0.45f * rawNeckB[1]) : refCh[1],
+                (hasSp4B && hasNeckB) ? (0.55f * rawSp4B[2] + 0.45f * rawNeckB[2]) : refCh[2],
+            };
+            for (int s = 0; s < 2; ++s) {
+                for (int d = 0; d < 3; ++d) r.breastRelChest[s][d] = ctr[s][d] - trueRefCh[d];
+            }
+            r.hasBreastRelChest = true;
             float projLen = 0.074f;
             if (hasLF && hasRF) {
                 const float dl[3] = {lMid[0] - lFull[0], lMid[1] - lFull[1], lMid[2] - lFull[2]};
@@ -299,9 +325,9 @@ inline void buildRig(GetPos&& getPos,
             }
             const float projSc = std::clamp(projLen / 0.074f, 0.50f, 2.00f);
             const float vertSc = std::clamp(vertSpan / 0.112f, 0.55f, 1.90f);
-            r.breastRad[0] = 0.058f * projSc;
-            r.breastRad[1] = 0.048f * projSc;
-            r.breastRad[2] = 0.060f * vertSc;
+            r.breastRad[0] = 0.065f * projSc;
+            r.breastRad[1] = 0.056f * projSc;
+            r.breastRad[2] = 0.064f * vertSc;
             r.breastYawRad = 0.35f;  // ~20 deg natural outward wrap around ribcage
             r.hasBreasts   = true;
         }
@@ -457,6 +483,9 @@ struct FrameBodySdf {
         float   bestD = 1e9f;
         uint8_t bestZ = 0;
         float   bestG[3] = {0.0f, 1.0f, 0.0f};
+        float   primD[kMaxPrims];
+        float   primG[kMaxPrims][3];
+        int     evalCnt = 0;
 
         for (int i = 0; i < count; ++i) {
             const Prim& ep = prims[i];
@@ -544,6 +573,13 @@ struct FrameBodySdf {
                 }
             }
 
+            if (outGrad && evalCnt < kMaxPrims) {
+                primD[evalCnt]    = d;
+                primG[evalCnt][0] = g[0];
+                primG[evalCnt][1] = g[1];
+                primG[evalCnt][2] = g[2];
+                ++evalCnt;
+            }
             if (d < bestD) {
                 bestD = d;
                 bestZ = ep.zone;
@@ -551,7 +587,25 @@ struct FrameBodySdf {
             }
         }
 
-        if (outGrad) { outGrad[0] = bestG[0]; outGrad[1] = bestG[1]; outGrad[2] = bestG[2]; }
+        if (outGrad) {
+            constexpr float kBand = 0.014f;
+            float gAcc[3] = {0.0f, 0.0f, 0.0f};
+            for (int k = 0; k < evalCnt; ++k) {
+                const float gap = primD[k] - bestD;
+                if (gap >= kBand) continue;
+                if (math::vdot(primG[k], bestG) <= -0.35f) continue;
+                const float t = 1.0f - gap / kBand;
+                const float w = t * t;
+                gAcc[0] += w * primG[k][0];
+                gAcc[1] += w * primG[k][1];
+                gAcc[2] += w * primG[k][2];
+            }
+            if (math::vlen(gAcc) >= 0.20f && math::vnorm(gAcc)) {
+                outGrad[0] = gAcc[0]; outGrad[1] = gAcc[1]; outGrad[2] = gAcc[2];
+            } else {
+                outGrad[0] = bestG[0]; outGrad[1] = bestG[1]; outGrad[2] = bestG[2];
+            }
+        }
         if (outZone) *outZone = bestZ;
         if (outIndent) *outIndent = (bestZ < ZONE_COUNT) ? zoneIndentEff[bestZ] : 0.002f;
         return bestD;
@@ -608,16 +662,16 @@ inline void buildGtaFrameSdf(const BodySdfRig& rig,
     sceneSlotQuat(pose, yawRad, SLOT_SPINE1, qSp1);
     sceneSlotQuat(pose, yawRad, SLOT_SPINE2, qSp2);
     sceneSlotQuat(pose, yawRad, SLOT_HEAD,   qHead);
-    // Live GTA VI SKEL_Spine0..6 carry qAlignSpineChar (+ qSpineExtraSkyChar for Skyrim clips) -> 0mm exact match!
+    // Live GTA VI SKEL_Spine0..6 carry qAlignSpineChar (+ qSpineExtraSkyChar for Skyrim/Sims4 WW clips) -> 0mm exact match!
     math::qmul(qSp1, rig.qSpineAlignChar, qSp1Eff);
-    if (pose.sourceRig == OANIM_RIG_SKYRIM) {
+    if (pose.sourceRig == OANIM_RIG_SKYRIM || pose.sourceRig == OANIM_RIG_SIMS4_WW) {
         float tmp[4];
         math::qmul(qSp1Eff, rig.qSpineExtraSkyChar, tmp);
         std::memcpy(qSp1Eff, tmp, 16);
     }
     qmath::normalize(qSp1Eff);
     math::qmul(qSp2, rig.qSpineAlignChar, qSp2Eff);
-    if (pose.sourceRig == OANIM_RIG_SKYRIM) {
+    if (pose.sourceRig == OANIM_RIG_SKYRIM || pose.sourceRig == OANIM_RIG_SIMS4_WW) {
         float tmp[4];
         math::qmul(qSp2Eff, rig.qSpineExtraSkyChar, tmp);
         std::memcpy(qSp2Eff, tmp, 16);
@@ -718,25 +772,32 @@ inline void buildGtaFrameSdf(const BodySdfRig& rig,
         const float gapClear = std::max(0.0f, gapSpan - (rxL + rxR) - 1.6f * m.rShaftEff);
         const float sqDxBase = std::clamp(0.45f * gapClear + 0.006f * (0.5f * (rxL + rxR) / 0.058f),
                                           0.003f, 0.026f) * breastSqueeze;
+        const float chAnchor[3] = {
+            0.55f * gta[SLOT_SPINE2][0] + 0.45f * gta[SLOT_NECK][0],
+            0.55f * gta[SLOT_SPINE2][1] + 0.45f * gta[SLOT_NECK][1],
+            0.55f * gta[SLOT_SPINE2][2] + 0.45f * gta[SLOT_NECK][2],
+        };
         for (int s = 0; s < 2; ++s) {
             const float inSgn = (s == 0) ? +1.0f : -1.0f;
             const float spreadSup = -inSgn * 0.010f * sup;
+            const float* baseRel = rig.hasBreastRelChest ? rig.breastRelChest[s] : rig.breastRelSp2[s];
+            const float* anchor  = rig.hasBreastRelChest ? chAnchor : gta[SLOT_SPINE2];
             const float off[3] = {
-                (rig.breastRelSp2[s][0] + m.breastDeltaC[s][0] + inSgn * sqDxBase + spreadSup) * S,
-                (rig.breastRelSp2[s][1] + m.breastDeltaC[s][1] + liftDy) * S,
-                (rig.breastRelSp2[s][2] + m.breastDeltaC[s][2] + liftDz) * S,
+                (baseRel[0] + m.breastDeltaC[s][0] + inSgn * sqDxBase + spreadSup) * S,
+                (baseRel[1] + m.breastDeltaC[s][1] + liftDy) * S,
+                (baseRel[2] + m.breastDeltaC[s][2] + liftDz) * S,
             };
             float rw[3], ctr[3];
             math::qrot(qSp2Eff, off, rw);
-            for (int d = 0; d < 3; ++d) ctr[d] = gta[SLOT_SPINE2][d] + rw[d];
+            for (int d = 0; d < 3; ++d) ctr[d] = anchor[d] + rw[d];
             // Natural outward yaw around chest ribcage (+Z char axis)
             const float yawH = 0.5f * (s == 0 ? +rig.breastYawRad : -rig.breastYawRad);
             const float qBY[4] = {0.0f, 0.0f, std::sin(yawH), std::cos(yawH)};
             float qB[4];
             math::qmul(qSp2Eff, qBY, qB);
             qmath::normalize(qB);
-            const float rx = rig.breastRad[0] * m.breastRadSc[s][0] * (1.0f + 0.10f * sup) * (1.0f - 0.10f * breastSqueeze) * S + cBr;
-            const float ry = rig.breastRad[1] * m.breastRadSc[s][1] * (1.0f - 0.12f * sup) * (1.0f + 0.08f * breastSqueeze) * S + cBr;
+            const float rx = rig.breastRad[0] * m.breastRadSc[s][0] * (1.0f + 0.08f * sup) * S + cBr;
+            const float ry = rig.breastRad[1] * m.breastRadSc[s][1] * (1.0f - 0.05f * sup) * (1.0f + 0.06f * breastSqueeze) * S + cBr;
             const float rz = rig.breastRad[2] * m.breastRadSc[s][2] * S + cBr;
             out.addEllipsoid(ctr, qB, rx, ry, rz, ZONE_BREAST);
         }

@@ -136,11 +136,18 @@ struct PpaInput {
     // Parent bone world orientation quaternion (x,y,z,w); parent local axes: +X down, +Y forward, +Z right
     float     parentWorldQ[4]  = {0.0f, 0.0f, 0.0f, 1.0f};
     bool      hasParentWorldQ  = false;
+    // V7.3 Direct 13-DOF Cosserat Elastic Penis Solver handoff (hand/oral driven, zero feedback loop!)
+    bool      useDirectElastic               = false;
+    float     directBaseShiftPar[3]          = {0.0f, 0.0f, 0.0f};
+    float     directSegPitchRad[kBoneCount]  = {};
+    float     directSegYawRad[kBoneCount]    = {};
+    float     gripLock01                     = 0.0f;  // [0..1] attenuates free gravity/inertia sway while gripped
 };
 
 // Output procedural modifiers applied to the 6-bone genital chain + scrotum
 struct PpaOutput {
     float erectFactor            = 1.0f;                  // 0 (flaccid) .. 1 (full erect)
+    float baseShiftPar[3]        = {0.0f, 0.0f, 0.0f};    // MH_C_PenisBase unscaled local translation play
     float segPitchRad[kBoneCount] = {};                   // per-segment local Z pitch (radians)
     float segYawRad[kBoneCount]   = {};                   // per-segment local Y yaw (radians)
     float segLenMult[kBoneCount]  = {1, 1, 1, 1, 1, 1};   // per-segment translation length multiplier
@@ -378,13 +385,14 @@ inline PpaOutput stepActor(PpaActorState& st,
         const float relDownX  = forceLoc[0] - 9.81f;
         const float relRightZ = forceLoc[2];
 
-        // Stiffen spring smoothly when engaged/penetrating so shaft never clips outside partner opening/hands
+        // Stiffen spring smoothly when engaged/penetrating/gripped so shaft never wobbles out of a gripping hand
+        const float gripLock   = std::clamp(in.gripLock01, 0.0f, 1.0f);
         const float engageLock = std::clamp(
             (in.isPenetrating ? (0.65f + 0.35f * st.depthSmooth) : (in.isEngaged ? 0.88f : 0.0f)),
             0.0f, 1.0f);
-        const float freeGain   = (1.0f - 0.72f * engageLock) * strength;
-        const float stiffness  = 140.0f + 190.0f * engageLock;
-        const float damping    = 14.5f  + 13.5f  * engageLock;
+        const float freeGain   = (1.0f - 0.72f * engageLock) * (1.0f - gripLock) * strength;
+        const float stiffness  = 140.0f + 190.0f * std::max(engageLock, gripLock);
+        const float damping    = 14.5f  + 15.5f  * std::max(engageLock, gripLock);
 
         // Target rest offset from relative gravity + slight inertial lag
         const float drivePitch = -relDownX  * 0.55f * freeGain;  // deg/s^2 equivalent force scaled
@@ -403,8 +411,9 @@ inline PpaOutput stepActor(PpaActorState& st,
             st.yawOffRad += st.yawVelRad * h;
         }
 
-        const float maxPitchOff = (11.0f - 7.5f * engageLock) * std::min(strength, 1.5f);
-        const float maxYawOff   = (0.15f - 0.10f * engageLock) * std::min(strength, 1.5f);
+        const float gripLimScale = 1.0f - 0.92f * gripLock;
+        const float maxPitchOff = (11.0f - 7.5f * engageLock) * gripLimScale * std::min(strength, 1.5f);
+        const float maxYawOff   = (0.15f - 0.10f * engageLock) * gripLimScale * std::min(strength, 1.5f);
         st.pitchOffDeg = std::clamp(st.pitchOffDeg, -maxPitchOff, maxPitchOff);
         st.yawOffRad   = std::clamp(st.yawOffRad,   -maxYawOff,   maxYawOff);
     } else if (!ppaEnabled || strength <= 0.01f) {
@@ -415,44 +424,73 @@ inline PpaOutput stepActor(PpaActorState& st,
     // 5. Assemble multi-segment progressive bend + climax throb + thrust flex
     //    When hardWallClamped (chin floor or anterior belly wall clamp active), suppress outward arch/twitch/whip
     //    so PPA NEVER pushes the glans past the chin or abdomen skin!
+    const float gripLock        = std::clamp(in.gripLock01, 0.0f, 1.0f);
     const float wallFree        = in.hardWallClamped ? 0.0f : 1.0f;
-    const float climaxTwitchDeg = 4.8f * climaxPulse * wallFree;
+    const float climaxTwitchDeg = 4.8f * climaxPulse * wallFree * (1.0f - 0.70f * gripLock);
     // Arousal/erection droop: partial erection droops smoothly downward toward flaccid hang
     const float erectDroopDeg   = (1.0f - st.erectCur) * -42.0f;
-    const float totalPitchDeg   = std::clamp(
-        in.basePitchDeg + in.aimPitchDeltaDeg + st.pitchOffDeg * 0.65f * wallFree + climaxTwitchDeg + erectDroopDeg,
-        -86.0f, 96.0f);
 
-    // Thrust axial drag adds subtle organic curve along mid-shaft during fast strokes
-    const float thrustFlexDeg   = (ppaEnabled && !in.hardWallClamped)
-                                      ? std::clamp(st.thrustVelSmooth * 1.15f * strength * (1.0f - 0.5f * st.depthSmooth),
-                                                   -4.5f, 4.5f)
-                                      : 0.0f;
-    // Dynamic spring flex distributes extra whip/lag progressively into mid/tip segments
-    const float dynamicTipDeg   = (ppaEnabled && !in.hardWallClamped) ? (st.pitchOffDeg * 0.35f + thrustFlexDeg) : 0.0f;
+    float totalPitchDeg = 0.0f;
+    if (in.useDirectElastic) {
+        for (int c = 0; c < 3; ++c) {
+            out.baseShiftPar[c] = in.directBaseShiftPar[c] * st.erectCur;
+        }
+        const float freeSwayMul = (1.0f - gripLock) * wallFree;
+        const float swayPitchRad = (st.pitchOffDeg * 0.65f * freeSwayMul + climaxTwitchDeg + erectDroopDeg) * kDegToRad;
+        const float swayYawRad   = st.yawOffRad * freeSwayMul;
+        out.segPitchRad[0] = in.directSegPitchRad[0] + kBaseBendFrac[0] * swayPitchRad;
+        out.segPitchRad[1] = in.directSegPitchRad[1] + kBaseBendFrac[1] * swayPitchRad;
+        out.segPitchRad[2] = in.directSegPitchRad[2] + kBaseBendFrac[2] * swayPitchRad;
+        out.segPitchRad[3] = in.directSegPitchRad[3] + kBaseBendFrac[3] * swayPitchRad;
+        out.segPitchRad[4] = in.directSegPitchRad[4];
+        out.segPitchRad[5] = 0.0f;
 
-    // Natural anatomical upward curvature along shaft (suppressed when clamped against chin/belly wall)
-    const float naturalArchDeg  = (ppaEnabled && !in.hardWallClamped) ? (2.8f * st.erectCur * std::min(strength, 1.3f)) : 0.0f;
-
-    out.segPitchRad[0] = (90.0f + kBaseBendFrac[0] * totalPitchDeg) * kDegToRad;
-    out.segPitchRad[1] = (kBaseBendFrac[1] * totalPitchDeg + 0.30f * dynamicTipDeg + 0.35f * naturalArchDeg) * kDegToRad;
-    out.segPitchRad[2] = (kBaseBendFrac[2] * totalPitchDeg + 0.38f * dynamicTipDeg + 0.40f * naturalArchDeg) * kDegToRad;
-    out.segPitchRad[3] = (kBaseBendFrac[3] * totalPitchDeg + 0.22f * dynamicTipDeg + 0.25f * naturalArchDeg) * kDegToRad;
-    out.segPitchRad[4] = (0.10f * dynamicTipDeg) * kDegToRad;
-    out.segPitchRad[5] = 0.0f;
-
-    // Yaw distributed smoothly across base (75%) + mid segments (25%) for curved lateral flex instead of rigid hinge
-    const float totalYawRad = std::clamp(in.aimYawRad + st.yawOffRad, -0.52f, 0.52f);
-    if (ppaEnabled && strength > 0.01f) {
-        out.segYawRad[0] = totalYawRad * 0.76f;
-        out.segYawRad[1] = totalYawRad * 0.14f;
-        out.segYawRad[2] = totalYawRad * 0.07f;
-        out.segYawRad[3] = totalYawRad * 0.03f;
-        out.segYawRad[4] = 0.0f;
+        out.segYawRad[0] = in.directSegYawRad[0] + 0.76f * swayYawRad;
+        out.segYawRad[1] = in.directSegYawRad[1] + 0.14f * swayYawRad;
+        out.segYawRad[2] = in.directSegYawRad[2] + 0.07f * swayYawRad;
+        out.segYawRad[3] = in.directSegYawRad[3] + 0.03f * swayYawRad;
+        out.segYawRad[4] = in.directSegYawRad[4];
         out.segYawRad[5] = 0.0f;
+
+        float sumRad = 0.0f;
+        for (int k = 0; k < 5; ++k) sumRad += out.segPitchRad[k];
+        totalPitchDeg = std::clamp(sumRad / kDegToRad - 90.0f, -86.0f, 96.0f);
     } else {
-        out.segYawRad[0] = in.aimYawRad;
-        for (int k = 1; k < kBoneCount; ++k) out.segYawRad[k] = 0.0f;
+        totalPitchDeg = std::clamp(
+            in.basePitchDeg + in.aimPitchDeltaDeg + st.pitchOffDeg * 0.65f * wallFree + climaxTwitchDeg + erectDroopDeg,
+            -86.0f, 96.0f);
+
+        // Thrust axial drag adds subtle organic curve along mid-shaft during fast strokes
+        const float thrustFlexDeg   = (ppaEnabled && !in.hardWallClamped)
+                                          ? std::clamp(st.thrustVelSmooth * 1.15f * strength * (1.0f - 0.5f * st.depthSmooth),
+                                                       -4.5f, 4.5f)
+                                          : 0.0f;
+        // Dynamic spring flex distributes extra whip/lag progressively into mid/tip segments
+        const float dynamicTipDeg   = (ppaEnabled && !in.hardWallClamped) ? (st.pitchOffDeg * 0.35f + thrustFlexDeg) : 0.0f;
+
+        // Natural anatomical upward curvature along shaft (suppressed when clamped against chin/belly wall)
+        const float naturalArchDeg  = (ppaEnabled && !in.hardWallClamped) ? (2.8f * st.erectCur * std::min(strength, 1.3f)) : 0.0f;
+
+        out.segPitchRad[0] = (90.0f + kBaseBendFrac[0] * totalPitchDeg) * kDegToRad;
+        out.segPitchRad[1] = (kBaseBendFrac[1] * totalPitchDeg + 0.30f * dynamicTipDeg + 0.35f * naturalArchDeg) * kDegToRad;
+        out.segPitchRad[2] = (kBaseBendFrac[2] * totalPitchDeg + 0.38f * dynamicTipDeg + 0.40f * naturalArchDeg) * kDegToRad;
+        out.segPitchRad[3] = (kBaseBendFrac[3] * totalPitchDeg + 0.22f * dynamicTipDeg + 0.25f * naturalArchDeg) * kDegToRad;
+        out.segPitchRad[4] = (0.10f * dynamicTipDeg) * kDegToRad;
+        out.segPitchRad[5] = 0.0f;
+
+        // Yaw distributed smoothly across base (75%) + mid segments (25%) for curved lateral flex instead of rigid hinge
+        const float totalYawRad = std::clamp(in.aimYawRad + st.yawOffRad, -0.52f, 0.52f);
+        if (ppaEnabled && strength > 0.01f) {
+            out.segYawRad[0] = totalYawRad * 0.76f;
+            out.segYawRad[1] = totalYawRad * 0.14f;
+            out.segYawRad[2] = totalYawRad * 0.07f;
+            out.segYawRad[3] = totalYawRad * 0.03f;
+            out.segYawRad[4] = 0.0f;
+            out.segYawRad[5] = 0.0f;
+        } else {
+            out.segYawRad[0] = in.aimYawRad;
+            for (int k = 1; k < kBoneCount; ++k) out.segYawRad[k] = 0.0f;
+        }
     }
 
     // 6. Length & Girth scaling (erection ramp + climax traveling arterial wave + subtle thrust elasticity +
@@ -463,6 +501,7 @@ inline PpaOutput stepActor(PpaActorState& st,
                                     : 0.0f;
 
     out.segLenMult[0] = 1.0f;
+    const float minLenClamp = in.hardWallClamped ? 0.62f : 0.96f;
     for (int k = 1; k < kBoneCount; ++k) {
         // Traveling base -> tip arterial pulse wave during climax
         float waveBoost = 0.0f;
@@ -472,7 +511,7 @@ inline PpaOutput stepActor(PpaActorState& st,
             const float w        = 0.5f + 0.5f * std::sin(climaxAge * kTau * 1.95f - phaseLag);
             waveBoost            = 0.045f * std::pow(w, 1.5f) * decay * std::min(strength, 1.5f);
         }
-        out.segLenMult[k] = std::clamp(baseLenMult + thrustElastic + waveBoost, 0.96f, 1.85f);
+        out.segLenMult[k] = std::clamp(baseLenMult + thrustElastic + waveBoost, minLenClamp, 1.90f);
     }
 
     const float girthBoost = 1.0f + 0.045f * climaxPulse;

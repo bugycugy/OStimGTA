@@ -716,6 +716,9 @@ struct SceneMetrics {
     float bjHandOverlapMm = 0.0f;
     float bjHandLipClipMm = 0.0f;
     float penBellyExitMm  = 0.0f;
+    float cavPerpMm       = -1.0f;
+    float minGripPipDeg   = 999.0f;  // claw-uncurling detector on active gripping hands (>= 20 deg!)
+    float maxPenisSegBendDeg = 0.0f; // per-segment kink detector across Penis01..Head (<= 20 deg!)
     double avgFrameUs     = 0.0;
 };
 
@@ -879,11 +882,19 @@ static bool simulateScene(const GraphTable& lib,
         g_oralAim[i].partnerIdx = -1;
         g_oralAim[i].isPenetrating = false;
         g_oralAim[i].hardWallClamped = false;
+        g_oralAim[i].useDirectElastic = false;
+        g_oralAim[i].gripLock01 = 0.0f;
+        g_oralAim[i].elasticPublishGen = 0;
+        g_oralAim[i].elasticState.reset();
+        std::memset(g_oralAim[i].appliedBaseShiftPar, 0, sizeof(g_oralAim[i].appliedBaseShiftPar));
         g_oralAim[i].splineSeq.store(0, std::memory_order_relaxed);
         g_oralAim[i].appliedErect = 0.0f;
         g_actorBoobjobSqueeze[i].store(0.0f, std::memory_order_relaxed);
         g_actorContactCache[i].seq.store(0, std::memory_order_relaxed);
         g_actorContactCache[i].skelObj = 0;
+        g_actorContactCache[i].gripPublishGen = 0;
+        g_actorContactCache[i].openLoopGrip[0] = penisgrip::HandGripDescriptor{};
+        g_actorContactCache[i].openLoopGrip[1] = penisgrip::HandGripDescriptor{};
         g_softScaleDamper[i].init = false;
         g_bodyPhysState[i].init = false;
         ostim::ppa::resetActor(i);
@@ -907,6 +918,7 @@ static bool simulateScene(const GraphTable& lib,
     double dirSum  = 0.0; int dirCnt  = 0;
     double bjMouthSum = 0.0; int bjMouthCnt = 0;
     double bjHandSum  = 0.0; int bjHandCnt  = 0;
+    double cavPerpSum = 0.0; int cavPerpCnt = 0;
 
     JsonValue dumpFrames = JsonValue::array();
 
@@ -1156,15 +1168,40 @@ static bool simulateScene(const GraphTable& lib,
                 }
             }
             if (shaftCnt < 2) continue;
+            // Measure max per-segment elastic bend across k=1..4 (kink detector!)
+            for (int k = 1; k < 5; ++k) {
+                const float bendDeg = std::sqrt(g_oralAim[mi].appliedSegPitch[k] * g_oralAim[mi].appliedSegPitch[k] +
+                                                g_oralAim[mi].appliedSegYaw[k]   * g_oralAim[mi].appliedSegYaw[k]) * (180.0f / 3.14159265f);
+                if (bendDeg > outM.maxPenisSegBendDeg) outM.maxPenisSegBendDeg = bendDeg;
+            }
 
             // Check oral partner mouth & hands
             if (outM.isBj || outM.isHj) {
                 for (int fi2 = 0; fi2 < nAct; ++fi2) {
                     if (fi2 == mi) continue;
-                    // Mouth position (exact same formula as skeleton_engine.h: 0.52*LipUpper + 0.48*LipLower)
+                    // Mouth position (exact same formula as skeleton_engine.h: LOD0 teeth midpoint + 8mm fwd, fallback LipUpper/LipLower)
                     float pUp[3], pLo[3], pMouth[3];
                     bool hasM = false;
-                    if (st.actors[fi2].lipUpperBoneIdx >= 0 && st.actors[fi2].lipLowerBoneIdx >= 0 &&
+                    if (st.actors[fi2].teethTopBoneIdx >= 0 && st.actors[fi2].teethBotBoneIdx >= 0 &&
+                        g_simRigs[fi2].charPos(st.actors[fi2].teethTopBoneIdx, pUp) &&
+                        g_simRigs[fi2].charPos(st.actors[fi2].teethBotBoneIdx, pLo)) {
+                        for (int d = 0; d < 3; ++d) pMouth[d] = 0.56f * pUp[d] + 0.44f * pLo[d];
+                        float qH[4] = {};
+                        if (st.actors[fi2].headBoneIdx >= 0 && g_simRigs[fi2].worldRot(st.actors[fi2].headBoneIdx, qH)) {
+                            const float qz180[4] = {0.0f, 0.0f, 1.0f, 0.0f};
+                            float qCharObj[4], qHeadChar[4], fwd[3], up[3];
+                            const float axFwd[3] = {0.0f, 1.0f, 0.0f};
+                            const float axUp[3]  = {0.0f, 0.0f, 1.0f};
+                            math::qmul(qz180, qH, qCharObj);
+                            math::qmul(qCharObj, st.actors[fi2].headBindToChar, qHeadChar);
+                            qmath::normalize(qHeadChar);
+                            math::qrot(qHeadChar, axFwd, fwd);
+                            math::qrot(qHeadChar, axUp,  up);
+                            const float entS = (st.actors[fi2].entityScale > 0.25f) ? st.actors[fi2].entityScale : 1.0f;
+                            for (int d = 0; d < 3; ++d) pMouth[d] += fwd[d] * (0.009f * entS) + up[d] * (0.006f * entS);
+                        }
+                        hasM = true;
+                    } else if (st.actors[fi2].lipUpperBoneIdx >= 0 && st.actors[fi2].lipLowerBoneIdx >= 0 &&
                         g_simRigs[fi2].charPos(st.actors[fi2].lipUpperBoneIdx, pUp) &&
                         g_simRigs[fi2].charPos(st.actors[fi2].lipLowerBoneIdx, pLo)) {
                         for (int d = 0; d < 3; ++d) pMouth[d] = 0.52f * pUp[d] + 0.48f * pLo[d];
@@ -1209,12 +1246,51 @@ static bool simulateScene(const GraphTable& lib,
                         }
                     }
 
-                    // Measure L & R finger-ring grip centers against live bent shaft spline!
+                    // Measure L & R gripping cavity & finger-ring centers + claw-PIP check against live bent shaft spline!
                     float ringP[2][3] = {};
                     float ringS[2]    = {};
                     float ringD[2]    = {1e9f, 1e9f};
                     bool  hasR[2]     = {false, false};
                     for (int s = 0; s < 2; ++s) {
+                        const penisgrip::HandGripDescriptor& og = g_actorContactCache[fi2].openLoopGrip[s];
+                        if (og.valid) {
+                            // Convert world-space open-loop cavity into scene char space (same as charPos)
+                            const float qz180[4] = {0.0f, 0.0f, 1.0f, 0.0f};
+                            const float relW[3] = {
+                                og.cavPos[0] - g_simRigs[fi2].entPos[0],
+                                og.cavPos[1] - g_simRigs[fi2].entPos[1],
+                                og.cavPos[2] - g_simRigs[fi2].entPos[2],
+                            };
+                            float cavC[3];
+                            math::qrot(qz180, relW, cavC);
+                            const float cavD = distPointToPolyline(cavC, shaftPts, shaftCnt, &ringS[s]);
+                            const uint16_t bit = static_cast<uint16_t>(1u << (fi2 * 2 + s));
+                            if ((g_oralAim[mi].gripMask & bit) != 0u) {
+                                cavPerpSum += cavD * 1000.0f;
+                                ++cavPerpCnt;
+                                // Measure minimum live PIP flexion angle across digits II-V (claw-uncurling detector!)
+                                const char scChar = (s == 0) ? 'l' : 'r';
+                                for (int df = 1; df <= 4; ++df) {
+                                    char bMcp[32], bPip[32], bDip[32];
+                                    std::snprintf(bMcp, sizeof(bMcp), "skel_%c_finger%d1", scChar, df);
+                                    std::snprintf(bPip, sizeof(bPip), "skel_%c_finger%d2", scChar, df);
+                                    std::snprintf(bDip, sizeof(bDip), "skel_%c_finger%d3", scChar, df);
+                                    const int iM = g_simRigs[fi2].findBone(bMcp);
+                                    const int iP = g_simRigs[fi2].findBone(bPip);
+                                    const int iD = g_simRigs[fi2].findBone(bDip);
+                                    float pM[3], pP[3], pD[3];
+                                    if (iM >= 0 && iP >= 0 && iD >= 0 &&
+                                        g_simRigs[fi2].charPos(iM, pM) && g_simRigs[fi2].charPos(iP, pP) && g_simRigs[fi2].charPos(iD, pD)) {
+                                        float u1[3] = {pP[0] - pM[0], pP[1] - pM[1], pP[2] - pM[2]};
+                                        float u2[3] = {pD[0] - pP[0], pD[1] - pP[1], pD[2] - pP[2]};
+                                        if (math::vnorm(u1) && math::vnorm(u2)) {
+                                            const float pipDeg = std::acos(std::clamp(math::vdot(u1, u2), -1.0f, 1.0f)) * (180.0f / 3.14159265f);
+                                            if (pipDeg < outM.minGripPipDeg) outM.minGripPipDeg = pipDeg;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         const int iTh = (s == 0) ? st.actors[fi2].lThumbBoneIdx : st.actors[fi2].rThumbBoneIdx;
                         const int iIn = (s == 0) ? st.actors[fi2].lIndexBoneIdx : st.actors[fi2].rIndexBoneIdx;
                         const int iMd = (s == 0) ? st.actors[fi2].lMidFingerBoneIdx : st.actors[fi2].rMidFingerBoneIdx;
@@ -1327,7 +1403,7 @@ static bool simulateScene(const GraphTable& lib,
                 "skel_r_finger31", "skel_r_finger32", "skel_r_finger33",
                 "skel_r_finger41", "skel_r_finger42", "skel_r_finger43",
                 "sec_l_mid_breast", "sec_r_mid_breast", "mh_l_butt", "mh_r_butt",
-                "fb_retargeting_c_lipupper", "fb_retargeting_c_liplower", "bm_chin",
+                "fb_retargeting_c_lipupper", "fb_retargeting_c_liplower", "fb_teeth_main_top", "fb_teeth_main_bot", "bm_chin",
                 "mh_c_penisbase", "mh_c_penis01", "mh_c_penis02", "mh_c_penis03", "mh_c_penishead", "mh_c_penistip",
             };
             for (int i = 0; i < nAct; ++i) {
@@ -1383,6 +1459,7 @@ static bool simulateScene(const GraphTable& lib,
     outM.meanDirErrDeg    = dirCnt  > 0 ? static_cast<float>(dirSum  / dirCnt)  : 0.0f;
     if (bjHandCnt > 0) outM.bjHandPerpMm = static_cast<float>(bjHandSum / bjHandCnt);
     if (bjMouthCnt > 0) outM.bjMouthShaftMm = static_cast<float>(bjMouthSum / bjMouthCnt);
+    if (cavPerpCnt > 0) outM.cavPerpMm = static_cast<float>(cavPerpSum / cavPerpCnt);
     outM.avgFrameUs = poseCalls > 0 ? (totalUs / poseCalls) : 0.0;
 
     if (outDump) {
@@ -1469,6 +1546,9 @@ int main(int argc, char** argv) {
                   << " dir=" << m.meanDirErrDeg << "deg"
                   << " bjMouth=" << m.bjMouthShaftMm << "mm"
                   << " bjHand=" << m.bjHandPerpMm << "mm (max " << m.bjHandMaxPerpMm << "mm)"
+                  << " cavPerp=" << m.cavPerpMm << "mm"
+                  << " minPip=" << (m.minGripPipDeg < 500.0f ? m.minGripPipDeg : -1.0f) << "deg"
+                  << " maxSegBend=" << m.maxPenisSegBendDeg << "deg"
                   << " handOvlp=" << m.bjHandOverlapMm << "mm"
                   << " lipClip=" << m.bjHandLipClipMm << "mm"
                   << " wristLoss=" << m.maxWristTwistLoss << "deg"

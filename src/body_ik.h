@@ -343,6 +343,8 @@ struct FootGoal {
     float gap        = 1e9f;
     float avoid[3]   = {};    // ankle offset that takes knee/calf out of partners (excess over Skyrim only)
     float avoidW     = 0.0f;
+    float kneePush[3]= {};    // thigh-segment excess penetration push at knee/mid-thigh (for knee-pole swivel!)
+    float kneePushW  = 0.0f;
 };
 
 // Knee + calf against a partner's body capsules. GTA legs and torsos are proportioned differently from Skyrim
@@ -379,8 +381,13 @@ inline void addLegAvoid(const float sky[kContactJointCount][3], const float gta[
                         const AvoidCapsule capsG[kLegAvoidCaps], FootGoal& f) {
     const int   jTh = side ? SLOT_R_THIGH : SLOT_L_THIGH;
     const float rLeg = 0.055f * myBodySc;
-    float kneeS[3], ankS[3];
-    for (int c = 0; c < 3; ++c) { kneeS[c] = sky[jTh + 1][c] * k; ankS[c] = sky[jTh + 2][c] * k; }
+    float hipS[3], kneeS[3], ankS[3];
+    for (int c = 0; c < 3; ++c) {
+        hipS[c]  = sky[jTh][c] * k;
+        kneeS[c] = sky[jTh + 1][c] * k;
+        ankS[c]  = sky[jTh + 2][c] * k;
+    }
+    // 1. Calf segment (knee -> ankle) against all partner capsules
     for (int ci = 0; ci < kLegAvoidCaps; ++ci) {
         float sG = 0.0f, tG = 0.0f, c1G[3], c2G[3];
         const float dG   = math::segSegClosest(gta[jTh + 1], gta[jTh + 2], capsG[ci].a, capsG[ci].b, sG, tG, c1G, c2G);
@@ -402,6 +409,37 @@ inline void addLegAvoid(const float sky[kContactJointCount][3], const float gta[
         const float lever = std::min(2.0f, 1.0f / std::max(0.5f, sG));
         for (int c = 0; c < 3; ++c) f.avoid[c] += dir[c] * mag * lever;
         f.avoidW = std::max(f.avoidW, math::smoothstep(0.002f, 0.02f, excess));
+    }
+
+    // 2. Thigh segment (hip -> knee): resolve severe thigh-on-thigh / thigh-on-arm / thigh-on-torso
+    //    excess penetration beyond biomechanical soft-tissue absorption (deadzone 14 mm or total penG > 46 mm)!
+    //    Ignore sG < 0.22 (proximal hip socket naturally adjacent to partner pelvis during penetration).
+    //    For planted feet (e.g. cowgirl), kneePush drives a knee-pole swivel around the hip->ankle axis so BOTH
+    //    hip (genital lock) AND planted foot remain 100% locked while mid-thigh & knee clear cleanly!
+    const float rThigh = 0.084f * myBodySc;
+    for (int ci = 0; ci < kLegAvoidCaps; ++ci) {
+        float sG = 0.0f, tG = 0.0f, c1G[3], c2G[3];
+        const float dG   = math::segSegClosest(gta[jTh], gta[jTh + 1], capsG[ci].a, capsG[ci].b, sG, tG, c1G, c2G);
+        const float proxFade = math::smoothstep(0.18f, 0.30f, sG);
+        if (proxFade <= 1e-4f) continue;
+        const float penG = (rThigh + capsG[ci].r) - dG;
+        if (penG <= 0.014f) continue;
+        float sS = 0.0f, tS = 0.0f, c1S[3], c2S[3];
+        const float dS   = math::segSegClosest(hipS, kneeS, capsS[ci].a, capsS[ci].b, sS, tS, c1S, c2S);
+        const float penS = std::max(0.0f, (rThigh + capsS[ci].r) - dS);
+        // Regime 1 (<14mm excess & <46mm total): absorbed purely by bone soft-tissue cushioning (STCP).
+        // Regime 2-3 (excess > 14mm OR deep bone-to-bone penG > 46mm): engage smooth kinematic knee-pole swivel!
+        const float excessSoft = std::max(penG - penS - 0.014f, penG - 0.046f) * proxFade;
+        if (excessSoft <= 0.002f) continue;
+        float dir[3], mag = 0.0f;
+        if (!computeCapsuleAvoidPush(c1G, c2G, dG, c1S, c2S, excessSoft, dir, mag)) continue;
+        const float lever = std::min(1.85f, 1.0f / std::max(0.45f, sG));
+        const float pushM = std::min(mag * lever, 0.065f);
+        for (int c = 0; c < 3; ++c) f.kneePush[c] += dir[c] * pushM;
+        f.kneePushW = std::max(f.kneePushW, math::smoothstep(0.002f, 0.025f, excessSoft) * proxFade);
+        // Unplanted legs also smoothly carry 50% of the thigh push into ankle clearance
+        for (int c = 0; c < 3; ++c) f.avoid[c] += dir[c] * (pushM * 0.50f);
+        f.avoidW = std::max(f.avoidW, 0.65f * math::smoothstep(0.004f, 0.028f, excessSoft) * proxFade);
     }
 }
 
@@ -784,27 +822,81 @@ __declspec(noinline) inline void solvePhase(const ActivePoseState* st, int actor
             clampVec(av, 0.15f);
             const float wA  = f.avoidW * (1.0f - wG);
             const float w   = 1.0f - (1.0f - w0) * (1.0f - wA);
-            if (w < 1e-3f) continue;
+            const bool  hasKneeSwivel = (f.kneePushW > 1e-3f);
+            if (w < 1e-3f && !hasKneeSwivel) continue;
             float goal[3];
             for (int c = 0; c < 3; ++c) {
                 float base = gta[jTh + 2][c];
-                if (w0 >= 1e-3f) {
-                    // Planted: same place relative to the own hips (the hip centre is exact in the retarget) as in the source
-                    const float tG = gta[SLOT_PELVIS][c] + k * me.alignScale * (f.srcSole[c] - sky[SLOT_PELVIS][c]);
-                    const float tP = (wP > 0.0f) ? f.sum[c] / f.wSum : tG;
-                    base = gta[jTh + 2][c] + (wG * tG + wP * tP) / (wG + wP) - f.gtaSole[c];
+                if (w >= 1e-3f) {
+                    if (w0 >= 1e-3f) {
+                        // Planted: same place relative to the own hips (the hip centre is exact in the retarget) as in the source
+                        const float tG = gta[SLOT_PELVIS][c] + k * me.alignScale * (f.srcSole[c] - sky[SLOT_PELVIS][c]);
+                        const float tP = (wP > 0.0f) ? f.sum[c] / f.wSum : tG;
+                        base = gta[jTh + 2][c] + (wG * tG + wP * tP) / (wG + wP) - f.gtaSole[c];
+                    }
+                    goal[c] = gta[jTh + 2][c] + ((base - gta[jTh + 2][c]) * w0 + av[c] * wA) / w;
+                } else {
+                    goal[c] = gta[jTh + 2][c];
                 }
-                // The goal is reached with weight w: scale both parts so that the reached offset is
-                // w0 * (planted / partner goal) + wA * av. An unscaled base made a faint partner contact (w0 ~ 0.01)
-                // next to a strong avoid (w ~ 1) jump to the full partner goal: the leg latched onto the partner and
-                // let go on every thrust (15 cm per frame in the same scene). wA = 0 leaves the goal exactly as before.
-                goal[c] = gta[jTh + 2][c] + ((base - gta[jTh + 2][c]) * w0 + av[c] * wA) / w;
             }
             const float axis[3] = {-1.0f, 0.0f, 0.0f};  // flexion axis of a hanging thigh
             float qTh[4], hinge[3], qT[4] = {0.0f, 0.0f, 0.0f, 1.0f}, qC[4] = {0.0f, 0.0f, 0.0f, 1.0f};
             slotQuat(myPose, qYaw, jTh, qTh);
             math::qrot(qTh, axis, hinge);
-            solveLimb(gta[jTh], gta[jTh + 1], gta[jTh + 2], goal, hinge, w, kThighMax, kCalfMax, qT, qC);
+            if (w >= 1e-3f) {
+                solveLimb(gta[jTh], gta[jTh + 1], gta[jTh + 2], goal, hinge, w, kThighMax, kCalfMax, qT, qC);
+            }
+
+            // Knee-pole swivel around the hip -> ankle axis for thigh-segment clearance!
+            // Leaves BOTH hip (genital lock) AND planted foot 100% invariant while swinging knee & mid-thigh
+            // up to +-12 deg clear of partner hips/thighs (fixes planted cowgirl thigh slicing!).
+            if (hasKneeSwivel) {
+                float kp[3] = {f.kneePush[0], f.kneePush[1], f.kneePush[2]};
+                clampVec(kp, 0.075f);
+                float u1[3], u2[3], kneeCur[3], ankCur[3];
+                for (int c = 0; c < 3; ++c) {
+                    u1[c] = gta[jTh + 1][c] - gta[jTh][c];
+                    u2[c] = gta[jTh + 2][c] - gta[jTh + 1][c];
+                }
+                float r1[3], r2[3];
+                math::qrot(qT, u1, r1);
+                math::qrot(qC, u2, r2);
+                for (int c = 0; c < 3; ++c) {
+                    kneeCur[c] = gta[jTh][c] + r1[c];
+                    ankCur[c]  = kneeCur[c] + r2[c];
+                }
+                float poleAx[3] = {ankCur[0] - gta[jTh][0], ankCur[1] - gta[jTh][1], ankCur[2] - gta[jTh][2]};
+                if (math::vlen(poleAx) > 0.12f && math::vnorm(poleAx)) {
+                    // Radial lever vector from hip->ankle line to current knee
+                    const float projK = math::vdot(r1, poleAx);
+                    float radK[3] = {
+                        r1[0] - projK * poleAx[0],
+                        r1[1] - projK * poleAx[1],
+                        r1[2] - projK * poleAx[2],
+                    };
+                    const float rLen = math::vlen(radK);
+                    const float poleFade = math::smoothstep(0.042f, 0.092f, rLen);
+                    if (poleFade > 1e-4f) {
+                        // Tangential unit vector of positive rotation around poleAx: poleAx x radK / rLen
+                        float tanDir[3];
+                        math::vcross(poleAx, radK, tanDir);
+                        if (math::vnorm(tanDir)) {
+                            const float pushTan = math::vdot(kp, tanDir);
+                            constexpr float kMaxSwivelRad = 0.21f;  // ~12.0 deg biomechanical hip rotation ceiling
+                            const float swivelAng = std::clamp((pushTan / std::max(rLen, 0.042f)) * f.kneePushW * poleFade, -kMaxSwivelRad, +kMaxSwivelRad);
+                            if (std::fabs(swivelAng) > 1e-4f) {
+                                float qSwiv[4], qT2[4], qC2[4];
+                                qmath::fromAxisAngle(poleAx, swivelAng, qSwiv);
+                                math::qmul(qSwiv, qT, qT2); qmath::normalize(qT2);
+                                math::qmul(qSwiv, qC, qC2); qmath::normalize(qC2);
+                                std::memcpy(qT, qT2, 16);
+                                std::memcpy(qC, qC2, 16);
+                            }
+                        }
+                    }
+                }
+            }
+
             toLocal(qYaw, qT, out.q[BodyIkDeltas::kLThigh + s]);
             toLocal(qYaw, qC, out.q[BodyIkDeltas::kLCalf + s]);
         }

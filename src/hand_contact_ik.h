@@ -37,6 +37,108 @@ static constexpr float kPalmRadius = 0.012f;
 static constexpr float kMcpRadius  = 0.011f;
 static constexpr float kPhalRad[3] = {0.009f, 0.008f, 0.007f};  // PIP, DIP, Tip
 
+// Lightweight 6-point tapered-capsule polyline collider for an erect penis shaft & glans.
+// Enables universal hand/palm/finger anti-clipping against any erect male shaft with zero circular includes.
+struct ShaftCollider {
+    bool  valid     = false;
+    float pts[6][3] = {};
+    float rad[6]    = {};
+
+    // Evaluate signed clearance (dist - rad) from point p to the 5-segment tapered shaft.
+    // Returns large positive value if p is behind the base plane (k==0, t<0) so base/pelvis isn't double-pushed.
+    float evalPoint(const float p[3],
+                    float outGrad[3],
+                    float* outRad = nullptr,
+                    float* outClosest = nullptr,
+                    float* outU = nullptr) const {
+        if (!valid) {
+            if (outGrad) { outGrad[0] = 0.0f; outGrad[1] = 1.0f; outGrad[2] = 0.0f; }
+            return 1e9f;
+        }
+        float bestClr  = 1e9f;
+        float bestDist = 1e9f;
+        float bestR    = rad[0];
+        float bestU    = 0.0f;
+        float bestCp[3] = {pts[0][0], pts[0][1], pts[0][2]};
+        float bestG[3]  = {0.0f, 1.0f, 0.0f};
+        bool  anyValid  = false;
+
+        for (int k = 0; k < 5; ++k) {
+            const float* a = pts[k];
+            const float* b = pts[k + 1];
+            const float ab[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+            const float ab2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+            if (ab2 < 1e-10f) continue;
+            const float ap[3] = {p[0] - a[0], p[1] - a[1], p[2] - a[2]};
+            const float tRaw = (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / ab2;
+            // Base exclusion: ignore points strictly behind the shaft base origin
+            if (k == 0 && tRaw < -0.15f) continue;
+            const float t = std::clamp(tRaw, 0.0f, 1.0f);
+            const float cp[3] = {a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]};
+            const float dv[3] = {p[0] - cp[0], p[1] - cp[1], p[2] - cp[2]};
+            const float dist = std::sqrt(dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]);
+            const float r = rad[k] + t * (rad[k + 1] - rad[k]);
+            const float clr = dist - r;
+            if (!anyValid || clr < bestClr || (std::fabs(clr - bestClr) < 1e-5f && dist < bestDist)) {
+                anyValid = true;
+                bestClr  = clr;
+                bestDist = dist;
+                bestR    = r;
+                bestU    = (static_cast<float>(k) + t) * 0.2f;
+                std::memcpy(bestCp, cp, 12);
+                if (dist > 1e-5f) {
+                    const float inv = 1.0f / dist;
+                    bestG[0] = dv[0] * inv; bestG[1] = dv[1] * inv; bestG[2] = dv[2] * inv;
+                } else {
+                    // Degenerate centerline hit: pick deterministic unit normal perpendicular to segment
+                    const float abL = std::sqrt(ab2);
+                    const float tDir[3] = {ab[0] / abL, ab[1] / abL, ab[2] / abL};
+                    const float ref[3]  = {(std::fabs(tDir[2]) < 0.8f) ? 0.0f : 1.0f, 0.0f,
+                                           (std::fabs(tDir[2]) < 0.8f) ? 1.0f : 0.0f};
+                    math::vcross(tDir, ref, bestG);
+                    if (!math::vnorm(bestG)) { bestG[0] = 1.0f; bestG[1] = 0.0f; bestG[2] = 0.0f; }
+                }
+            }
+        }
+        if (!anyValid) {
+            if (outGrad) { outGrad[0] = 0.0f; outGrad[1] = 1.0f; outGrad[2] = 0.0f; }
+            return 1e9f;
+        }
+        if (outGrad)    std::memcpy(outGrad, bestG, 12);
+        if (outRad)     *outRad = bestR;
+        if (outClosest) std::memcpy(outClosest, bestCp, 12);
+        if (outU)       *outU = bestU;
+        return bestClr;
+    }
+
+    // Sample phalanx segment a->b at t={0.25, 0.50, 0.75, 1.00} to catch chord-sagitta piercing cleanly.
+    float evalSegment(const float a[3], const float b[3], float rSeg, float outGrad[3], float outPt[3]) const {
+        if (!valid) {
+            if (outGrad) { outGrad[0] = 0.0f; outGrad[1] = 1.0f; outGrad[2] = 0.0f; }
+            if (outPt)   std::memcpy(outPt, b, 12);
+            return 1e9f;
+        }
+        static constexpr float kTs[4] = {0.25f, 0.50f, 0.75f, 1.00f};
+        float bestClr = 1e9f;
+        float bestG[3] = {0.0f, 1.0f, 0.0f};
+        float bestP[3] = {b[0], b[1], b[2]};
+        for (int i = 0; i < 4; ++i) {
+            const float t = kTs[i];
+            const float p[3] = {a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])};
+            float g[3];
+            const float clr = evalPoint(p, g) - rSeg;
+            if (clr < bestClr) {
+                bestClr = clr;
+                std::memcpy(bestG, g, 12);
+                std::memcpy(bestP, p, 12);
+            }
+        }
+        if (outGrad) std::memcpy(outGrad, bestG, 12);
+        if (outPt)   std::memcpy(outPt, bestP, 12);
+        return bestClr;
+    }
+};
+
 // Per-ped calibrated hand & 15-phalanx geometry (hand-aligned character space, unscaled).
 struct HandLandmarkRig {
     bool  valid[2]           = {false, false};
@@ -75,7 +177,10 @@ inline void buildRig(GetPos&& getPos, Align&& align, HandLandmarkRig& r) {
             align(s, v, r.seg[s][f][0]);
             for (int d = 0; d < 3; ++d) v[d] = p[2][d] - p[1][d];
             align(s, v, r.seg[s][f][1]);
-            for (int d = 0; d < 3; ++d) r.seg[s][f][2][d] = 0.80f * r.seg[s][f][1][d];
+            // V7.9: GTA VI thumb mesh tip/nail extends ~28 mm past SKEL_*_Finger02 (~1.05x middle phalanx),
+            // whereas 0.80x left the distal thumbnail unchecked and able to poke through curved breasts!
+            const float distMult = (f == 0) ? 1.05f : 0.80f;
+            for (int d = 0; d < 3; ++d) r.seg[s][f][2][d] = distMult * r.seg[s][f][1][d];
         }
         if (!ok) continue;
 
@@ -133,6 +238,43 @@ inline void buildRig(GetPos&& getPos, Align&& align, HandLandmarkRig& r) {
             }
         }
         r.valid[s] = true;
+    }
+}
+
+// Apply per-phalanx Skyrim->GTA VI bind-pose thumb alignment (qThumbFixChar[side][0..2]) to HandLandmarkRig
+// and recompute thumb flexion axes identically to buildRig() so hand-grip & finger IK match the live mesh bit-for-bit.
+inline void applyThumbRestAlign(HandLandmarkRig& r, const float qThumbFixChar[2][3][4]) {
+    for (int s = 0; s < 2; ++s) {
+        if (!r.valid[s]) continue;
+        for (int j = 0; j < 3; ++j) {
+            float rot[3];
+            math::qrot(qThumbFixChar[s][j], r.seg[s][0][j], rot);
+            std::memcpy(r.seg[s][0][j], rot, 12);
+        }
+        float inwardRef[3];
+        for (int d = 0; d < 3; ++d) {
+            inwardRef[d] = (r.palmCenter[s][d] - r.mcpOff[s][0][d]) + 0.55f * r.handLen[s] * r.palmIn[s][d];
+        }
+        if (!math::vnorm(inwardRef)) std::memcpy(inwardRef, r.palmIn[s], 12);
+        for (int j = 0; j < 3; ++j) {
+            float sdir[3] = {r.seg[s][0][j][0], r.seg[s][0][j][1], r.seg[s][0][j][2]};
+            float ax[3]   = {};
+            if (math::vnorm(sdir)) {
+                math::vcross(sdir, inwardRef, ax);
+            }
+            if (!math::vnorm(ax)) {
+                const float sgn = (s == 0) ? -1.0f : 1.0f;
+                ax[0] = sgn * r.palmWidthDir[s][0];
+                ax[1] = sgn * r.palmWidthDir[s][1];
+                ax[2] = sgn * r.palmWidthDir[s][2];
+            }
+            float check[3];
+            math::vcross(ax, sdir, check);
+            if (math::vdot(check, inwardRef) < 0.0f) {
+                ax[0] = -ax[0]; ax[1] = -ax[1]; ax[2] = -ax[2];
+            }
+            std::memcpy(r.flexAxis[s][0][j], ax, 12);
+        }
     }
 }
 
@@ -524,6 +666,36 @@ struct FingerResidual {
     float minTipClrTgt   = 1e9f;
     float minTipNorm[3]  = {0.0f, 1.0f, 0.0f};
     int   clipCount      = 0;
+    // Dedicated thumb-on-breast residual (uses proximal thumb lever pJ[0] - wrist for roll rescue)
+    float thumbBreastPen       = 0.0f;
+    float thumbBreastDir[3]    = {0.0f, 1.0f, 0.0f};
+    float thumbBreastTorque[3] = {0.0f, 0.0f, 0.0f};
+};
+
+// Lightweight on-demand live in-game hand IK diagnostic snapshot (zero overhead when idle)
+struct LiveHandDiagHand {
+    bool    valid            = false;
+    int     mode             = 0;
+    int     targetBody       = -1;
+    float   wSnap            = 0.0f;
+    float   wBreastCup       = 0.0f;
+    float   complianceGain   = 1.0f;
+    float   antiSandDot      = 0.0f;
+    bool    pinchBreast      = false;
+    float   maxRawPushMm     = 0.0f;
+    float   wristRomSat      = 0.0f;
+    float   origArmHa[3]     = {};
+    float   finalHa[3]       = {};
+    float   thumbAuthFlex[3] = {};
+    float   thumbDAngDeg[3]  = {};
+    float   thumbAbdDeg      = 0.0f;
+    float   thumbTipClrMm    = 0.0f;
+    uint8_t thumbHitZone     = 99;
+    int     thumbHitBody     = -1;
+    float   thumbBreastPenMm = 0.0f;
+    float   pMcp[3]          = {};
+    float   pTip[3]          = {};
+    float   gTip[3]          = {};
 };
 
 // Unified 1-Pass Hierarchical Analytical Per-Finger Solver against all GTA Body SDFs.
@@ -548,7 +720,10 @@ inline void solveFingersAgainstSdf(const HandLandmarkRig& rig,
                                    float outFingerScene[5][3][4],
                                    FingerResidual* outRes = nullptr,
                                    const float inBaseFingerRelScene[5][3][4] = nullptr,
-                                   float unilateralScale = 1.0f) {
+                                   float unilateralScale = 1.0f,
+                                   const ShaftCollider* shaftCols = nullptr,
+                                   int shaftColCount = 0,
+                                   LiveHandDiagHand* outDiag = nullptr) {
     if (outRes) *outRes = FingerResidual{};
     // Default: every phalanx inherits qHandScene (or existingFingerScene / inBaseFingerRelScene) cleanly
     for (int f = 0; f < 5; ++f) {
@@ -566,11 +741,16 @@ inline void solveFingersAgainstSdf(const HandLandmarkRig& rig,
     }
     if (!rig.valid[side]) return;
 
-    // Fast-skip for free-air hands whose wrist is > 19.5cm from EVERY body surface (no finger can reach!)
+    // Fast-skip for free-air hands whose wrist is > 19.5cm from EVERY body surface AND erect shaft (no finger can reach!)
     if (!hasExistingFinger && !inBaseFingerRelScene && intent.mode == MODE_FREE) {
         float minW = 1e9f;
         for (int bi = 0; bi < localCount; ++bi) {
             const float d = gtaSdfs[bi].eval(wrist, bi == 0, skipPubisForMale && isMaleActor[bi]);
+            if (d < minW) minW = d;
+        }
+        for (int si = 0; si < shaftColCount; ++si) {
+            if (!shaftCols[si].valid) continue;
+            const float d = shaftCols[si].evalPoint(wrist, nullptr);
             if (d < minW) minW = d;
         }
         if (minW > 0.195f * S) return;
@@ -610,6 +790,8 @@ inline void solveFingersAgainstSdf(const HandLandmarkRig& rig,
         const int romRow = (f == 0) ? 0 : 1;
         float dAng[3] = {0.0f, 0.0f, 0.0f};
         float abdAng  = 0.0f;
+        float dAngShaft[3] = {0.0f, 0.0f, 0.0f};
+        float abdShaft     = 0.0f;
 
         auto clampAllJoints = [&]() {
             clampFingerDeltaBounds(f, 0, authFlex[0], dAng[0], abdAng, authFlex[0] + dAng[0], authFlex[1] + dAng[1]);
@@ -623,35 +805,52 @@ inline void solveFingersAgainstSdf(const HandLandmarkRig& rig,
         // if a distal phalanx penetrated past a thin primitive's centerline (e.g. breast/arm/rib),
         // fall back to the entry-side normal evaluated at pMcp/wrist so it never pushes out the far side!
         auto evalMinSdf = [&](const float pt[3], float rad, const float refPt[3],
-                              float outG[3], float& outIndent, int* outBody = nullptr) -> float {
+                              float outG[3], float& outIndent, int* outBody = nullptr, uint8_t* outZone = nullptr) -> float {
             float best = 1e9f;
             int bestBi = -1;
+            uint8_t bestZ = 0;
             outIndent = 0.001f;
             outG[0] = 0.0f; outG[1] = 1.0f; outG[2] = 0.0f;
             for (int bi = 0; bi < localCount; ++bi) {
                 float g[3], ind = 0.002f;
+                uint8_t zHit = 0;
                 const bool skipArms  = (bi == 0);
                 const bool skipPubis = skipPubisForMale && isMaleActor[bi];
-                const float effInd = 0.35f * ind;
-                const float d = gtaSdfs[bi].eval(pt, skipArms, skipPubis, g, nullptr, &ind) - (rad - effInd);
+                const float rawD = gtaSdfs[bi].eval(pt, skipArms, skipPubis, g, &zHit, &ind);
+                // V7.9/V9.1: Zero sink allowance on ZONE_BREAST (and upper-outer ZONE_CHEST for thumb during breast cupping)
+                // so thumbnail never sinks into the breast/pectoral transition where STCP bulge would swallow it!
+                // V10: Non-thumb fingers (f >= 1) get soft breast tissue compliance (16mm nude, scaling down with clothing)
+                // so they conform naturally instead of hyperextending -38 deg off a rigid sphere!
+                const bool thumbCupChest = (f == 0 && zHit == sdf::ZONE_CHEST && intent.wBreastCup > 0.35f);
+                const float effInd = (f == 0)
+                    ? ((zHit == sdf::ZONE_BREAST || thumbCupChest) ? 0.0f : (0.35f * ind))
+                    : ((zHit == sdf::ZONE_BREAST) ? std::min(0.018f * S, 4.0f * ind) : (0.35f * ind));
+                const float d = rawD - (rad - effInd);
                 if (d < best) {
                     best = d;
                     bestBi = bi;
+                    bestZ = zHit;
                     outIndent = effInd;
                     outG[0] = g[0]; outG[1] = g[1]; outG[2] = g[2];
                 }
             }
-            if (best < -0.008f && bestBi >= 0 && refPt != nullptr) {
+            if (best < -0.003f && bestBi >= 0 && refPt != nullptr) {
                 float gRef[3];
                 const bool skipArms  = (bestBi == 0);
                 const bool skipPubis = skipPubisForMale && isMaleActor[bestBi];
                 const float dRef = gtaSdfs[bestBi].eval(refPt, skipArms, skipPubis, gRef);
-                // If reference knuckle/wrist is shallower and gradient flipped across centerline, keep entry-side!
-                if (dRef > best + 0.006f && math::vdot(outG, gRef) < 0.20f) {
-                    outG[0] = gRef[0]; outG[1] = gRef[1]; outG[2] = gRef[2];
+                // C1 smoothstep entry-side blend when reference knuckle/wrist is shallower and gradient flips
+                const float dotG = math::vdot(outG, gRef);
+                const float wFlip = math::smoothstep(-0.003f, -0.015f, best) *
+                                    math::smoothstep(0.003f, 0.012f, dRef - best) *
+                                    math::smoothstep(0.42f, 0.05f, dotG);
+                if (wFlip > 1e-4f) {
+                    for (int c = 0; c < 3; ++c) outG[c] = (1.0f - wFlip) * outG[c] + wFlip * gRef[c];
+                    if (!math::vnorm(outG)) std::memcpy(outG, gRef, 12);
                 }
             }
             if (outBody) *outBody = bestBi;
+            if (outZone) *outZone = bestZ;
             return best;
         };
 
@@ -662,8 +861,65 @@ inline void solveFingersAgainstSdf(const HandLandmarkRig& rig,
                 bool moved = false;
                 for (int j = 0; j < 3; ++j) {
                     float g[3], ind = 0.001f;
-                    const float clr = evalMinSdf(pJ[j], kPhalRad[j] * S, pMcp, g, ind);
-                    constexpr float kSafeMargin = 0.0018f;
+                    uint8_t hitZone = 0;
+                    float clr = evalMinSdf(pJ[j], kPhalRad[j] * S, pMcp, g, ind, nullptr, &hitZone);
+                    // V8: Check mid-phalanx AND distal nail-bed (t=0.75) for thumb (f == 0) so curved breast never bulges through!
+                    if (f == 0 && j >= 1) {
+                        const float* prev = pJ[j - 1];
+                        const int nSub = (j == 2) ? 2 : 1;
+                        static constexpr float kSubTs[2] = {0.50f, 0.75f};
+                        for (int si = 0; si < nSub; ++si) {
+                            const float tSub = kSubTs[si];
+                            const float sub[3] = {
+                                prev[0] + tSub * (pJ[j][0] - prev[0]),
+                                prev[1] + tSub * (pJ[j][1] - prev[1]),
+                                prev[2] + tSub * (pJ[j][2] - prev[2]),
+                            };
+                            float gM[3], indM = 0.001f;
+                            uint8_t zM = 0;
+                            const float clrM = evalMinSdf(sub, kPhalRad[j] * S, pMcp, gM, indM, nullptr, &zM);
+                            if (clrM < clr) {
+                                clr = clrM;
+                                hitZone = zM;
+                                std::memcpy(g, gM, 12);
+                            }
+                        }
+                    }
+                    bool  fromShaft = false;
+                    // Also check all live erect penis shaft colliders across joint AND phalanx midpoint!
+                    if (shaftCols && shaftColCount > 0) {
+                        const float* prev = (j == 0) ? pMcp : pJ[j - 1];
+                        const float mid[3] = {0.5f * (prev[0] + pJ[j][0]), 0.5f * (prev[1] + pJ[j][1]), 0.5f * (prev[2] + pJ[j][2])};
+                        const float rNeed = kPhalRad[j] * S + 0.0020f * S;
+                        for (int si = 0; si < shaftColCount; ++si) {
+                            if (!shaftCols[si].valid) continue;
+                            float gS0[3], gS1[3];
+                            const float clr0 = shaftCols[si].evalPoint(pJ[j], gS0) - rNeed;
+                            const float clr1 = shaftCols[si].evalPoint(mid,   gS1) - rNeed;
+                            const float clrS = (clr0 <= clr1) ? clr0 : clr1;
+                            float gS[3];
+                            std::memcpy(gS, (clr0 <= clr1) ? gS0 : gS1, 12);
+                            if (clrS < clr) {
+                                // Deterministic entry-side anti-tunneling: only override when MCP is clearly outside
+                                // and the sample gradient flipped past the shaft centerline (prevents 103-deg sign flips!).
+                                float gMcp[3];
+                                const float dMcp = shaftCols[si].evalPoint(pMcp, gMcp);
+                                const float wSf = math::smoothstep(0.001f, 0.008f, dMcp) *
+                                                  math::smoothstep(0.35f, 0.05f, math::vdot(gS, gMcp));
+                                if (wSf > 1e-4f) {
+                                    const float b = 0.75f * wSf;
+                                    for (int c = 0; c < 3; ++c) gS[c] = (1.0f - b) * gS[c] + b * gMcp[c];
+                                    if (!math::vnorm(gS)) std::memcpy(gS, gMcp, 12);
+                                }
+                                clr = clrS;
+                                std::memcpy(g, gS, 12);
+                                fromShaft = true;
+                            }
+                        }
+                    }
+                    const bool isThumbBreastOrCupChest = (!fromShaft && f == 0 &&
+                        (hitZone == sdf::ZONE_BREAST || (hitZone == sdf::ZONE_CHEST && intent.wBreastCup > 0.35f)));
+                    const float kSafeMargin = isThumbBreastOrCupChest ? (0.0120f * S) : 0.0018f;
                     if (clr >= kSafeMargin) continue;
 
                     const float need = std::min(0.065f, kSafeMargin - clr);
@@ -687,13 +943,37 @@ inline void solveFingersAgainstSdf(const HandLandmarkRig& rig,
                         denom += kAbdW[romRow] * abdProj * abdProj;
                     }
                     if (denom > 2e-5f) {
-                        const float scale = (need * std::clamp(unilateralScale, 0.0f, 1.0f)) / denom;
+                        const float wShaft = fromShaft ? math::smoothstep(0.0020f * S, 0.0120f * S, std::max(0.0f, -clr)) : 1.0f;
+                        // V7.9: Full clearance gain for thumb on breast so self-cupping chest/breast pinch
+                        // NEVER throttles thumb anti-clipping!
+                        const float bodyGain = (f == 0 && (hitZone == sdf::ZONE_BREAST || (hitZone == sdf::ZONE_CHEST && intent.wBreastCup > 0.35f))) ? 1.0f : std::clamp(unilateralScale, 0.0f, 1.0f);
+                        const float uGain  = fromShaft ? wShaft : bodyGain;
+                        const float scale  = (need * uGain) / denom;
+                        const float sCap   = fromShaft ? 0.20f : 0.45f;
+                        const float aCap   = fromShaft ? 0.10f : 0.25f;
                         for (int k = 0; k <= j; ++k) {
-                            const float step = std::clamp(kJW[k] * proj[k] * scale, -0.45f, 0.45f);
-                            dAng[k] += step;
+                            float step = std::clamp(kJW[k] * proj[k] * scale, -sCap, sCap);
+                            // V10: Prevent bimodal +38 <-> -37.8 deg curl flip on non-thumb fingers hitting curved breasts:
+                            // unilateral anti-clipping only extends fingers smoothly away from the breast surface!
+                            if (!fromShaft && f >= 1 && hitZone == sdf::ZONE_BREAST) {
+                                step = std::min(0.0f, step);
+                            }
+                            if (fromShaft) {
+                                const float nextShaft = std::clamp(dAngShaft[k] + step, -0.35f, +0.20f);
+                                dAng[k] += (nextShaft - dAngShaft[k]);
+                                dAngShaft[k] = nextShaft;
+                            } else {
+                                dAng[k] += step;
+                            }
                         }
-                        const float aStep = std::clamp(kAbdW[romRow] * abdProj * scale, -0.25f, 0.25f);
-                        abdAng += aStep;
+                        const float aStep = std::clamp(kAbdW[romRow] * abdProj * scale, -aCap, aCap);
+                        if (fromShaft) {
+                            const float nextAbd = std::clamp(abdShaft + aStep, -0.14f, +0.14f);
+                            abdAng += (nextAbd - abdShaft);
+                            abdShaft = nextAbd;
+                        } else {
+                            abdAng += aStep;
+                        }
                         clampAllJoints();
                         moved = true;
                         evalFingerChain(rig, side, f, wrist, qHandTotalScene, qSlotScene, dAng, abdAng, S,
@@ -775,6 +1055,57 @@ inline void solveFingersAgainstSdf(const HandLandmarkRig& rig,
                     std::memcpy(outRes->minTipNorm, gTb, 12);
                 }
             }
+            if (f == 0) {
+                const float kThumbBreastMargin = (intent.wBreastCup > 0.35f) ? (0.0120f * S) : (0.0075f * S);
+                const float midDist[3] = {
+                    pJ[1][0] + 0.75f * (pJ[2][0] - pJ[1][0]),
+                    pJ[1][1] + 0.75f * (pJ[2][1] - pJ[1][1]),
+                    pJ[1][2] + 0.75f * (pJ[2][2] - pJ[1][2]),
+                };
+                const float* ptsT[3] = {pJ[1], midDist, pJ[2]};
+                const float  radT[3] = {kPhalRad[1] * S, kPhalRad[2] * S, kPhalRad[2] * S};
+                float worstClrB = 1e9f;
+                float worstGB[3] = {0.0f, 1.0f, 0.0f};
+                for (int ti = 0; ti < 3; ++ti) {
+                    float gB[3], indB = 0.0f;
+                    uint8_t zB = 0;
+                    const float cB = evalMinSdf(ptsT[ti], radT[ti], pMcp, gB, indB, nullptr, &zB);
+                    const bool brHit = (zB == sdf::ZONE_BREAST) || (intent.wBreastCup > 0.35f && zB == sdf::ZONE_CHEST);
+                    if (brHit && cB < worstClrB) {
+                        worstClrB = cB;
+                        std::memcpy(worstGB, gB, 12);
+                    }
+                }
+                if (worstClrB < kThumbBreastMargin) {
+                    const float penB = kThumbBreastMargin - worstClrB;
+                    outRes->thumbBreastPen = penB;
+                    std::memcpy(outRes->thumbBreastDir, worstGB, 12);
+                    const float rThumb[3] = {pJ[0][0] - wrist[0], pJ[0][1] - wrist[1], pJ[0][2] - wrist[2]};
+                    float torqB[3];
+                    math::vcross(rThumb, worstGB, torqB);
+                    const float r2B = rThumb[0]*rThumb[0] + rThumb[1]*rThumb[1] + rThumb[2]*rThumb[2] + 1e-4f;
+                    const float angB = penB / r2B;
+                    for (int d = 0; d < 3; ++d) outRes->thumbBreastTorque[d] = torqB[d] * angB;
+                }
+            }
+        }
+        if (outDiag && f == 0) {
+            float gD[3], indD = 0.001f;
+            uint8_t zD = 99;
+            int bD = -1;
+            const float cD = evalMinSdf(pJ[2], kPhalRad[2] * S, pMcp, gD, indD, &bD, &zD);
+            for (int k = 0; k < 3; ++k) {
+                outDiag->thumbAuthFlex[k] = authFlex[k] * 57.29578f;
+                outDiag->thumbDAngDeg[k]  = dAng[k] * 57.29578f;
+            }
+            outDiag->thumbAbdDeg   = abdAng * 57.29578f;
+            outDiag->thumbTipClrMm = cD * 1000.0f;
+            outDiag->thumbHitZone  = zD;
+            outDiag->thumbHitBody  = bD;
+            if (outRes) outDiag->thumbBreastPenMm = outRes->thumbBreastPen * 1000.0f;
+            std::memcpy(outDiag->pMcp, pMcp, 12);
+            std::memcpy(outDiag->pTip, pJ[2], 12);
+            std::memcpy(outDiag->gTip, gD, 12);
         }
 #ifdef OSTIM_HEADLESS_SIM
         if (g_traceHandIk) {
@@ -826,7 +1157,11 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
     const float shaftAxis[2][3] = nullptr,
     ActorHandTemporalState* ioTemp = nullptr,
     float stepDt = 0.0f,
-    const float inQFingerRelScene[2][5][3][4] = nullptr) {
+    const float inQFingerRelScene[2][5][3][4] = nullptr,
+    const ShaftCollider* shaftCols = nullptr,
+    int shaftColCount = 0,
+    LiveHandDiagHand* outDiag2 = nullptr) {
+    (void)inQFingerRelScene;
 
     const float S = (entityScale > 0.25f) ? entityScale : 1.0f;
 
@@ -870,6 +1205,7 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
         if (isShaftHand[side]) std::memcpy(qHandDelta, outQHandScene[side], 16);
         float lastComplianceGain = 1.0f;
         float lastAntiSandDot    = 0.0f;
+        bool  pinchInvolvesBreast = false;
         float maxRawPushSeen     = 0.0f;
 
         auto evalHandPoints = [&](const float ha[3], const float qHd[4],
@@ -1004,7 +1340,7 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
                 float gB[3];
                 const float cB = gtaSdfs[tb].evalBreasts(pP2, gB) - (rPalm - 0.004f);
                 if (cB > 0.002f && cB < cupCaptureMax) {
-                    const float pull2 = std::min(cupMaxPull, (cB - 0.001f) * intent.wSnap * intent.wBreastCup);
+                    const float pull2 = std::min(cupMaxPull, (cB - 0.002f) * intent.wSnap * intent.wBreastCup);
                     const float tgt2[3] = {
                         curHa[0] - gB[0] * pull2,
                         curHa[1] - gB[1] * pull2,
@@ -1047,6 +1383,7 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
                 float maxHandPen = 0.0f;
                 float topPen[2] = {0.0f, 0.0f};
                 float topDir[2][3] = {{0,0,0}, {0,0,0}};
+                uint8_t topZone[2] = {0, 0};
 
                 const float* handPts[4] = {curHa, pPalm, pRad, pUln};
                 const float  handRad[4] = {rHeel, rPalm, rMcp, rMcp};
@@ -1091,10 +1428,14 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
                     if (bestPen > 0.0005f) {
                         maxHandPen = std::max(maxHandPen, bestPen);
                         if (bestPen > topPen[0]) {
-                            topPen[1] = topPen[0]; std::memcpy(topDir[1], topDir[0], 12);
-                            topPen[0] = bestPen;   std::memcpy(topDir[0], bestDir, 12);
+                            topPen[1] = topPen[0]; topZone[1] = topZone[0]; std::memcpy(topDir[1], topDir[0], 12);
+                            topPen[0] = bestPen;   topZone[0] = bestZone;   std::memcpy(topDir[0], bestDir, 12);
                         } else if (bestPen > topPen[1]) {
-                            topPen[1] = bestPen;   std::memcpy(topDir[1], bestDir, 12);
+                            topPen[1] = bestPen;   topZone[1] = bestZone;   std::memcpy(topDir[1], bestDir, 12);
+                        }
+                        if (topPen[0] > 0.003f && topPen[1] > 0.003f &&
+                            (topZone[0] == sdf::ZONE_BREAST || topZone[1] == sdf::ZONE_BREAST)) {
+                            pinchInvolvesBreast = true;
                         }
                         // Progressive damping on later iterations kills any 2-cycle oscillation cleanly!
                         const float damp = (iter >= 3) ? 0.65f : ((bestZone == sdf::ZONE_ARM || bestZone == sdf::ZONE_CALF) && bestPen > 0.025f ? 0.80f : 1.0f);
@@ -1104,11 +1445,47 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
                     }
                 }
 
+                // 3a-shaft) For NON-gripping passing hands, keep heel/palm/knuckles outside every live erect penis shaft!
+                //           (Gripping hands are already adapted with author-preserving radial palm relief in shaft_ik.h!)
+                if (!isShaftHand[side] && shaftCols && shaftColCount > 0) {
+                    float qHandTotS[4], vM2[3], vM3[3];
+                    math::qmul(qHandDelta, qHandAuthScene, qHandTotS);
+                    qmath::normalize(qHandTotS);
+                    math::qrot(qHandTotS, handRig.mcpOff[side][2], vM2);
+                    math::qrot(qHandTotS, handRig.mcpOff[side][3], vM3);
+                    const float pMidK[3]  = {curHa[0] + vM2[0] * S, curHa[1] + vM2[1] * S, curHa[2] + vM2[2] * S};
+                    const float pRingK[3] = {curHa[0] + vM3[0] * S, curHa[1] + vM3[1] * S, curHa[2] + vM3[2] * S};
+                    const float* sPts[6] = {curHa, pPalm, pRad, pMidK, pRingK, pUln};
+                    const float  sRad[6] = {rHeel, rPalm, rMcp, rMcp, rMcp, rMcp};
+                    for (int si = 0; si < shaftColCount; ++si) {
+                        if (!shaftCols[si].valid) continue;
+                        float worstSPen = 0.0f;
+                        float worstSDir[3] = {0.0f, 1.0f, 0.0f};
+                        for (int li = 0; li < 6; ++li) {
+                            float gS[3];
+                            const float dS = shaftCols[si].evalPoint(sPts[li], gS);
+                            const float penS = (sRad[li] + 0.0015f * S) - dS;
+                            if (penS > worstSPen) {
+                                worstSPen = penS;
+                                std::memcpy(worstSDir, gS, 12);
+                            }
+                        }
+                        if (worstSPen > 0.0005f) {
+                            maxHandPen = std::max(maxHandPen, worstSPen);
+                            const float dampS = (iter >= 3) ? 0.70f : 0.90f;
+                            const float magS = std::min(0.045f, worstSPen * dampS);
+                            for (int d = 0; d < 3; ++d) pushHa[d] += worstSDir[d] * magS;
+                        }
+                    }
+                }
+
                 // Anti-sandwich escape with sticky lateral sign & smooth pinch ramp!
-                if (!isShaftHand[side] && topPen[0] > 0.005f && topPen[1] > 0.005f) {
+                const float minTopPen = std::min(topPen[0], topPen[1]);
+                if (!isShaftHand[side] && minTopPen > 0.003f) {
                     const float sandDot = math::vdot(topDir[0], topDir[1]);
                     if (sandDot < lastAntiSandDot) lastAntiSandDot = sandDot;
-                    const float wPinch = math::smoothstep(-0.20f, -0.50f, sandDot);
+                    const float wPinch = math::smoothstep(-0.20f, -0.50f, sandDot) *
+                                         math::smoothstep(0.003f, 0.010f, minTopPen);
                     if (wPinch > 0.02f) {
                         const float faDir[3] = {curHa[0] - curEl[0], curHa[1] - curEl[1], curHa[2] - curEl[2]};
                         float esc[3];
@@ -1171,13 +1548,13 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
                             bestFaDir[0] = g[0]; bestFaDir[1] = g[1]; bestFaDir[2] = g[2];
                         }
                     }
-                    if (bestFaPen > 0.002f) {
-                        const float mag = std::min(0.115f, bestFaPen);
+                    if (bestFaPen > 0.0015f) {
+                        const float wFa = math::smoothstep(0.0015f, 0.0060f, bestFaPen);
+                        const float mag = std::min(0.115f, bestFaPen) * wFa;
                         const float wHold = std::max(touchHold[side], isShaftHand[side] ? 1.0f : 0.0f);
                         const float kEl = mag * (isSelf ? (1.0f + 0.4f * (1.0f - bestFaU)) : (1.15f - 0.35f * bestFaU));
-                        float kHa = (maxHandPen > 0.004f)
-                                        ? 0.0f
-                                        : (mag * bestFaU * (isSelf ? 0.50f : 0.85f) * (1.0f - wHold));
+                        const float wNoHandPen = 1.0f - math::smoothstep(0.0015f, 0.0065f, maxHandPen);
+                        float kHa = mag * bestFaU * (isSelf ? 0.50f : 0.85f) * (1.0f - wHold) * wNoHandPen;
                         for (int d = 0; d < 3; ++d) pushEl[d] += bestFaDir[d] * kEl;
                         if (kHa > 0.0005f) {
                             float faHa[3] = {bestFaDir[0] * kHa, bestFaDir[1] * kHa, bestFaDir[2] * kHa};
@@ -1353,20 +1730,27 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
                     }
                 }
 
-                // For coordinated shaft-grip hands: strip axial slide along shaftAxis so runHandAntiClip NEVER
-                // pushes one shaft hand into the other hand or into the lips, while allowing FULL radial body escape!
+                // For coordinated shaft-grip hands: strip axial slide along shaftAxis when the body normal is
+                // perpendicular to the shaft (prevents pushing one hand into the other hand or lips).
+                // When the body wall normal ALIGNS with the shaft axis (e.g. own thigh behind shaft base in
+                // AnubsMmfYoke-5/-6), stripping axial relief destroys the escape normal and shoves the fist
+                // sideways OFF the shaft (~38mm!). Smoothly release axial slide as |dot(uPush, ax)| rises 0.40->0.75
+                // so the fist slides cleanly along the shaft out of the body wall while staying centered on the penis!
                 if (isShaftHand[side] && shaftAxis) {
                     const float ax[3] = {shaftAxis[side][0], shaftAxis[side][1], shaftAxis[side][2]};
-                    const float dAx = math::vdot(pushHa, ax);
-                    // Strip most axial slide; allow slightly more axial relief only if deeply inside a non-pubis body
-                    const float stripK = (maxHandPen > 0.015f) ? 0.65f : 0.90f;
+                    const float pLen = math::vlen(pushHa);
+                    const float dAx  = math::vdot(pushHa, ax);
+                    const float axAlign = (pLen > 1e-4f) ? (std::fabs(dAx) / pLen) : 0.0f;
+                    const float wAxFree = math::smoothstep(0.40f, 0.75f, axAlign);
+                    const float stripBase = (maxHandPen > 0.015f) ? 0.65f : 0.90f;
+                    const float stripK = stripBase * (1.0f - wAxFree);
                     for (int d = 0; d < 3; ++d) pushHa[d] -= stripK * dAx * ax[d];
                     newHa[0] = curHa[0] + pushHa[0];
                     newHa[1] = curHa[1] + pushHa[1];
                     newHa[2] = curHa[2] + pushHa[2];
                     const float totOff[3] = {newHa[0] - initShaftHa[0], newHa[1] - initShaftHa[1], newHa[2] - initShaftHa[2]};
                     const float totAx = math::vdot(totOff, ax);
-                    const float maxAx = 0.012f * S;
+                    const float maxAx = (0.012f + 0.036f * wAxFree) * S;
                     if (std::fabs(totAx) > maxAx) {
                         const float excess = totAx - std::clamp(totAx, -maxAx, maxAx);
                         for (int d = 0; d < 3; ++d) newHa[d] -= excess * ax[d];
@@ -1382,8 +1766,8 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
 
 #ifdef OSTIM_HEADLESS_SIM
                 if (g_traceHandIk && iter == maxIters - 1 && maxHandPen > 0.015f) {
-                    std::printf("    [ANTICLIP STUBBORN s=%d iter=%d] maxPen=%.1fmm top=(%.1f,%.1f) dot=%.2f nh=%.1fmm curHa=(%.3f,%.3f,%.3f)\n",
-                                side, iter, maxHandPen*1000.f, topPen[0]*1000.f, topPen[1]*1000.f,
+                    std::printf("    [ANTICLIP STUBBORN s=%d iter=%d] isSh=%d maxPen=%.1fmm top=(%.1f,%.1f) dot=%.2f nh=%.1fmm curHa=(%.3f,%.3f,%.3f)\n",
+                                side, iter, (int)isShaftHand[side], maxHandPen*1000.f, topPen[0]*1000.f, topPen[1]*1000.f,
                                 math::vdot(topDir[0], topDir[1]), nh*1000.f, curHa[0], curHa[1], curHa[2]);
                 }
 #endif
@@ -1391,7 +1775,7 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
         };
 
         // 3. Micro-stage B: Hard Unilateral Anti-Clipping (shaft hands allow full radial escape, axial locked!)
-        runHandAntiClip(isShaftHand[side] ? 3 : 5);
+        runHandAntiClip(5);
 
         // Enforce forearm-relative anatomical wrist ROM & compute energy-budgeted soft compliance gain g(E)!
         float wristRomSat = 0.0f;
@@ -1405,44 +1789,177 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
                                         handRig.handFwd[side], handRig.palmIn[side], handRig.palmWidthDir[side],
                                         qHandDelta);
         }
+        // Re-verify palm/MCP shaft clearance ONLY for non-gripping passing hands (gripping hands use radial palm relief!)
+        if (!isShaftHand[side] && shaftCols && shaftColCount > 0) {
+            for (int sw = 0; sw < 2; ++sw) {
+                float qHandTotS[4], vP[3], vM[4][3];
+                math::qmul(qHandDelta, qHandAuthScene, qHandTotS);
+                qmath::normalize(qHandTotS);
+                math::qrot(qHandTotS, handRig.palmCenter[side], vP);
+                for (int f = 1; f <= 4; ++f) math::qrot(qHandTotS, handRig.mcpOff[side][f], vM[f - 1]);
+                float pushS[3] = {0.0f, 0.0f, 0.0f};
+                float worstPen = 0.0f;
+                for (int si = 0; si < shaftColCount; ++si) {
+                    if (!shaftCols[si].valid) continue;
+                    const float pP[3] = {curHa[0] + vP[0] * S, curHa[1] + vP[1] * S, curHa[2] + vP[2] * S};
+                    const float* sPts[6] = {curHa, pP, nullptr, nullptr, nullptr, nullptr};
+                    float mPts[4][3];
+                    for (int f = 0; f < 4; ++f) {
+                        for (int d = 0; d < 3; ++d) mPts[f][d] = curHa[d] + vM[f][d] * S;
+                        sPts[f + 2] = mPts[f];
+                    }
+                    const float sRad[6] = {rHeel, rPalm, rMcp, rMcp, rMcp, rMcp};
+                    for (int li = 0; li < 6; ++li) {
+                        float gS[3];
+                        const float penS = (sRad[li] + 0.0015f * S) - shaftCols[si].evalPoint(sPts[li], gS);
+                        if (penS > worstPen) {
+                            worstPen = penS;
+                            pushS[0] = gS[0] * penS; pushS[1] = gS[1] * penS; pushS[2] = gS[2] * penS;
+                        }
+                    }
+                }
+                if (worstPen <= 0.0005f) break;
+                const float newHa[3] = {curHa[0] + pushS[0], curHa[1] + pushS[1], curHa[2] + pushS[2]};
+                const float pole[3]  = {curEl[0] - shUsed[side][0], curEl[1] - shUsed[side][1], curEl[2] - shUsed[side][2]};
+                applyArmTarget(newHa, pole);
+            }
+        }
         {
             const float haDisp[3] = {curHa[0] - origArmHa[0], curHa[1] - origArmHa[1], curHa[2] - origArmHa[2]};
             const float uArmAng   = 2.0f * std::acos(std::clamp(std::fabs(ioQUArmScene[side][3]), 0.0f, 1.0f));
-            lastComplianceGain = computeComplianceGain(std::max(maxRawPushSeen, math::vlen(haDisp)),
-                                                       uArmAng, wristRomSat, lastAntiSandDot);
+            // V7.9: C1-continuous self-clip relief: if authored source wrist was ALREADY buried inside own body
+            // (e.g. mp4), smoothly discount that pre-existing depth so ComplianceBudget neither retracts the
+            // escaping hand nor oscillates across a hard threshold!
+            float effPushLen = std::max(maxRawPushSeen, math::vlen(haDisp));
+            if (!isShaftHand[side] && localCount > 0) {
+                const float dSelfOrig = gtaSdfs[0].eval(origArmHa, true, false) - rHeel;
+                const float selfPen = std::max(0.0f, -dSelfOrig);
+                const float relief = std::min(0.045f * S, selfPen * math::smoothstep(0.004f * S, 0.022f * S, selfPen));
+                effPushLen = std::max(0.0f, effPushLen - relief);
+            }
+            const float effAntiSandDot = pinchInvolvesBreast ? (lastAntiSandDot * 0.42f) : lastAntiSandDot;
+            lastComplianceGain = computeComplianceGain(effPushLen, uArmAng, wristRomSat, effAntiSandDot);
             // Graceful penetration fallback: if resolving a deep/pinched clash exceeds energy budget,
-            // smoothly attenuate the wrist displacement back toward the authored position!
+            // smoothly attenuate the wrist displacement AND wrist orientation twist back toward authored!
             if (lastComplianceGain < 0.98f && !isShaftHand[side]) {
-                const float gHa[3] = {
+                float gHa[3] = {
                     origArmHa[0] + lastComplianceGain * (curHa[0] - origArmHa[0]),
                     origArmHa[1] + lastComplianceGain * (curHa[1] - origArmHa[1]),
                     origArmHa[2] + lastComplianceGain * (curHa[2] - origArmHa[2]),
                 };
+                // V9: Never let ComplianceBudget rollback yank the wrist deeper inside a female breast!
+                if (localCount > 0 && gtaSdfs[0].hasBreasts()) {
+                    float gBr[3] = {0.0f, 1.0f, 0.0f};
+                    const float dCur = gtaSdfs[0].evalBreasts(curHa, gBr);
+                    const float dNew = gtaSdfs[0].evalBreasts(gHa);
+                    if (dNew < dCur - 0.002f && dNew < 0.020f * S) {
+                        const float mv[3] = {gHa[0] - curHa[0], gHa[1] - curHa[1], gHa[2] - curHa[2]};
+                        const float inDot = math::vdot(mv, gBr);
+                        if (inDot < 0.0f) {
+                            for (int d = 0; d < 3; ++d) gHa[d] -= inDot * gBr[d];
+                        }
+                    }
+                }
                 const float pole[3] = {curEl[0] - shUsed[side][0], curEl[1] - shUsed[side][1], curEl[2] - shUsed[side][2]};
                 applyArmTarget(gHa, pole);
+                // V7.9: Also attenuate wrist orientation twist on deeply-clipped/pinched hands so ComplianceBudget
+                // never leaves an exaggerated wrist torque twisting an already-clipped hand (fixes mp4 oscillation)!
+                if (lastComplianceGain < 0.80f) {
+                    const float attGain = pinchInvolvesBreast ? std::max(0.45f, lastComplianceGain) : lastComplianceGain;
+                    const float idQ[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+                    float qAtt[4];
+                    qmath::slerp(idQ, qHandDelta, attGain, qAtt);
+                    qmath::normalize(qAtt);
+                    std::memcpy(qHandDelta, qAtt, 16);
+                }
             }
         }
 
         // 4. Micro-stage C: Unified 1-Pass Hierarchical Per-Finger Solver (FIXES Bug B1 double-qHandDelta & B10 cliffs!)
         if (isShaftHand[side]) {
-            // Smooth unilateral-only body-SDF tip clearance starting from PURE finger-relative deltas
-            // (inQFingerRelScene — NEVER double-applies qHandDelta and preserves PIP/DIP wrap!)
-            const float (*relPtr)[3][4] = inQFingerRelScene ? inQFingerRelScene[side] : nullptr;
-            if (relPtr) {
-                HandIntent uniOnly{};
-                uniOnly.mode = MODE_FREE;
-                solveFingersAgainstSdf(handRig, myPose, side, curHa, qHandDelta,
-                                       touchFingerScene[side], false, yawRad, S, gtaSdfs, localCount, isMaleActor,
-                                       uniOnly, true, outQFingerScene[side], nullptr, relPtr,
-                                       std::max(0.25f, lastComplianceGain));
-            }
+            // V7.3: Gripping shaft hands are finalized cleanly by post-Stage-B radial palm relief +
+            // solveSymmetricApertureWrap() in solveActorContactIK (which handles BOTH shaft & body-SDF clearance
+            // while strictly preserving natural curved fist PIP >= 22 deg — NEVER overwrite with open-hand SDF!).
         } else {
+            // V7.9: Local finger anti-clipping does NOT fight arm pinch budget — keep unilateralScale >= 0.85f
+            // so thumb/fingers still clear breasts even when wrist hits chest-vs-breast self-cupping pinch!
+            const float fingerUniScale = std::max(0.85f, lastComplianceGain);
+            LiveHandDiagHand* diagPtr = outDiag2 ? &outDiag2[side] : nullptr;
+            if (diagPtr) {
+                *diagPtr = LiveHandDiagHand{};
+                diagPtr->valid          = true;
+                diagPtr->mode           = static_cast<int>(intent.mode);
+                diagPtr->targetBody     = static_cast<int>(intent.targetBody);
+                diagPtr->wSnap          = intent.wSnap;
+                diagPtr->wBreastCup     = intent.wBreastCup;
+                diagPtr->complianceGain = lastComplianceGain;
+                diagPtr->antiSandDot    = lastAntiSandDot;
+                diagPtr->pinchBreast    = pinchInvolvesBreast;
+                diagPtr->maxRawPushMm   = maxRawPushSeen * 1000.0f;
+                diagPtr->wristRomSat    = wristRomSat;
+                std::memcpy(diagPtr->origArmHa, origArmHa, 12);
+                std::memcpy(diagPtr->finalHa,   curHa,     12);
+            }
             FingerResidual fRes{};
             solveFingersAgainstSdf(handRig, myPose, side, curHa, qHandDelta,
                                    touchFingerScene[side], hasTouchFingers[side],
                                    yawRad, S, gtaSdfs, localCount, isMaleActor,
                                    intent, false, outQFingerScene[side], &fRes, nullptr,
-                                   std::max(0.25f, lastComplianceGain));
+                                   fingerUniScale,
+                                   shaftCols, shaftColCount, diagPtr);
+
+            // V9: Dedicated thumb-on-breast wrist-roll + outward micro-relief when thumb ROM cannot clear a curved breast
+            if (fRes.thumbBreastPen > 0.001f && !hasTouchFingers[side]) {
+                bool needResolve = false;
+                float tAxisB[3] = {fRes.thumbBreastTorque[0], fRes.thumbBreastTorque[1], fRes.thumbBreastTorque[2]};
+                const float tMagB = math::vlen(tAxisB);
+                if (tMagB > 1e-4f) {
+                    const float invMB = 1.0f / tMagB;
+                    tAxisB[0] *= invMB; tAxisB[1] *= invMB; tAxisB[2] *= invMB;
+                    constexpr float kMaxThumbRoll = 16.0f * (3.14159265358979323846f / 180.0f);
+                    const float wRoll = math::smoothstep(0.001f, 0.014f, fRes.thumbBreastPen) * std::max(0.80f, lastComplianceGain);
+                    const float rollAng = std::clamp(tMagB * 0.85f, 0.0f, kMaxThumbRoll) * wRoll;
+                    if (rollAng > 0.004f) {
+                        float qRoll[4], qNewR[4];
+                        qmath::fromAxisAngle(tAxisB, rollAng, qRoll);
+                        math::qmul(qRoll, qHandDelta, qNewR);
+                        qmath::normalize(qNewR);
+                        const int faSlot = (side == 0) ? SLOT_L_FOREARM : SLOT_R_FOREARM;
+                        float qFaAuth[4], qFaTot[4];
+                        sdf::sceneSlotQuat(myPose, yawRad, faSlot, qFaAuth);
+                        math::qmul(ioQFArmScene[side], qFaAuth, qFaTot);
+                        qmath::normalize(qFaTot);
+                        clampWristRom(qFaTot, qHandAuthScene,
+                                      handRig.handFwd[side], handRig.palmIn[side], handRig.palmWidthDir[side],
+                                      qNewR);
+                        std::memcpy(qHandDelta, qNewR, 16);
+                        needResolve = true;
+                    }
+                }
+                if (fRes.thumbBreastPen > 0.003f) {
+                    const float wOut = math::smoothstep(0.003f, 0.016f, fRes.thumbBreastPen);
+                    const float outMag = std::min(0.018f * S, fRes.thumbBreastPen * 0.85f) * wOut;
+                    const float newHa[3] = {
+                        curHa[0] + fRes.thumbBreastDir[0] * outMag,
+                        curHa[1] + fRes.thumbBreastDir[1] * outMag,
+                        curHa[2] + fRes.thumbBreastDir[2] * outMag,
+                    };
+                    const float pole[3] = {curEl[0] - shUsed[side][0], curEl[1] - shUsed[side][1], curEl[2] - shUsed[side][2]};
+                    applyArmTarget(newHa, pole);
+                    needResolve = true;
+                }
+                if (needResolve) {
+                    if (diagPtr) std::memcpy(diagPtr->finalHa, curHa, 12);
+                    FingerResidual fRes2{};
+                    solveFingersAgainstSdf(handRig, myPose, side, curHa, qHandDelta,
+                                           touchFingerScene[side], hasTouchFingers[side],
+                                           yawRad, S, gtaSdfs, localCount, isMaleActor,
+                                           intent, false, outQFingerScene[side], &fRes2, nullptr,
+                                           fingerUniScale,
+                                           shaftCols, shaftColCount, diagPtr);
+                    fRes = fRes2;
+                }
+            }
 
             // Replace Step C2/C3 binary accept/reject rollback cliffs with ONE smooth continuous wrist relief
             // (<= 14 deg, weighted by smoothstep(0.004, 0.018, worstPen) * complianceGain)!
@@ -1473,7 +1990,8 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
                                                touchFingerScene[side], hasTouchFingers[side],
                                                yawRad, S, gtaSdfs, localCount, isMaleActor,
                                                intent, false, outQFingerScene[side], nullptr, nullptr,
-                                               std::max(0.25f, lastComplianceGain));
+                                               fingerUniScale,
+                                               shaftCols, shaftColCount, diagPtr);
                     }
                 }
             }
@@ -1489,11 +2007,13 @@ __declspec(noinline) inline void solveHandSdfAndFingersPass(
                 };
                 const float pole[3] = {curEl[0] - shUsed[side][0], curEl[1] - shUsed[side][1], curEl[2] - shUsed[side][2]};
                 applyArmTarget(newHa, pole);
+                if (diagPtr) std::memcpy(diagPtr->finalHa, curHa, 12);
                 solveFingersAgainstSdf(handRig, myPose, side, curHa, qHandDelta,
                                        touchFingerScene[side], hasTouchFingers[side],
                                        yawRad, S, gtaSdfs, localCount, isMaleActor,
                                        intent, false, outQFingerScene[side], nullptr, nullptr,
-                                       std::max(0.25f, lastComplianceGain));
+                                       fingerUniScale,
+                                       shaftCols, shaftColCount, diagPtr);
             }
         }
 

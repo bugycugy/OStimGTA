@@ -62,12 +62,14 @@ struct BodyPhysicsRig {
 };
 
 struct BodyPhysNodeState {
-    float massPos[3]    = {};
-    float massVel[3]    = {};
-    float lastLocalT[3] = {};
-    float lastLocalQ[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-    bool  valid         = false;
-    bool  hasCached     = false;
+    float massPos[3]       = {};
+    float massVel[3]       = {};
+    float prevTargetPos[3] = {};
+    float lastLocalT[3]    = {};
+    float lastLocalQ[4]    = {0.0f, 0.0f, 0.0f, 1.0f};
+    bool  valid            = false;
+    bool  hasCached        = false;
+    bool  hasPrevTarget    = false;
 };
 
 struct BodyPhysicsState {
@@ -80,6 +82,20 @@ struct BodyPhysicsState {
 };
 
 inline BodyPhysicsState g_bodyPhysState[kMaxActors];
+// V7.9: Filtered hand-on-breast contact hold [0..1] published by STCP so held breasts damp smoothly instead of jittering.
+inline std::atomic<float> g_breastHoldDamp01[kMaxActors][2]{};
+
+inline void setBreastHoldDamp01(int actorIdx, int side, float v) {
+    if (actorIdx >= 0 && actorIdx < kMaxActors && (side == 0 || side == 1)) {
+        g_breastHoldDamp01[actorIdx][side].store(std::clamp(v, 0.0f, 1.0f), std::memory_order_relaxed);
+    }
+}
+inline float getBreastHoldDamp01(int actorIdx, int side) {
+    if (actorIdx >= 0 && actorIdx < kMaxActors && (side == 0 || side == 1)) {
+        return std::clamp(g_breastHoldDamp01[actorIdx][side].load(std::memory_order_relaxed), 0.0f, 1.0f);
+    }
+    return 0.0f;
+}
 
 namespace body_phys_detail {
 
@@ -127,12 +143,13 @@ inline NodeParams paramsForNode(int nodeIdx, bool isMale) {
         case kPhysBreastL:
         case kPhysBreastR:
             // SEC_L/R_Full_Breast local frame: +X = Up, +Y = Outward/Forward, +Z = Lateral (+Z outward on L, -Z outward on R)
+            // V7.9: dampingRatio raised 0.28 -> 0.46 so breasts bounce organically without underdamped twitch/ringing.
             return {
-                3.2f, 0.28f, 0.018f, 1.00f,
-                -0.032f, 0.028f,   // down/up
-                -0.014f, 0.032f,   // into chest / outward hang
-                -0.024f, 0.024f,   // lateral
-                0.65f, 0.075f, 0.85f, 0.38f,
+                3.0f, 0.46f, 0.018f, 1.00f,
+                -0.030f, 0.026f,   // down/up
+                -0.014f, 0.030f,   // into chest / outward hang
+                -0.022f, 0.022f,   // lateral
+                0.65f, 0.075f, 0.80f, 0.34f,
                 (nodeIdx == kPhysBreastL) ? 0.008f : -0.008f
             };
         case kPhysButtL:
@@ -232,8 +249,8 @@ inline VitalMotion evalBreathingAndSpasm(int nodeIdx,
             out.spasmVelY -= imp * 0.28f;  // outward shockwave (-Y is backward/outward on MH_Butt)
             out.spasmVelX -= imp * 0.12f;
         } else if (nodeIdx == kPhysBreastL || nodeIdx == kPhysBreastR) {
-            out.spasmVelX += imp * 0.22f;  // upward bounce
-            out.spasmVelY += imp * 0.14f;
+            out.spasmVelX += imp * 0.11f;  // V7.9: moderated upward bounce (prevents unprovoked twitching)
+            out.spasmVelY += imp * 0.07f;
         } else if (nodeIdx == kPhysBellyMid || nodeIdx == kPhysBellyLow) {
             out.spasmVelY += imp * 0.10f;
         }
@@ -366,13 +383,26 @@ inline bool applyBodyPhysics(const ActorSlotT& actor,
             }
         }
 
+        const bool isBreastNode = (i == kPhysBreastL || i == kPhysBreastR);
+        const float holdL = isBreastNode ? getBreastHoldDamp01(actorIdx, 0) : 0.0f;
+        const float holdR = isBreastNode ? getBreastHoldDamp01(actorIdx, 1) : 0.0f;
+        const float breastHold01 = isBreastNode ? ((i == kPhysBreastL) ? holdL : holdR) : 0.0f;
+        const float holdSym = isBreastNode ? std::max(breastHold01, 0.65f * std::max(holdL, holdR)) : 0.0f;
+
         const body_phys_detail::NodeParams p = body_phys_detail::paramsForNode(i, isMale);
         const float ampScale   = p.gain * strength;
         const float morphAmp   = 0.70f + 0.30f * morphScale;  // larger breasts/glutes -> slightly more travel
         const float freqScale  = std::pow(morphScale, -0.30f); // larger mass -> slightly lower frequency
         const float omega      = 6.283185307f * p.freqHz * freqScale;
-        const float kSpring    = omega * omega;
-        const float cDamp      = 2.0f * p.dampingRatio * omega;
+        // V10.1: Route hand-hold contact strictly through ODE stiffness & critical damping (no multiplicative displacement pop!)
+        const float kSpring    = isBreastNode
+            ? (omega * omega * (1.0f + 3.0f * breastHold01))
+            : (omega * omega);
+        const float omegaEff   = std::sqrt(kSpring);
+        const float zetaEff    = isBreastNode
+            ? std::min(1.05f, p.dampingRatio + 0.55f * breastHold01)
+            : p.dampingRatio;
+        const float cDamp      = 2.0f * zetaEff * omegaEff;
 
         // Center of mass in ped object space.
         float comOffObj[3];
@@ -405,15 +435,16 @@ inline bool applyBodyPhysics(const ActorSlotT& actor,
         // Procedural breathing offset + climax shudder / thrust impact velocity impulses
         body_phys_detail::VitalMotion vm{};
         if (enableVitals) {
+            const float effThrustImp = isBreastNode ? (thrustImpulse * (1.0f - 0.88f * holdSym)) : thrustImpulse;
             vm = body_phys_detail::evalBreathingAndSpasm(
-                i, st.breathPhase, st.spasmPhase, exc01, stam01, isClimax, isAfterglow, thrustImpulse);
+                i, st.breathPhase, st.spasmPhase, exc01, stam01, isClimax, isAfterglow, effThrustImp);
             if (dtTotal > 1e-5f && (vm.spasmVelX != 0.0f || vm.spasmVelY != 0.0f || vm.spasmVelZ != 0.0f)) {
                 const float kickLocal[3] = {vm.spasmVelX, vm.spasmVelY, vm.spasmVelZ};
                 float kickObj[3];
                 math::qrot(parQ, kickLocal, kickObj);
-                const float kickGain = std::min(strength, 1.5f);
+                const float kickGain = std::min(strength, 1.5f) * (isBreastNode ? (1.0f - 0.65f * breastHold01) : 1.0f);
                 // Continuous spasms scale with dt; one-shot thrust impulse injects direct velocity step
-                const float kScale = (thrustImpulse > 0.01f) ? (0.45f * kickGain) : (dtTotal * 4.5f * kickGain);
+                const float kScale = (effThrustImp > 0.01f) ? (0.45f * kickGain) : (dtTotal * 4.5f * kickGain);
                 ns.massVel[0] += kickObj[0] * kScale;
                 ns.massVel[1] += kickObj[1] * kScale;
                 ns.massVel[2] += kickObj[2] * kScale;
@@ -432,16 +463,34 @@ inline bool applyBodyPhysics(const ActorSlotT& actor,
             ns.massVel[0] = 0.0f;
             ns.massVel[1] = 0.0f;
             ns.massVel[2] = 0.0f;
+            ns.prevTargetPos[0] = targetPos[0];
+            ns.prevTargetPos[1] = targetPos[1];
+            ns.prevTargetPos[2] = targetPos[2];
+            ns.hasPrevTarget = true;
             ns.valid      = true;
         } else if (dtTotal > 1e-5f) {
+            float targetVel[3] = {0.0f, 0.0f, 0.0f};
+            if (ns.hasPrevTarget) {
+                for (int c = 0; c < 3; ++c) {
+                    targetVel[c] = std::clamp((targetPos[c] - ns.prevTargetPos[c]) / dtTotal, -1.8f, 1.8f);
+                }
+            }
+            ns.prevTargetPos[0] = targetPos[0];
+            ns.prevTargetPos[1] = targetPos[1];
+            ns.prevTargetPos[2] = targetPos[2];
+            ns.hasPrevTarget = true;
+
             // Sub-stepped semi-implicit Euler for unconditional stability at any framerate (30..240+ FPS).
             constexpr float kMaxStep = 1.0f / 120.0f;
             const int steps = std::clamp(static_cast<int>(std::ceil(dtTotal / kMaxStep)), 1, 6);
             const float h = dtTotal / static_cast<float>(steps);
             for (int s = 0; s < steps; ++s) {
-                const float ax = kSpring * (targetPos[0] - ns.massPos[0]) - cDamp * ns.massVel[0];
-                const float ay = kSpring * (targetPos[1] - ns.massPos[1]) - cDamp * ns.massVel[1];
-                const float az = kSpring * (targetPos[2] - ns.massPos[2]) - cDamp * ns.massVel[2];
+                const float rvX = isBreastNode ? (ns.massVel[0] - targetVel[0]) : ns.massVel[0];
+                const float rvY = isBreastNode ? (ns.massVel[1] - targetVel[1]) : ns.massVel[1];
+                const float rvZ = isBreastNode ? (ns.massVel[2] - targetVel[2]) : ns.massVel[2];
+                const float ax = kSpring * (targetPos[0] - ns.massPos[0]) - cDamp * rvX;
+                const float ay = kSpring * (targetPos[1] - ns.massPos[1]) - cDamp * rvY;
+                const float az = kSpring * (targetPos[2] - ns.massPos[2]) - cDamp * rvZ;
                 ns.massVel[0] += ax * h;
                 ns.massVel[1] += ay * h;
                 ns.massVel[2] += az * h;
@@ -483,22 +532,50 @@ inline bool applyBodyPhysics(const ActorSlotT& actor,
         const float dy = body_phys_detail::softClamp(dispLocal[1] + vm.breathOutY, p.minY * limScale, p.maxY * limScale);
         const float dz = body_phys_detail::softClamp(dispLocal[2], p.minZ * limScale, p.maxZ * limScale);
 
-        ns.lastLocalT[0] = dx * p.transShare;
-        ns.lastLocalT[1] = dy * p.transShare;
-        ns.lastLocalT[2] = dz * p.transShare;
-
+        float newT[3] = {dx * p.transShare, dy * p.transShare, dz * p.transShare};
+        float newQ[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         if (p.rotLever > 1e-4f) {
             // Pendulum rotation of the +Y outward axis toward (dx, 0, dz): cross((0,1,0), (dx,0,dz)) = (dz, 0, -dx).
             const float invL = p.rotShare / p.rotLever;
             const float rx = body_phys_detail::softClamp( dz * invL, -p.maxRotRad, p.maxRotRad);
             const float rz = body_phys_detail::softClamp(-dx * invL, -p.maxRotRad, p.maxRotRad);
-            body_phys_detail::rotVecToQuat(rx, 0.0f, rz, ns.lastLocalQ);
-        } else {
-            ns.lastLocalQ[0] = 0.0f;
-            ns.lastLocalQ[1] = 0.0f;
-            ns.lastLocalQ[2] = 0.0f;
-            ns.lastLocalQ[3] = 1.0f;
+            body_phys_detail::rotVecToQuat(rx, 0.0f, rz, newQ);
         }
+
+        // V7.9: Per-frame slew-rate cap on breast inertia output so fast spine flips / thrust impacts
+        // never inject sudden single-frame breast twitches (>4mm or >3.8 deg/fr @ 60 Hz).
+        if (isBreastNode && !fresh && ns.hasCached && dtTotal > 1e-5f) {
+            const float maxStepT = (0.12f - 0.055f * breastHold01) * dtTotal;  // 2.0 -> 1.08 mm/fr @ 60 Hz when held
+            const float dtx = newT[0] - ns.lastLocalT[0];
+            const float dty = newT[1] - ns.lastLocalT[1];
+            const float dtz = newT[2] - ns.lastLocalT[2];
+            const float tLen = std::sqrt(dtx * dtx + dty * dty + dtz * dtz);
+            if (tLen > maxStepT && tLen > 1e-6f) {
+                const float sc = maxStepT / tLen;
+                newT[0] = ns.lastLocalT[0] + dtx * sc;
+                newT[1] = ns.lastLocalT[1] + dty * sc;
+                newT[2] = ns.lastLocalT[2] + dtz * sc;
+            }
+            const float maxStepRad = (1.80f - 0.80f * breastHold01) * dtTotal; // 1.72 -> 0.96 deg/fr @ 60 Hz when held
+            float dotQ = ns.lastLocalQ[0] * newQ[0] + ns.lastLocalQ[1] * newQ[1] +
+                         ns.lastLocalQ[2] * newQ[2] + ns.lastLocalQ[3] * newQ[3];
+            if (dotQ < 0.0f) {
+                newQ[0] = -newQ[0]; newQ[1] = -newQ[1]; newQ[2] = -newQ[2]; newQ[3] = -newQ[3];
+                dotQ = -dotQ;
+            }
+            const float ang = 2.0f * std::acos(std::clamp(dotQ, 0.0f, 1.0f));
+            if (ang > maxStepRad && ang > 1e-5f) {
+                float qSl[4];
+                qmath::slerp(ns.lastLocalQ, newQ, maxStepRad / ang, qSl);
+                qmath::normalize(qSl);
+                std::memcpy(newQ, qSl, 16);
+            }
+        }
+
+        ns.lastLocalT[0] = newT[0];
+        ns.lastLocalT[1] = newT[1];
+        ns.lastLocalT[2] = newT[2];
+        std::memcpy(ns.lastLocalQ, newQ, 16);
         ns.hasCached = true;
 
         writePhysicsDelta();
