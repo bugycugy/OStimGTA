@@ -3865,7 +3865,7 @@ static void processUiCommands() {
                 g_cfg.cumSpurtCount               = std::clamp(p.cumSpurtCount, 0, 15);
                 g_cfg.cumDurationSec              = std::clamp(p.cumDurationSec, 30.0f, 600.0f);
                 g_cfg.enableSweat                 = p.enableSweat;
-                g_cfg.sweatStrength               = std::clamp(p.sweatStrength, 0.0f, 2.0f);
+                g_cfg.sweatStrength               = std::clamp(p.sweatStrength, 0.0f, 3.0f);
                 g_cfg.enableBlush                 = p.enableBlush;
                 g_cfg.blushStrength               = std::clamp(p.blushStrength, 0.0f, 2.0f);
                 g_cfg.enableInflation             = p.enableInflation;

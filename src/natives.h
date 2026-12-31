@@ -191,6 +191,13 @@ constexpr uint64_t START_PTFX_NON_LOOPED_ON_BONE_VI      = 0x57CE79C1E5D77DA6ull
 constexpr uint64_t SET_PED_WETNESS_AMOUNT_VI             = 0x8F175D3406300A44ull;  // _SET_PED_WETNESS_AMOUNT (3 cells)
 constexpr uint64_t START_PED_WETNESS_EFFECT_VI           = 0x44AA727631184CF8ull;  // _START_PED_WETNESS_EFFECT (2 cells)
 
+// Verified GTA VI 1.0.2.1 hygiene, target-lock & UI prompt natives (_ref/vi-natives)
+constexpr uint64_t GET_PED_WETNESS_LEVEL_VI              = 0x0D0B08D30A857C71ull;  // float _GET_PED_WETNESS_LEVEL(Ped)
+constexpr uint64_t GET_PED_WETNESS_AMOUNT_VI             = 0x4C68AA237855126Aull;  // float _GET_PED_WETNESS_AMOUNT(Ped)
+constexpr uint64_t GET_RAIN_LEVEL_VI                     = 0x3ECFDDB46CE4A0B3ull;  // float GET_RAIN_LEVEL()
+constexpr uint64_t IS_PED_USING_ANY_SCENARIO_VI          = 0x7F07AEBCA854B5CFull;  // BOOL IS_PED_USING_ANY_SCENARIO(Ped, BOOL)
+constexpr uint64_t GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING_VI = 0xAA78625DD2FA8E44ull; // int _GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING(Ped)
+constexpr uint64_t UI_PROMPT_GET_ACTIVE_PROMPT_TEXT_VI   = 0x3F87DCBC45A6BB22ull;  // const char* _UI_PROMPT_GET_ACTIVE_PROMPT_TEXT()
 // Decals & Blush Overlay (OCum decals + OBlush — verified vi-natives where present)
 constexpr uint64_t ADD_DECAL_VI                          = 0xDB107A3FA834D989ull;  // hash-proven (20 cells: int, Vec3, Entity, Vec3, 8 floats, 5 BOOLs)
 constexpr uint64_t REMOVE_DECAL_VI                       = 0xD14F4477B658DFAAull;  // corroborated (int)
@@ -1124,6 +1131,64 @@ inline bool startPedWetnessEffect(Ped ped) {
     if (!h) return false;
     vh::invoke<void>(h, ped);
     return true;
+}
+
+inline float getPedWetnessLevel(Ped ped) {
+    if (!ped.valid()) return 0.0f;
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::GET_PED_WETNESS_LEVEL_VI);
+    if (!h) return 0.0f;
+    const float v = vh::invoke<float>(h, ped);
+    return (v >= 0.0f && v <= 5.0f) ? v : 0.0f;
+}
+
+inline float getPedWetnessAmount(Ped ped) {
+    if (!ped.valid()) return 0.0f;
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::GET_PED_WETNESS_AMOUNT_VI);
+    if (!h) return 0.0f;
+    const float v = vh::invoke<float>(h, ped);
+    return (v >= 0.0f && v <= 5.0f) ? v : 0.0f;
+}
+
+inline float getRainLevel() {
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::GET_RAIN_LEVEL_VI);
+    if (!h) return 0.0f;
+    const float v = vh::invoke<float>(h);
+    return (v >= 0.0f && v <= 5.0f) ? v : 0.0f;
+}
+
+inline bool isPedUsingAnyScenario(Ped ped) {
+    if (!ped.valid()) return false;
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::IS_PED_USING_ANY_SCENARIO_VI);
+    if (!h) return false;
+    return vh::invoke<BOOL>(h, ped, FALSE) != FALSE;
+}
+
+inline uint32_t getPedScenarioTypeHash(Ped ped) {
+    if (!ped.valid()) return 0u;
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING_VI);
+    if (!h) return 0u;
+    return static_cast<uint32_t>(vh::invoke<int>(h, ped));
+}
+
+inline const char* safeInvokePromptTextSeh(uint64_t h) {
+#if defined(_MSC_VER)
+    __try {
+        const char* s = vh::invoke<const char*>(h);
+        if (!s || !*s) return nullptr;
+        return s;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+#else
+    (void)h;
+    return nullptr;
+#endif
+}
+
+inline const char* getActiveUiPromptText() {
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::UI_PROMPT_GET_ACTIVE_PROMPT_TEXT_VI);
+    if (!h) return nullptr;
+    return safeInvokePromptTextSeh(h);
 }
 
 inline void setParticleFxNonLoopedColour(float r, float g, float b) {

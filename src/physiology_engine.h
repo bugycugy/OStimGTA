@@ -237,6 +237,91 @@ struct PedCumState {
     }
 };
 
+// Hygiene wash zone masks (4.5: Freshen-Up clears Face/Neck/Hair; Shower clears everything)
+static constexpr uint32_t kFreshenUpZoneMask =
+    (1u << static_cast<uint32_t>(CumZone::Face)) |
+    (1u << static_cast<uint32_t>(CumZone::Neck)) |
+    (1u << static_cast<uint32_t>(CumZone::Hair));
+static constexpr uint32_t kAllCumZonesMask = 0xFFFFFFFFu;
+
+inline int clearCumZones(PedCumState& cum, uint32_t zoneMask) {
+    int cleared = 0;
+    for (size_t i = 0; i < static_cast<size_t>(CumZone::COUNT); ++i) {
+        if ((zoneMask & (1u << i)) == 0u) continue;
+        if (cum.zones[i].intensity > 0.0f || cum.zones[i].layers > 0 || cum.dirtyDecalApply[i]) {
+            cum.zones[i]       = CumZoneLayer{};
+            cum.dirtyDecalApply[i] = false;
+            ++cleared;
+        }
+    }
+    return cleared;
+}
+
+enum class HygieneAction : uint8_t {
+    None      = 0,
+    FreshenUp = 1,
+    Shower    = 2,
+};
+
+inline HygieneAction classifyHygienePrompt(const char* rawText) {
+    if (!rawText || !*rawText) return HygieneAction::None;
+    std::string lo;
+    lo.reserve(64);
+    for (const char* p = rawText; *p && lo.size() < 128; ++p) {
+        const unsigned char c = static_cast<unsigned char>(*p);
+        lo.push_back((c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : static_cast<char>(c));
+    }
+    // UTF-8 safe lowercase substring match across EN/RU/ES/FR/DE
+    static const char* const kShowerTokens[] = {
+        "shower", "bath", "душ", "Душ", "ванн", "Ванн", "ducha", "douche", "dusche", "doccia"
+    };
+    for (const char* tok : kShowerTokens) {
+        if (lo.find(tok) != std::string::npos) return HygieneAction::Shower;
+    }
+    static const char* const kFreshenTokens[] = {
+        "freshen", "wash face", "sink", "clean up", "умы", "Умы", "освеж", "Освеж", "раковин", "Раковин",
+        "lavarse", "rafraich", "rafraîch", "erfrisch"
+    };
+    for (const char* tok : kFreshenTokens) {
+        if (lo.find(tok) != std::string::npos) return HygieneAction::FreshenUp;
+    }
+    return HygieneAction::None;
+}
+
+// Pure deterministic classifier for water/shower/freshen-up detection.
+// Distinguishes indoor/dry-weather showers & water immersion from mild sink freshen-ups
+// and ignores outdoor rain so rainstorms never falsely trigger a wash.
+inline HygieneAction classifyHygieneWash(bool inWater,
+                                         bool isIndoors,
+                                         float rainLevel,
+                                         float prevWet,
+                                         float curWet,
+                                         float prevDirt,
+                                         float curDirt,
+                                         bool hasBaseline,
+                                         uint32_t scenarioHash,
+                                         HygieneAction promptHint) {
+    static constexpr uint32_t kScenarioMirrorOversinkFemale = 0x1F808E07u;
+    if (inWater || promptHint == HygieneAction::Shower) {
+        return HygieneAction::Shower;
+    }
+    if (curWet >= 0.30f && (isIndoors || rainLevel < 0.15f)) {
+        return HygieneAction::Shower;
+    }
+    if (scenarioHash == kScenarioMirrorOversinkFemale || promptHint == HygieneAction::FreshenUp) {
+        return HygieneAction::FreshenUp;
+    }
+    if (isIndoors && hasBaseline) {
+        if (prevWet < 0.03f && curWet >= 0.04f && curWet < 0.30f) {
+            return HygieneAction::FreshenUp;
+        }
+        if (prevDirt >= 0.05f && curDirt <= 0.01f) {
+            return HygieneAction::FreshenUp;
+        }
+    }
+    return HygieneAction::None;
+}
+
 // Synchronized climax spurt pulse generator:
 // Fires 4..7 decaying spurts aligned to PPA climaxThrob peaks (or 1.95 Hz fallback pulse train).
 struct ClimaxSpurtTracker {
@@ -409,7 +494,7 @@ struct SweatBlushInput {
     float stamina01      = 1.0f;   // 1 = fresh, 0.15 = fatigued
     float displaySpeed   = 1.0f;   // animation speed
     bool  sweatEnabled   = true;
-    float sweatStrength  = 1.0f;   // 0..2
+    float sweatStrength  = 2.0f;   // 0..3
     bool  blushEnabled   = true;
     float blushStrength  = 1.0f;   // 0..2
 };
@@ -419,8 +504,8 @@ inline void stepSweatBlush(SweatBlushState& st, const SweatBlushInput& in, float
     const float dt = std::min(dtSec, 0.25f);
 
     // ---- Sweat dynamics ----
-    if (in.sweatEnabled && in.sweatStrength > 0.01f) {
-        const float str = std::clamp(in.sweatStrength, 0.0f, 2.0f);
+    if (in.sweatEnabled) {
+        const float str = std::clamp(in.sweatStrength, 0.0f, 3.0f);
         if (in.inScene) {
             if (!in.isIdlePose) {
                 st.sceneActiveSec = std::min(600.0f, st.sceneActiveSec + dt);
@@ -429,12 +514,15 @@ inline void stepSweatBlush(SweatBlushState& st, const SweatBlushInput& in, float
             const float dur01     = smoothstep01(st.sceneActiveSec / 95.0f);
             const float speed01   = std::clamp((in.displaySpeed - 0.6f) / 2.2f, 0.0f, 1.0f);
 
+            // Keep physiological exertion tracking active even if visual slider is at 0.0x so live
+            // slider previews (0.0 -> 1.0 -> 3.0) respond immediately; GPU draw skips <= 0.01f.
+            const float rateGain  = (str > 0.01f) ? std::clamp(0.75f + 0.25f * str, 0.75f, 1.50f) : 1.0f;
             float targetSweat = (0.50f * in.excitement01 +
                                  0.28f * fatigue01 +
                                  0.18f * dur01 +
-                                 0.14f * speed01) * str;
+                                 0.14f * speed01) * rateGain;
             if (in.isClimaxing) {
-                targetSweat = std::max(targetSweat, (0.86f + 0.14f * fatigue01) * str);
+                targetSweat = std::max(targetSweat, (0.86f + 0.14f * fatigue01) * rateGain);
             }
             targetSweat = std::clamp(targetSweat, 0.0f, 1.0f);
 
@@ -835,7 +923,7 @@ public:
         float cooldownSec = 2.0f;
         float seed        = 1.0f;
     };
-    static constexpr int kSweatZoneCount = 9;
+    static constexpr int kSweatZoneCount = 12;
 
     // Lightweight (~380 B) live bone rig for post-scene 60-120 FPS OCum / OSweat body tracking.
     // Populated on scriptMain via skel::openSkeleton() + readFullBindPose() + calibrateCharacterBasis()
@@ -864,6 +952,8 @@ public:
         int16_t   limbDistBoneIdx[4]  = {-1, -1, -1, -1};
         int16_t   lipUpperBoneIdx     = -1;
         int16_t   lipLowerBoneIdx     = -1;
+        int16_t   teethTopBoneIdx     = -1;
+        int16_t   teethBotBoneIdx     = -1;
         int16_t   bellyMidSoftBoneIdx = -1;
         int16_t   bellyLowSoftBoneIdx = -1;
         bool      hasThighBindRot     = false;
@@ -910,10 +1000,13 @@ public:
         ZonePoseInfo               cachedFallbackZones[static_cast<size_t>(phys::CumZone::COUNT)]{};
         bool                       hasCachedFallbackZone[static_cast<size_t>(phys::CumZone::COUNT)]{};
         PostSceneZoneRig           postRig{};
-        float                      sweatSeed        = 0.0f;
-        float                      waterCheckAccum  = 0.0f;
-        float                      lastRoundDelta   = 0.0f;
-        float                      lastFatDelta     = 0.0f;
+        float                      sweatSeed          = 0.0f;
+        float                      waterCheckAccum    = 0.0f;
+        float                      prevNativeWet      = 0.0f;
+        float                      prevNativeDirt     = 0.0f;
+        bool                       hasHygieneBaseline = false;
+        float                      lastRoundDelta     = 0.0f;
+        float                      lastFatDelta       = 0.0f;
     };
 
     uint32_t renderFluidSteps()    const { return renderFluidSteps_.load(std::memory_order_relaxed); }
@@ -944,7 +1037,7 @@ public:
         cfgCumSpurtCount_        = std::clamp(cfg.cumSpurtCount, 0, 15);
         cfgCumDurationSec_       = std::clamp(cfg.cumDurationSec, 30.0f, 600.0f);
         cfgEnableSweat_          = cfg.enableSweat;
-        cfgSweatStrength_        = std::clamp(cfg.sweatStrength, 0.0f, 2.0f);
+        cfgSweatStrength_        = std::clamp(cfg.sweatStrength, 0.0f, 3.0f);
         cfgEnableBlush_          = cfg.enableBlush;
         cfgBlushStrength_        = std::clamp(cfg.blushStrength, 0.0f, 2.0f);
         cfgEnableInflation_      = cfg.enableInflation;
@@ -1349,9 +1442,15 @@ public:
             bool             inScene           = false;
             size_t           activeIdx         = 0;
             int              actorSlotIdx      = -1;
-            bool             checkedWater      = false;
-            bool             inWater           = false;
-            Vector3          entPos{};
+            bool                checkedWater      = false;
+            bool                inWater           = false;
+            bool                isIndoors         = false;
+            float               rainLevel         = 0.0f;
+            float               curWet            = 0.0f;
+            float               curDirt           = 0.0f;
+            uint32_t            scenarioHash      = 0u;
+            phys::HygieneAction promptHint        = phys::HygieneAction::None;
+            Vector3             entPos{};
             float            hdgRad            = 0.0f;
             ZonePoseInfo     zones[static_cast<size_t>(phys::CumZone::COUNT)]{};
             bool             hasZone[static_cast<size_t>(phys::CumZone::COUNT)]{};
@@ -1386,6 +1485,20 @@ public:
             if (needWater && !pr.checkedWater) {
                 pr.checkedWater = true;
                 pr.inWater      = nat::isEntityInWater(pr.ped);
+                if (!pr.inScene) {
+                    const float wAmt = nat::getPedWetnessAmount(pr.ped);
+                    const float wLvl = nat::getPedWetnessLevel(pr.ped);
+                    pr.curWet    = (wAmt > wLvl) ? wAmt : wLvl;
+                    pr.isIndoors = (nat::getInteriorFromEntity(pr.ped) != 0);
+                    pr.rainLevel = nat::getRainLevel();
+                    pr.curDirt   = nat::getPedDirtLevel(pr.ped);
+                    if (nat::isPedUsingAnyScenario(pr.ped)) {
+                        pr.scenarioHash = nat::getPedScenarioTypeHash(pr.ped);
+                    }
+                    if (pr.ped == nat::playerPedId()) {
+                        pr.promptHint = phys::classifyHygienePrompt(nat::getActiveUiPromptText());
+                    }
+                }
             }
 
             // Post-scene live bone tracking: bind/validate ped's live RAGE9 crSkeleton once per tick,
@@ -1525,20 +1638,24 @@ public:
             std::lock_guard<std::mutex> lk(fluidMtx_);
 
             for (const auto& pb : pendingBursts) {
-                const ZonePoseInfo* recvFace  = nullptr;
-                const ZonePoseInfo* recvChest = nullptr;
-                const ZonePoseInfo* recvBelly = nullptr;
+                const ZonePoseInfo* recvFace     = nullptr;
+                const ZonePoseInfo* recvChest    = nullptr;
+                const ZonePoseInfo* recvBelly    = nullptr;
+                const ZonePoseInfo* recvBack     = nullptr;
+                const ZonePoseInfo* recvButtocks = nullptr;
                 if (pb.recvPed.valid()) {
                     auto rpit = probes.find(pedKey(pb.recvPed));
                     if (rpit != probes.end() && rpit->second.exists) {
-                        if (rpit->second.hasZone[0]) recvFace  = &rpit->second.zones[0];
-                        if (rpit->second.hasZone[1]) recvChest = &rpit->second.zones[1];
-                        if (rpit->second.hasZone[2]) recvBelly = &rpit->second.zones[2];
+                        if (rpit->second.hasZone[0])  recvFace     = &rpit->second.zones[0];
+                        if (rpit->second.hasZone[1])  recvChest    = &rpit->second.zones[1];
+                        if (rpit->second.hasZone[2])  recvBelly    = &rpit->second.zones[2];
+                        if (rpit->second.hasZone[3])  recvBack     = &rpit->second.zones[3];
+                        if (rpit->second.hasZone[13]) recvButtocks = &rpit->second.zones[13];
                     }
                 }
                 emitCumPtfxBurstLocked(pb.pos, pb.dir, pb.scale, pb.decayFactor,
                                        pb.groundZ, pb.groundNorm, pb.actorIdx, pb.spurtOrdinal,
-                                       pb.recvPed, recvFace, recvChest, recvBelly, pendingLogs);
+                                       pb.recvPed, recvFace, recvChest, recvBelly, recvBack, recvButtocks, pendingLogs);
             }
             for (const Ped rp : pendingInflations) {
                 PedPhysRecord& rec = getOrCreate(rp);
@@ -1614,17 +1731,50 @@ public:
                     }
                 }
 
-                // Water wash check (probed in Phase A every 0.50s)
+                // Water / Shower / Freshen-Up hygiene wash check (probed in Phase A every 0.50s)
                 rec.waterCheckAccum += dt;
                 bool inWater = false;
                 if (pr.checkedWater) {
                     rec.waterCheckAccum = 0.0f;
                     inWater = pr.inWater;
-                    if (inWater && (rec.cum.hasAny() || !rec.splats.empty() ||
-                                    rec.creampie.active || rec.analCreampie.active)) {
-                        clearPedCumMemoryLocked(rec);
-                        rec.pendingNativeCumClear = true;
-                        anyWaterWashed = true;
+                    const bool hasFluids = rec.cum.hasAny() || !rec.splats.empty() ||
+                                           rec.creampie.active || rec.analCreampie.active;
+                    const phys::HygieneAction wash = pr.inScene
+                        ? (inWater ? phys::HygieneAction::Shower : phys::HygieneAction::None)
+                        : phys::classifyHygieneWash(inWater, pr.isIndoors, pr.rainLevel,
+                                                    rec.prevNativeWet, pr.curWet,
+                                                    rec.prevNativeDirt, pr.curDirt,
+                                                    rec.hasHygieneBaseline, pr.scenarioHash, pr.promptHint);
+                    if (!pr.inScene) {
+                        rec.prevNativeWet      = pr.curWet;
+                        rec.prevNativeDirt     = pr.curDirt;
+                        rec.hasHygieneBaseline = true;
+                    }
+                    if (hasFluids) {
+                        if (wash == phys::HygieneAction::Shower) {
+                            clearPedCumMemoryLocked(rec);
+                            rec.pendingNativeCumClear = true;
+                            rec.sb.sweat01 = 0.0f;
+                            rec.sb.blush01 = 0.0f;
+                            anyWaterWashed = true;
+                            char lbuf[160];
+                            std::snprintf(lbuf, sizeof(lbuf),
+                                          "[OStimGTA] Shower/water wash cleared all fluids on ped=%016llX (wet=%.2f inWater=%d indoor=%d)",
+                                          static_cast<unsigned long long>(rec.ped.a),
+                                          pr.curWet, inWater ? 1 : 0, pr.isIndoors ? 1 : 0);
+                            pendingLogs.emplace_back(lbuf);
+                        } else if (wash == phys::HygieneAction::FreshenUp) {
+                            const int cleared = clearPedCumZonesLocked(rec, phys::kFreshenUpZoneMask);
+                            if (cleared > 0) {
+                                rec.sb.blush01 = 0.0f;
+                                anyWaterWashed = true;
+                                char lbuf[160];
+                                std::snprintf(lbuf, sizeof(lbuf),
+                                              "[OStimGTA] FreshenUp wash cleared Face/Neck/Hair (%d item(s)) on ped=%016llX",
+                                              cleared, static_cast<unsigned long long>(rec.ped.a));
+                                pendingLogs.emplace_back(lbuf);
+                            }
+                        }
                     }
                 }
 
@@ -1678,7 +1828,8 @@ public:
                     pendingSweatBlushTasks.push_back(sbTask);
                 }
 
-                if (!cfgEnableSweat_ || rec.sb.sweat01 <= 0.48f) {
+                const float rollerMinSw = (cfgSweatStrength_ > 1.25f) ? 0.34f : 0.48f;
+                if (!cfgEnableSweat_ || cfgSweatStrength_ <= 0.01f || rec.sb.sweat01 <= rollerMinSw) {
                     for (int sz = 0; sz < kSweatZoneCount; ++sz) {
                         rec.sweatRollers[sz][0].active = false;
                         rec.sweatRollers[sz][1].active = false;
@@ -2130,7 +2281,7 @@ public:
             renderLight_ = light;
             hasAny = hasActive3DFluidVisualsLocked();
             if (hasAny) {
-                forceActive = hasActiveDynamicFluidLocked();
+                forceActive = hasActiveDynamicFluidLocked() || skel::stcp::hasActiveContactSeams();
                 auto queryCachedZone = [this](Ped ped, int zIdx, ZonePoseInfo& zp) -> bool {
                     if (zIdx < 0 || zIdx >= static_cast<int>(phys::CumZone::COUNT)) return false;
                     auto it = records_.find(pedKey(ped));
@@ -2140,7 +2291,7 @@ public:
                     }
                     return false;
                 };
-                packD3D12PrimitivesLocked(camState, timeSec, queryCachedZone, cb, count, syncMeta);
+                packD3D12PrimitivesLocked(camState, timeSec, queryCachedZone, cb, count, syncMeta, 0.0);
             }
         }
         if (!hasAny) {
@@ -2364,7 +2515,7 @@ public:
         const float relTimeSec = (frameQpcSec > simEpochQpc_)
                                      ? static_cast<float>(frameQpcSec - simEpochQpc_)
                                      : 0.0f;
-        packD3D12PrimitivesLocked(cam, relTimeSec, queryZoneRenderLocked, ioCB, ioPrimCount, nullptr);
+        packD3D12PrimitivesLocked(cam, relTimeSec, queryZoneRenderLocked, ioCB, ioPrimCount, nullptr, frameQpcSec);
     }
 #endif
 
@@ -2421,7 +2572,7 @@ private:
             mask |= (1u << static_cast<int>(phys::CumZone::Buttocks));
         }
         const float swMin = rec.inSceneCached ? 0.05f : 0.14f;
-        if (cfgEnableSweat_ && rec.sb.sweat01 > swMin) {
+        if (cfgEnableSweat_ && cfgSweatStrength_ > 0.01f && rec.sb.sweat01 > swMin) {
             for (int sz = 0; sz < kSweatZoneCount; ++sz) {
                 const auto& sw = kSweatZoneTable_[sz];
                 if (sw.reqUpper && !rec.upperUndressed) continue;
@@ -2558,6 +2709,8 @@ private:
 
         out.lipUpperBoneIdx  = static_cast<int16_t>(findBone("fb_c_lipupper", "fb_retargeting_c_lipupper"));
         out.lipLowerBoneIdx  = static_cast<int16_t>(findBone("fb_c_liplower", "fb_retargeting_c_liplower"));
+        out.teethTopBoneIdx  = static_cast<int16_t>(findBone("fb_teeth_main_top"));
+        out.teethBotBoneIdx  = static_cast<int16_t>(findBone("fb_teeth_main_bot"));
 
         const char* const kLimbProxNames[4] = {"skel_l_calf", "skel_r_calf", "skel_l_forearm", "skel_r_forearm"};
         const char* const kLimbDistNames[4] = {"skel_l_foot", "skel_r_foot", "skel_l_hand",    "skel_r_hand"};
@@ -2922,7 +3075,41 @@ private:
         out.up    = {outUp[0], outUp[1], outUp[2]};
 
         // Exact Face zone lip-surface forward plane + live lip aperture (matches getActorZoneWorldTransform)
-        if (z == 0 && rig.lipUpperBoneIdx >= 0 && rig.lipLowerBoneIdx >= 0) {
+        if (z == 0 && rig.teethTopBoneIdx >= 0 && rig.teethBotBoneIdx >= 0) {
+            float pUp[3] = {}, pLo[3] = {};
+            if (skel::guardedWorldPos(skelObj, rig.teethTopBoneIdx, pUp) &&
+                skel::guardedWorldPos(skelObj, rig.teethBotBoneIdx, pLo)) {
+                constexpr float kFaceHalfSize = 0.088f;
+                const Vector3 mWp{
+                    0.5f * (pUp[0] + pLo[0]) + out.fwd.x * 0.008f,
+                    0.5f * (pUp[1] + pLo[1]) + out.fwd.y * 0.008f,
+                    0.5f * (pUp[2] + pLo[2]) + out.fwd.z * 0.008f,
+                };
+                const float lmx = mWp.x - out.pos.x;
+                const float lmy = mWp.y - out.pos.y;
+                const float lmz = mWp.z - out.pos.z;
+                const float rawFwd = lmx * out.fwd.x + lmy * out.fwd.y + lmz * out.fwd.z;
+                if (rawFwd > 0.045f && rawFwd < 0.115f) {
+                    out.faceFwdDist = rawFwd - 0.004f;
+                }
+                const float faceCx = out.pos.x + out.fwd.x * out.faceFwdDist + out.up.x * 0.014f;
+                const float faceCy = out.pos.y + out.fwd.y * out.faceFwdDist + out.up.y * 0.014f;
+                const float faceCz = out.pos.z + out.fwd.z * out.faceFwdDist + out.up.z * 0.014f;
+                const float dx = pUp[0] - pLo[0], dy = pUp[1] - pLo[1], dz = pUp[2] - pLo[2];
+                const float lipGap = std::sqrt(dx * dx + dy * dy + dz * dz) + 0.016f;
+                const float open01 = std::clamp((lipGap - 0.018f) / 0.036f, 0.0f, 1.0f);
+                const float mx = mWp.x - faceCx, my = mWp.y - faceCy, mz = mWp.z - faceCz;
+                out.mouthOpen01 = open01;
+                out.mouthLocalU = std::clamp((mx * out.right.x + my * out.right.y + mz * out.right.z) / kFaceHalfSize, -0.45f, 0.45f);
+                out.mouthLocalV = std::clamp((mx * out.up.x + my * out.up.y + mz * out.up.z) / kFaceHalfSize, -0.75f, 0.20f);
+                if (open01 > 0.10f) {
+                    out.mouthHalfW    = std::clamp((0.025f + 0.010f * open01) / kFaceHalfSize, 0.18f, 0.42f);
+                    out.mouthHalfH    = std::clamp(std::max(lipGap * 0.56f, 0.010f + 0.026f * open01) / kFaceHalfSize, 0.12f, 0.42f);
+                    out.mouthOpenRadM = std::clamp(std::max(lipGap * 0.44f, 0.012f + 0.016f * open01), 0.012f, 0.030f);
+                    out.mouthWorldPos = mWp;
+                }
+            }
+        } else if (z == 0 && rig.lipUpperBoneIdx >= 0 && rig.lipLowerBoneIdx >= 0) {
             float pUp[3] = {}, pLo[3] = {};
             if (skel::guardedWorldPos(skelObj, rig.lipUpperBoneIdx, pUp) &&
                 skel::guardedWorldPos(skelObj, rig.lipLowerBoneIdx, pLo)) {
@@ -2972,9 +3159,12 @@ private:
                 kv.second.creampie.hangVisible || kv.second.analCreampie.hangVisible) {
                 return true;
             }
-            if (cfgEnableSweat_ && kv.second.sb.sweat01 > 0.05f) {
+            if (cfgEnableSweat_ && cfgSweatStrength_ > 0.01f && kv.second.sb.sweat01 > 0.05f) {
                 return true;
             }
+        }
+        if (skel::stcp::hasActiveContactSeams()) {
+            return true;
         }
         return false;
     }
@@ -3379,7 +3569,8 @@ private:
             PedPhysRecord& rec = kv.second;
             if (!rec.pedExistsCached || !rec.ped.valid()) continue;
 
-            if (cfgEnableSweat_ && rec.sb.sweat01 > 0.48f) {
+            const float rollerMinSw = (cfgSweatStrength_ > 1.25f) ? 0.34f : 0.48f;
+            if (cfgEnableSweat_ && cfgSweatStrength_ > 0.01f && rec.sb.sweat01 > rollerMinSw) {
                 stepSweatRollers(rec, dt, queryZone);
             }
 
@@ -3518,7 +3709,8 @@ private:
     void packD3D12PrimitivesLocked(const ocum_gfx::FluidCamState& cam, float timeSec,
                                    QueryZoneFn&& queryZone,
                                    ocum_gfx::FluidFrameCB& cb, int& outCount,
-                                   ocum_gfx::FluidPrimSyncMeta* syncMeta) const {
+                                   ocum_gfx::FluidPrimSyncMeta* syncMeta,
+                                   double frameQpcSec = 0.0) const {
         cb = ocum_gfx::FluidFrameCB{};
         cb.fluidTint[0]  = cfgCumColorRed_;
         cb.fluidTint[1]  = cfgCumColorGreen_;
@@ -3556,98 +3748,165 @@ private:
 
         int count = 0;
 
-        // 0. Pack OSweat v2.0 3D Bone-Locked Anatomical Sweat OBBs FIRST (`kind = 3.0`, drawn UNDER OCum!)
-        float maxActiveSweat01 = 0.0f;
-        if (cfgEnableSweat_) {
+        // 0. Pack OSweat v4.0 Zero-OBB Continuous Skeleton Capsules (`kind = 3.0`, single fullscreen pass UNDER OCum!)
+        if (cfgEnableSweat_ && cfgSweatStrength_ > 0.01f) {
+            int actorId = 0;
             for (const auto& kv : records_) {
                 const auto& rec = kv.second;
                 if (rec.sb.sweat01 <= 0.05f || !rec.pedExistsCached || !rec.ped.valid()) continue;
-                maxActiveSweat01 = std::max(maxActiveSweat01, rec.sb.sweat01);
+                if (count + 13 > 64 || count + 13 > ocum_gfx::kMaxFluidPrimitives) break;
 
-                for (int sz = 0; sz < kSweatZoneCount; ++sz) {
-                    if (count >= 64 || count >= ocum_gfx::kMaxFluidPrimitives) break;
-                    const auto& sw = kSweatZoneTable_[sz];
-                    if (sw.reqUpper && !rec.upperUndressed) continue;
-                    if (sw.reqOuter && !rec.outerStripped && !rec.upperUndressed) continue;
-                    if (sw.reqLower && !rec.lowerUndressed) continue;
+                ZonePoseInfo zp[static_cast<size_t>(phys::CumZone::COUNT)]{};
+                bool hasZ[static_cast<size_t>(phys::CumZone::COUNT)]{};
+                static constexpr int kNeedZones[] = {0, 1, 2, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19};
+                for (int zi : kNeedZones) {
+                    hasZ[zi] = queryZone(rec.ped, zi, zp[zi]);
+                }
+                if (hasZ[0] && zp[0].mouthOpenRadM > 0.002f && cb.faceMouth[3] <= 0.0f) {
+                    cb.faceMouth[0] = zp[0].mouthWorldPos.x;
+                    cb.faceMouth[1] = zp[0].mouthWorldPos.y;
+                    cb.faceMouth[2] = zp[0].mouthWorldPos.z;
+                    cb.faceMouth[3] = zp[0].mouthOpenRadM;
+                }
 
-                    const float zoneSw = std::clamp(rec.sb.sweat01 * sw.regionWeight, 0.0f, 1.0f);
-                    if (zoneSw <= 0.05f) continue;
+                const float swBase = std::clamp(rec.sb.sweat01, 0.0f, 1.0f);
+                const float fActor = static_cast<float>(actorId++);
+                const bool showUpper = rec.upperUndressed;
+                const bool showArms  = rec.outerStripped || rec.upperUndressed;
+                const bool showLower = rec.lowerUndressed;
 
-                    const int zIdx = static_cast<int>(sw.zone);
-                    const auto& zspec = kZoneSpecs_[zIdx];
-                    ZonePoseInfo zp{};
-                    if (!queryZone(rec.ped, zIdx, zp)) continue;
-                    if (zIdx == 0 && zp.mouthOpenRadM > 0.002f && cb.faceMouth[3] <= 0.0f) {
-                        cb.faceMouth[0] = zp.mouthWorldPos.x;
-                        cb.faceMouth[1] = zp.mouthWorldPos.y;
-                        cb.faceMouth[2] = zp.mouthWorldPos.z;
-                        cb.faceMouth[3] = zp.mouthOpenRadM;
-                    }
-
-                    const float nSign = zspec.invertNormal ? -1.0f : 1.0f;
-                    const float zN[3] = {zp.fwd.x * nSign,   zp.fwd.y * nSign,   zp.fwd.z * nSign};
-                    const float zT[3] = {zp.right.x * nSign, zp.right.y * nSign, zp.right.z * nSign};
-                    const float zB[3] = {zp.up.x,            zp.up.y,            zp.up.z};
-
-                    const float fwdDist = (zIdx == 0) ? zp.faceFwdDist : zspec.fwdOff;
-                    const float obbCx = zp.pos.x + zp.fwd.x * fwdDist + zp.up.x * zspec.upOff + zB[0] * sw.offB + zN[0] * sw.offN;
-                    const float obbCy = zp.pos.y + zp.fwd.y * fwdDist + zp.up.y * zspec.upOff + zB[1] * sw.offB + zN[1] * sw.offN;
-                    const float obbCz = zp.pos.z + zp.fwd.z * fwdDist + zp.up.z * zspec.upOff + zB[2] * sw.offB + zN[2] * sw.offN;
-
-                    const float ddx = obbCx - cam.pos[0], ddy = obbCy - cam.pos[1], ddz = obbCz - cam.pos[2];
+                auto pushCap = [&](const float a[3], const float b[3], float rA, float rB,
+                                   float wet, float zoneGroup, const ZonePoseInfo* faceInfo) {
+                    if (count >= 64 || count >= ocum_gfx::kMaxFluidPrimitives || wet <= 0.04f) return;
+                    const float mx = 0.5f * (a[0] + b[0]), my = 0.5f * (a[1] + b[1]), mz = 0.5f * (a[2] + b[2]);
+                    const float ddx = mx - cam.pos[0], ddy = my - cam.pos[1], ddz = mz - cam.pos[2];
                     const float dist = std::sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
-                    if (dist > 6.5f || dist < 0.015f) continue;
-
+                    if (dist > 7.0f || dist < 0.01f) return;
                     const int primIdx = count++;
                     auto& g = cb.prims[primIdx];
-                    g.posRadius[0] = obbCx; g.posRadius[1] = obbCy; g.posRadius[2] = obbCz; g.posRadius[3] = sw.hx;
-                    g.rightKind[0] = zT[0]; g.rightKind[1] = zT[1]; g.rightKind[2] = zT[2]; g.rightKind[3] = 3.0f;
-                    g.upAge[0]     = zB[0]; g.upAge[1]     = zB[1]; g.upAge[2]     = zB[2]; g.upAge[3]     = sw.hy;
-                    g.normAlpha[0] = zN[0]; g.normAlpha[1] = zN[1]; g.normAlpha[2] = zN[2]; g.normAlpha[3] = sw.hz;
-
-                    g.params[0] = zoneSw;
-                    g.params[1] = static_cast<float>(zIdx);
-                    g.params[2] = rec.sweatSeed + static_cast<float>(sz) * 7.3f;
-                    g.params[3] = sw.beadScale;
-
-                    const auto& r0 = rec.sweatRollers[sz][0];
-                    if (r0.active && r0.travelM > 0.002f) {
-                        const float r0FadeIn  = std::clamp(r0.ageSec / 0.45f, 0.0f, 1.0f);
-                        const float r0FadeOut = std::clamp((r0.maxAgeSec - r0.ageSec) / std::max(0.8f, r0.maxAgeSec * 0.25f), 0.0f, 1.0f);
-                        g.extra[0]  = r0.startU; g.extra[1]  = r0.startV;
-                        g.extra[2]  = r0.curU;   g.extra[3]  = r0.curV;
-                        g.extra2[0] = r0.midU;   g.extra2[1] = r0.midV;
-                        g.extra2[2] = r0.radM;
-                        g.extra2[3] = std::clamp(r0FadeIn * r0FadeOut, 0.0f, 1.0f);
+                    g.posRadius[0] = a[0]; g.posRadius[1] = a[1]; g.posRadius[2] = a[2]; g.posRadius[3] = rA;
+                    g.rightKind[0] = b[0]; g.rightKind[1] = b[1]; g.rightKind[2] = b[2]; g.rightKind[3] = 3.0f;
+                    g.upAge[0]     = rB;   g.upAge[1]     = wet;  g.upAge[2]     = zoneGroup; g.upAge[3] = fActor;
+                    if (faceInfo) {
+                        g.normAlpha[0] = faceInfo->fwd.x;   g.normAlpha[1] = faceInfo->fwd.y;   g.normAlpha[2] = faceInfo->fwd.z;   g.normAlpha[3] = 1.0f;
+                        g.extra[0]     = faceInfo->right.x; g.extra[1]     = faceInfo->right.y; g.extra[2]     = faceInfo->right.z; g.extra[3]     = faceInfo->faceFwdDist;
+                        g.extra2[0]    = faceInfo->up.x;    g.extra2[1]    = faceInfo->up.y;    g.extra2[2]    = faceInfo->up.z;    g.extra2[3]    = 0.0f;
+                    } else {
+                        g.normAlpha[0] = 0.0f; g.normAlpha[1] = 0.0f; g.normAlpha[2] = 0.0f; g.normAlpha[3] = 0.0f;
+                        g.extra[0] = g.extra[1] = g.extra[2] = g.extra[3] = 0.0f;
+                        g.extra2[0] = g.extra2[1] = g.extra2[2] = g.extra2[3] = 0.0f;
                     }
-                    const auto& r1 = rec.sweatRollers[sz][1];
-                    if (r1.active && r1.travelM > 0.002f) {
-                        g.extra3[0] = r1.startU; g.extra3[1] = r1.startV;
-                        g.extra3[2] = r1.curU;   g.extra3[3] = r1.curV;
-                    }
-
+                    g.params[0] = wet;
+                    g.params[1] = zoneGroup;
+                    g.params[2] = rec.sweatSeed;
+                    g.params[3] = 1.0f;
                     if (syncMeta) {
                         auto& sm = syncMeta[primIdx];
-                        sm.actorSlotIdx   = static_cast<int8_t>(rec.actorSlotIdx);
-                        sm.zoneIdx        = static_cast<int8_t>(zIdx);
-                        sm.invertNormal   = zspec.invertNormal ? 1u : 0u;
-                        sm.isHair         = 0u;
-                        sm.baseFwdOff     = zspec.fwdOff;
-                        sm.baseUpOff      = zspec.upOff;
-                        sm.localAnchorT   = 0.0f;
-                        sm.localAnchorB   = sw.offB;
-                        sm.localAnchorN   = sw.offN;
-                        sm.locT[0] = 1.0f; sm.locT[1] = 0.0f; sm.locT[2] = 0.0f;
-                        sm.locB[0] = 0.0f; sm.locB[1] = 1.0f; sm.locB[2] = 0.0f;
-                        sm.locN[0] = 0.0f; sm.locN[1] = 0.0f; sm.locN[2] = 1.0f;
+                        sm.actorSlotIdx = static_cast<int8_t>(rec.actorSlotIdx);
+                        sm.zoneIdx      = 0;
                     }
+                };
+
+                // 0: Head / Face (exact bone-locked eye/brow/lip keepout in shader!)
+                if (hasZ[0]) {
+                    const auto& z = zp[0];
+                    const float a[3] = {z.pos.x - z.up.x * 0.030f, z.pos.y - z.up.y * 0.030f, z.pos.z - z.up.z * 0.030f};
+                    const float b[3] = {z.pos.x + z.up.x * 0.085f, z.pos.y + z.up.y * 0.085f, z.pos.z + z.up.z * 0.085f};
+                    pushCap(a, b, 0.108f, 0.102f, swBase * 0.94f, 0.0f, &z);
+                }
+                // 1: Neck
+                if (hasZ[6]) {
+                    const auto& z = zp[6];
+                    const float a[3] = {z.pos.x - z.up.x * 0.045f, z.pos.y - z.up.y * 0.045f, z.pos.z - z.up.z * 0.045f};
+                    const float b[3] = {z.pos.x + z.up.x * 0.065f, z.pos.y + z.up.y * 0.065f, z.pos.z + z.up.z * 0.065f};
+                    pushCap(a, b, 0.082f, 0.072f, swBase * 0.96f, 1.0f, nullptr);
+                }
+                // 2: Chest / Breasts / Upper Back (seamless full 360-deg torso capsule!)
+                if (showUpper && hasZ[1]) {
+                    const auto& z = zp[1];
+                    const float a[3] = {z.pos.x - z.up.x * 0.065f, z.pos.y - z.up.y * 0.065f, z.pos.z - z.up.z * 0.065f};
+                    const float b[3] = {z.pos.x + z.up.x * 0.125f, z.pos.y + z.up.y * 0.125f, z.pos.z + z.up.z * 0.125f};
+                    pushCap(a, b, 0.215f, 0.205f, swBase * 1.00f, 2.0f, nullptr);
+                }
+                // 3: Belly / Waist / Lower Back
+                if (showUpper && hasZ[2]) {
+                    const auto& z = zp[2];
+                    const float a[3] = {z.pos.x - z.up.x * 0.075f, z.pos.y - z.up.y * 0.075f, z.pos.z - z.up.z * 0.075f};
+                    const float b[3] = {z.pos.x + z.up.x * 0.115f, z.pos.y + z.up.y * 0.115f, z.pos.z + z.up.z * 0.115f};
+                    pushCap(a, b, 0.205f, 0.205f, swBase * 0.96f, 2.0f, nullptr);
+                }
+                // 4: Pelvis / Hips / Full Glutes (wide lateral capsule wrapping front pubis, sides & buttocks!)
+                if (showLower && hasZ[13]) {
+                    const auto& z = zp[13];
+                    const float a[3] = {z.pos.x - z.right.x * 0.095f - z.up.x * 0.015f,
+                                        z.pos.y - z.right.y * 0.095f - z.up.y * 0.015f,
+                                        z.pos.z - z.right.z * 0.095f - z.up.z * 0.015f};
+                    const float b[3] = {z.pos.x + z.right.x * 0.095f - z.up.x * 0.015f,
+                                        z.pos.y + z.right.y * 0.095f - z.up.y * 0.015f,
+                                        z.pos.z + z.right.z * 0.095f - z.up.z * 0.015f};
+                    pushCap(a, b, 0.195f, 0.195f, swBase * 0.95f, 5.0f, nullptr);
+                }
+                // 5-6: Shoulders & Upper Arms (shoulder bone -> live forearm elbow end!)
+                if (showArms && hasZ[7]) {
+                    const auto& z = zp[7];
+                    const float a[3] = {z.pos.x, z.pos.y, z.pos.z};
+                    float b[3];
+                    if (hasZ[18]) { b[0] = zp[18].pos.x + zp[18].up.x * 0.145f; b[1] = zp[18].pos.y + zp[18].up.y * 0.145f; b[2] = zp[18].pos.z + zp[18].up.z * 0.145f; }
+                    else          { b[0] = z.pos.x - z.up.x * 0.25f; b[1] = z.pos.y - z.up.y * 0.25f; b[2] = z.pos.z - z.up.z * 0.25f; }
+                    pushCap(a, b, 0.125f, 0.082f, swBase * 0.92f, 3.0f, nullptr);
+                }
+                if (showArms && hasZ[8]) {
+                    const auto& z = zp[8];
+                    const float a[3] = {z.pos.x, z.pos.y, z.pos.z};
+                    float b[3];
+                    if (hasZ[19]) { b[0] = zp[19].pos.x + zp[19].up.x * 0.145f; b[1] = zp[19].pos.y + zp[19].up.y * 0.145f; b[2] = zp[19].pos.z + zp[19].up.z * 0.145f; }
+                    else          { b[0] = z.pos.x - z.up.x * 0.25f; b[1] = z.pos.y - z.up.y * 0.25f; b[2] = z.pos.z - z.up.z * 0.25f; }
+                    pushCap(a, b, 0.125f, 0.082f, swBase * 0.92f, 3.0f, nullptr);
+                }
+                // 7-8: Forearms (elbow -> wrist)
+                if (showArms && hasZ[18]) {
+                    const auto& z = zp[18];
+                    const float a[3] = {z.pos.x + z.up.x * 0.145f, z.pos.y + z.up.y * 0.145f, z.pos.z + z.up.z * 0.145f};
+                    const float b[3] = {z.pos.x - z.up.x * 0.135f, z.pos.y - z.up.y * 0.135f, z.pos.z - z.up.z * 0.135f};
+                    pushCap(a, b, 0.072f, 0.052f, swBase * 0.84f, 4.0f, nullptr);
+                }
+                if (showArms && hasZ[19]) {
+                    const auto& z = zp[19];
+                    const float a[3] = {z.pos.x + z.up.x * 0.145f, z.pos.y + z.up.y * 0.145f, z.pos.z + z.up.z * 0.145f};
+                    const float b[3] = {z.pos.x - z.up.x * 0.135f, z.pos.y - z.up.y * 0.135f, z.pos.z - z.up.z * 0.135f};
+                    pushCap(a, b, 0.072f, 0.052f, swBase * 0.84f, 4.0f, nullptr);
+                }
+                // 9-10: Full 360-deg Thighs (hip -> knee)
+                if (showLower && hasZ[14]) {
+                    const auto& z = zp[14];
+                    const float a[3] = {z.pos.x + z.up.x * 0.21f, z.pos.y + z.up.y * 0.21f, z.pos.z + z.up.z * 0.21f};
+                    const float b[3] = {z.pos.x - z.up.x * 0.22f, z.pos.y - z.up.y * 0.22f, z.pos.z - z.up.z * 0.22f};
+                    pushCap(a, b, 0.138f, 0.096f, swBase * 0.90f, 6.0f, nullptr);
+                }
+                if (showLower && hasZ[15]) {
+                    const auto& z = zp[15];
+                    const float a[3] = {z.pos.x + z.up.x * 0.21f, z.pos.y + z.up.y * 0.21f, z.pos.z + z.up.z * 0.21f};
+                    const float b[3] = {z.pos.x - z.up.x * 0.22f, z.pos.y - z.up.y * 0.22f, z.pos.z - z.up.z * 0.22f};
+                    pushCap(a, b, 0.138f, 0.096f, swBase * 0.90f, 6.0f, nullptr);
+                }
+                // 11-12: Full 360-deg Calves (knee -> ankle)
+                if (showLower && hasZ[16]) {
+                    const auto& z = zp[16];
+                    const float a[3] = {z.pos.x + z.up.x * 0.19f, z.pos.y + z.up.y * 0.19f, z.pos.z + z.up.z * 0.19f};
+                    const float b[3] = {z.pos.x - z.up.x * 0.19f, z.pos.y - z.up.y * 0.19f, z.pos.z - z.up.z * 0.19f};
+                    pushCap(a, b, 0.088f, 0.062f, swBase * 0.80f, 7.0f, nullptr);
+                }
+                if (showLower && hasZ[17]) {
+                    const auto& z = zp[17];
+                    const float a[3] = {z.pos.x + z.up.x * 0.19f, z.pos.y + z.up.y * 0.19f, z.pos.z + z.up.z * 0.19f};
+                    const float b[3] = {z.pos.x - z.up.x * 0.19f, z.pos.y - z.up.y * 0.19f, z.pos.z - z.up.z * 0.19f};
+                    pushCap(a, b, 0.088f, 0.062f, swBase * 0.80f, 7.0f, nullptr);
                 }
             }
         }
         const int sweatPrimCount = count;
         cb.sweatInfo[0] = static_cast<float>(sweatPrimCount);
-        cb.sweatInfo[2] = maxActiveSweat01;
+        cb.sweatInfo[2] = cfgSweatStrength_;
 
         // 1. Pack 3D volumetric liquid streams (kind=2 rounded capsules) + falling/satellite droplets (kind=0)
         // Reserve at least 80 primitives for skin splats & floor puddles so high spurt counts never hide landed fluid!
@@ -3998,6 +4257,40 @@ private:
         }
 
         cb.sweatInfo[1]   = static_cast<float>(count - sweatPrimCount);
+
+        // 3. Pack STCP Pillar 4 Contact Crease AO OBBs (`kind = 4.0`) at the tail of `cb.prims[]`!
+        const int aoStartIdx = count;
+        int aoCount = 0;
+        {
+            skel::stcp::ContactSeamObb seams[skel::stcp::kMaxContactSeamObbs]{};
+            const int nSeams = skel::stcp::collectActiveContactSeams(frameQpcSec, seams);
+            for (int si = 0; si < nSeams && count < ocum_gfx::kMaxFluidPrimitives; ++si) {
+                const auto& sm = seams[si];
+                if (sm.strength01 <= 0.015f) continue;
+                const float ddx = sm.centerW[0] - cam.pos[0];
+                const float ddy = sm.centerW[1] - cam.pos[1];
+                const float ddz = sm.centerW[2] - cam.pos[2];
+                const float dist = std::sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+                if (dist > 6.0f || dist < 0.015f) continue;
+
+                const int primIdx = count++;
+                auto& g = cb.prims[primIdx];
+                g.posRadius[0] = sm.centerW[0]; g.posRadius[1] = sm.centerW[1]; g.posRadius[2] = sm.centerW[2]; g.posRadius[3] = sm.halfExt[0];
+                g.rightKind[0] = sm.axisT[0];   g.rightKind[1] = sm.axisT[1];   g.rightKind[2] = sm.axisT[2];   g.rightKind[3] = 4.0f;
+                g.upAge[0]     = sm.axisB[0];   g.upAge[1]     = sm.axisB[1];   g.upAge[2]     = sm.axisB[2];   g.upAge[3]     = sm.halfExt[1];
+                g.normAlpha[0] = sm.axisN[0];   g.normAlpha[1] = sm.axisN[1];   g.normAlpha[2] = sm.axisN[2];   g.normAlpha[3] = sm.halfExt[2];
+                g.params[0]    = sm.strength01;
+                g.params[1]    = sm.radiusM;
+                g.params[2]    = static_cast<float>(sm.pairKind);
+                g.params[3]    = 0.0f;
+                if (syncMeta) {
+                    syncMeta[primIdx].actorSlotIdx = -1;
+                }
+                ++aoCount;
+            }
+        }
+        cb.fluidShape[2]  = static_cast<float>(aoStartIdx);
+        cb.fluidShape[3]  = static_cast<float>(aoCount);
         cb.camPosCount[3] = static_cast<float>(count);
         outCount          = count;
     }
@@ -4016,15 +4309,18 @@ private:
         bool          allowRollers; // whether sparse gravity-rolling sweat beads can form here
     };
     static constexpr SweatZoneSpec kSweatZoneTable_[kSweatZoneCount] = {
-        {phys::CumZone::Face,          1.00f, 0.96f, 0.088f, 0.110f, 0.075f,  0.008f, -0.010f, false, false, false, true }, // 0: Face
-        {phys::CumZone::Neck,          0.96f, 0.98f, 0.070f, 0.064f, 0.062f,  0.000f, -0.006f, false, false, false, true }, // 1: Neck & suprasternal notch
-        {phys::CumZone::Chest,         1.00f, 1.04f, 0.175f, 0.155f, 0.102f,  0.005f, -0.008f, true,  false, false, true }, // 2: Chest / cleavage / clavicles / breasts
-        {phys::CumZone::Belly,         0.82f, 0.92f, 0.165f, 0.145f, 0.084f,  0.000f, -0.006f, true,  false, false, true }, // 3: Belly / abdomen
-        {phys::CumZone::Back,          0.98f, 1.04f, 0.180f, 0.195f, 0.094f,  0.000f, -0.008f, true,  false, false, true }, // 4: Upper & lower back / spine
-        {phys::CumZone::LeftShoulder,  0.90f, 0.94f, 0.096f, 0.096f, 0.072f,  0.008f, -0.008f, false, true,  false, true }, // 5: Left shoulder / clavicle
-        {phys::CumZone::RightShoulder, 0.90f, 0.94f, 0.096f, 0.096f, 0.072f,  0.008f, -0.008f, false, true,  false, true }, // 6: Right shoulder / clavicle
-        {phys::CumZone::Thighs,        0.62f, 0.84f, 0.092f, 0.160f, 0.036f,  0.000f, -0.004f, false, false, true,  false}, // 7: Left inner/upper thigh
-        {phys::CumZone::RightThigh,    0.62f, 0.84f, 0.092f, 0.160f, 0.036f,  0.000f, -0.004f, false, false, true,  false}, // 8: Right inner/upper thigh
+        {phys::CumZone::Face,          1.00f, 0.96f, 0.092f, 0.114f, 0.085f,  0.008f, -0.010f, false, false, false, true }, // 0: Face
+        {phys::CumZone::Neck,          0.92f, 0.98f, 0.072f, 0.056f, 0.068f,  0.012f, -0.006f, false, false, false, true }, // 1: Neck & suprasternal notch
+        {phys::CumZone::Chest,         1.00f, 1.04f, 0.235f, 0.195f, 0.170f,  0.005f,  0.008f, true,  false, false, true }, // 2: Chest / cleavage / clavicles / breasts
+        {phys::CumZone::Belly,         0.80f, 0.92f, 0.200f, 0.175f, 0.125f,  0.000f,  0.000f, true,  false, false, true }, // 3: Belly / abdomen
+        {phys::CumZone::Back,          0.96f, 1.04f, 0.235f, 0.285f, 0.155f,  0.005f, -0.012f, true,  false, false, true }, // 4: Upper & lower back / spine
+        {phys::CumZone::LeftShoulder,  0.86f, 0.94f, 0.130f, 0.155f, 0.120f,  0.006f, -0.010f, false, true,  false, true }, // 5: Left shoulder / deltoid
+        {phys::CumZone::RightShoulder, 0.86f, 0.94f, 0.130f, 0.155f, 0.120f,  0.006f, -0.010f, false, true,  false, true }, // 6: Right shoulder / deltoid
+        {phys::CumZone::Thighs,        0.60f, 0.84f, 0.105f, 0.175f, 0.058f,  0.000f, -0.006f, false, false, true,  false}, // 7: Left inner/upper thigh
+        {phys::CumZone::RightThigh,    0.60f, 0.84f, 0.105f, 0.175f, 0.058f,  0.000f, -0.006f, false, false, true,  false}, // 8: Right inner/upper thigh
+        {phys::CumZone::Buttocks,      0.90f, 0.96f, 0.215f, 0.185f, 0.145f,  0.005f, -0.010f, false, false, true,  false}, // 9: Buttocks / Glutes
+        {phys::CumZone::LeftArm,       0.76f, 0.88f, 0.054f, 0.195f, 0.054f,  0.000f,  0.000f, false, true,  false, false}, // 10: Left forearm / arm
+        {phys::CumZone::RightArm,      0.76f, 0.88f, 0.054f, 0.195f, 0.054f,  0.000f,  0.000f, false, true,  false, false}, // 11: Right forearm / arm
     };
 
     template <typename QueryZoneFn>
@@ -4041,7 +4337,8 @@ private:
                 continue;
             }
             const float zoneSw = std::clamp(sw01 * spec.regionWeight, 0.0f, 1.0f);
-            if (zoneSw < 0.52f) {
+            const float zoneRollerMin = (cfgSweatStrength_ > 1.25f) ? 0.36f : 0.52f;
+            if (zoneSw < zoneRollerMin) {
                 rec.sweatRollers[sz][0].active = false;
                 rec.sweatRollers[sz][1].active = false;
                 continue;
@@ -4144,7 +4441,7 @@ private:
         {"SKEL_Head",       31086,  0.074f,  0.014f, 0.088f, 0.106f, 0.074f, 0.102f, 0.028f, 0.068f, 0.00f, 0.034f, false, false, false}, // 0: Face
         {"SKEL_Spine4",     24818,  0.098f,  0.025f, 0.178f, 0.135f, 0.155f, 0.195f, 0.078f, 0.145f, 0.08f, 0.078f, false, false, false}, // 1: Chest & Breasts
         {"SKEL_Spine1",     24816,  0.082f,  0.042f, 0.165f, 0.082f, 0.150f, 0.280f, 0.056f, 0.145f, 0.00f, 0.050f, false, false, false}, // 2: Belly / Navel (SKEL_Spine1 + BM_Stomach)
-        {"SKEL_Spine4",     24817, -0.098f,  0.000f, 0.175f, 0.185f, 0.160f, 0.205f, 0.064f, 0.145f, 0.00f, 0.048f, true,  false, false}, // 3: Back
+        {"SKEL_Spine4",     24817, -0.048f, -0.025f, 0.175f, 0.210f, 0.160f, 0.220f, 0.076f, 0.145f, 0.00f, 0.026f, true,  false, false}, // 3: Back
         {"SKEL_L_Thigh",    58271,  0.082f, -0.155f, 0.088f, 0.165f, 0.078f, 0.220f, 0.024f, 0.260f, 0.00f, 0.026f, false, false, false}, // 4: LeftInnerThigh (creampie flow)
         {"SKEL_Pelvis",     11816,  0.092f, -0.022f, 0.158f, 0.095f, 0.145f, 0.260f, 0.052f, 0.125f, 0.00f, 0.048f, false, false, false}, // 5: Lower Belly & Pelvis (SKEL_Pelvis + BM_Stomach_low)
         {"SKEL_Neck_1",     39317,  0.055f,  0.010f, 0.064f, 0.068f, 0.058f, 0.080f, 0.038f, 0.085f, 0.00f, 0.024f, false, false, false}, // 6: Neck
@@ -4154,7 +4451,7 @@ private:
         {"SKEL_R_Thigh",    51826,  0.082f, -0.155f, 0.088f, 0.165f, 0.078f, 0.220f, 0.024f, 0.260f, 0.00f, 0.026f, false, false, false}, // 10: RightInnerThigh (creampie flow)
         {"SKEL_Pelvis",     11816,  0.000f,  0.000f, 0.058f, 0.072f, 0.056f, 0.072f, 0.048f, 0.068f, 0.00f, 0.022f, false, false, false}, // 11: Vulva (introitus)
         {"SKEL_Pelvis",     11816,  0.000f,  0.000f, 0.080f, 0.088f, 0.082f, 0.095f, 0.052f, 0.115f, 0.00f, 0.024f, false, false, false}, // 12: Perineum (gluteal bridge)
-        {"SKEL_Pelvis",     11816,  0.115f, -0.025f, 0.178f, 0.148f, 0.150f, 0.165f, 0.068f, 0.145f, 0.06f, 0.058f, false, false, false}, // 13: Buttocks (posterior glutes)
+        {"SKEL_Pelvis",     11816,  0.105f, -0.025f, 0.178f, 0.148f, 0.150f, 0.165f, 0.076f, 0.145f, 0.06f, 0.026f, false, false, false}, // 13: Buttocks (posterior glutes)
         {"SKEL_L_Thigh",    58271,  0.000f,  0.000f, 0.105f, 0.240f, 0.088f, 0.240f, 0.044f, 0.175f, 0.00f, 0.036f, false, false, true }, // 14: LeftThighOuter (360-deg cylinder)
         {"SKEL_R_Thigh",    51826,  0.000f,  0.000f, 0.105f, 0.240f, 0.088f, 0.240f, 0.044f, 0.175f, 0.00f, 0.036f, false, false, true }, // 15: RightThighOuter (360-deg cylinder)
         {"SKEL_L_Calf",     63931,  0.000f,  0.000f, 0.075f, 0.248f, 0.058f, 0.248f, 0.038f, 0.155f, 0.00f, 0.032f, false, false, true }, // 16: LeftCalf+Foot (360-deg cylinder)
@@ -4232,7 +4529,7 @@ private:
     int   cfgCumSpurtCount_        = 0;
     float cfgCumDurationSec_       = 180.0f;
     bool  cfgEnableSweat_          = true;
-    float cfgSweatStrength_        = 1.0f;
+    float cfgSweatStrength_        = 2.0f;
     bool  cfgEnableBlush_          = true;
     float cfgBlushStrength_        = 1.0f;
     bool  cfgEnableInflation_      = false;
@@ -5276,6 +5573,8 @@ private:
                                 const ZonePoseInfo* recvFace,
                                 const ZonePoseInfo* recvChest,
                                 const ZonePoseInfo* recvBelly,
+                                const ZonePoseInfo* recvBack,
+                                const ZonePoseInfo* recvButtocks,
                                 std::vector<std::string>& outLogs) {
         // Launch along `dir` (live MH_C_PenisTip axis) with real gravity, plus gentle symmetric ballistic
         // aim-assist when already aimed toward partner's face/chest/belly so streams don't miss or skew left!
@@ -5316,7 +5615,7 @@ private:
         float       aimW    = 0.0f;
         auto tryAimAssist = [&](const char* tag, const ZonePoseInfo* zp, float fwdOff, float upOff,
                                 float maxDist, float minDot, float blendClose, float blendFar,
-                                bool isFace) -> bool {
+                                bool isFace, bool invertNormal) -> bool {
             if (!zp) return false;
             const float cx = zp->pos.x + zp->fwd.x * fwdOff + zp->up.x * upOff;
             const float cy = zp->pos.y + zp->fwd.y * fwdOff + zp->up.y * upOff;
@@ -5324,8 +5623,9 @@ private:
             const float vx = cx - pos.x, vy = cy - pos.y, vz = cz - pos.z;
             const float dist = std::sqrt(vx * vx + vy * vy + vz * vz);
             if (dist < 0.03f || dist > maxDist) return false;
-            // Must be on the front side of the target surface (never aim through back of head/torso)
-            const float frontDot = -(vx * zp->fwd.x + vy * zp->fwd.y + vz * zp->fwd.z);
+            // Must be on the outward side of the target surface (never aim through opposite side of head/torso)
+            const float nSign = invertNormal ? -1.0f : 1.0f;
+            const float frontDot = -(vx * (zp->fwd.x * nSign) + vy * (zp->fwd.y * nSign) + vz * (zp->fwd.z * nSign));
             if (frontDot < -0.02f) return false;
             const float invD = 1.0f / dist;
             const float cosA = (vx * dx + vy * dy + vz * dz) * invD;
@@ -5375,9 +5675,13 @@ private:
         };
 
         if (!tryAimAssist("face", recvFace, recvFace ? recvFace->faceFwdDist : 0.074f, 0.014f,
-                          0.80f, 0.15f, 0.96f, 0.86f, true)) {
-            if (!tryAimAssist("chest", recvChest, 0.098f, 0.025f, 0.78f, 0.25f, 0.84f, 0.72f, false)) {
-                tryAimAssist("belly", recvBelly, 0.082f, 0.042f, 0.78f, 0.25f, 0.80f, 0.68f, false);
+                          0.80f, 0.15f, 0.96f, 0.86f, true, false)) {
+            if (!tryAimAssist("chest", recvChest, 0.098f, 0.025f, 0.78f, 0.25f, 0.84f, 0.72f, false, false)) {
+                if (!tryAimAssist("belly", recvBelly, 0.082f, 0.042f, 0.78f, 0.25f, 0.80f, 0.68f, false, false)) {
+                    if (!tryAimAssist("back", recvBack, -0.048f, -0.025f, 0.85f, 0.18f, 0.84f, 0.72f, false, true)) {
+                        tryAimAssist("buttocks", recvButtocks, 0.105f, -0.025f, 0.85f, 0.18f, 0.84f, 0.72f, false, false);
+                    }
+                }
             }
         }
 
@@ -5534,6 +5838,28 @@ private:
         rec.splats.clear();
         rec.creampie.reset();
         rec.analCreampie.reset();
+    }
+
+    int clearPedCumZonesLocked(PedPhysRecord& rec, uint32_t zoneMask) {
+        int cleared = phys::clearCumZones(rec.cum, zoneMask);
+        for (size_t i = 0; i < rec.splats.size();) {
+            const uint32_t zBit = 1u << static_cast<uint32_t>(rec.splats[i].zone);
+            if ((zoneMask & zBit) != 0u) {
+                rec.splats.erase(rec.splats.begin() + static_cast<std::ptrdiff_t>(i));
+                ++cleared;
+            } else {
+                ++i;
+            }
+        }
+        if ((zoneMask & (1u << static_cast<uint32_t>(phys::CumZone::Vulva))) != 0u && rec.creampie.active) {
+            rec.creampie.reset();
+            ++cleared;
+        }
+        if ((zoneMask & (1u << static_cast<uint32_t>(phys::CumZone::Perineum))) != 0u && rec.analCreampie.active) {
+            rec.analCreampie.reset();
+            ++cleared;
+        }
+        return cleared;
     }
 
     void clearPedNativeCumOnly(Ped ped) {

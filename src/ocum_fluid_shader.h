@@ -67,11 +67,11 @@ struct alignas(256) FluidFrameCB {
     float viewportInfo[4];  // x = invVpW, y = invVpH, z = vpW/texW, w = vpH/texH (0 = unpadded 1:1!)
     float depthParams[4];   // x = hasDepth(0/1), y = hasSceneColor(0=ModeB, 1=ModeA sRGB, 2=ModeA Linear HDR), z = reversedZ(0/1), w = hasAlbedo(0/1)
     float faceMouth[4];     // x = mouthWorldX, y = mouthWorldY, z = mouthWorldZ, w = mouthOpenRadiusM
-    float sweatInfo[4];     // x = float(sweatPrimCount), y = float(cumPrimCount), z = globalSweat01, w = float(dropPrimCount)
+    float sweatInfo[4];     // x = float(sweatPrimCount), y = float(cumPrimCount), z = sweatStrengthGain (0..3, 2=default), w = float(dropPrimCount)
     float oralShaftA[4];    // xyz = exposed shaft basePos (cam-rel), w = capsule exclusion radius (m)
     float oralShaftB[4];    // xyz = exposed shaft tipPos  (cam-rel), w = active (1.0 when valid)
     float fluidTint[4]  = {1.0f, 1.0f, 1.0f, 1.0f};  // user sliders: rgb = colour multiplier, w = opacity (1 = original)
-    float fluidShape[4] = {1.0f, 1.0f, 0.0f, 0.0f};  // user slider thickness: x = height, y = width (1 = original)
+    float fluidShape[4] = {1.0f, 1.0f, 0.0f, 0.0f};  // x = thickness height, y = thickness width, z = contactAoStartIdx, w = contactAoCount
     FluidPrimitiveGpu prims[kMaxFluidPrimitives];
 };
 
@@ -1268,32 +1268,36 @@ float4 shadeFluidVolumetric(float3 N, float3 surfN, float3 V, float3 worldPos,
     float effSunVis   = isDroplet ? 1.0 : (sunVis * bgShadowGate * smoothstep(-0.08, 0.24, surfNdl));
 
     // 2. TRUE 2-PHASE BIOPHOTONIC OPTICAL DENSITY (Marbled Clear Plasma + Suspended Creamy-White Wisps!):
-    //    - Outer margins, thin tracks, droplet rims & small stuck drop edges: crystal-clear refractive gel (alpha 0.02..0.10)
-    //    - Mid-body & pools: true marbled 2-phase translucency (clear aqueous pockets weaving between pearlescent white wisps!)
-    //    - Thickest coagulum clots & teardrop cores: luminous translucent pearl-white (NEVER flat opaque plastic!)
+    //    - Outer margins & thin tracks: glistening translucent gel
+    //    - Ballistic droplets/jets (isDroplet): visibly creamy-white arterial fluid (not clear water!)
+    //    - Thickest coagulum clots & teardrop cores: luminous pearlescent white (zero HDR Bloom!)
     float thinFade   = lerp(1.0, 0.22, thinWaterMask);
-    float veilGain   = isDroplet ? (isCreampie ? 0.048 : 0.040)
-                                 : lerp(isCreampie ? 0.24 : 0.14, 0.10, smallDropMask);
-    float clearVeil  = (1.0 - exp(-thickness * (isDroplet ? 0.22 : (isCreampie ? 0.48 : 0.30)))) * lerp(veilGain, 0.08, thinWaterMask);
-    float coreBias   = smoothstep(isDroplet ? 0.48 : 0.28, 0.92, thickness)
-                     * (isDroplet ? (isCreampie ? 0.08 : 0.06) : (isCreampie ? lerp(0.24, 0.09, smallDropMask) : 0.11)) * thinFade;
-    float coagMix    = saturate(coagStrands * (isDroplet ? 1.05 : 0.90) + coreBias);
-    float dgLo       = isDroplet ? 0.28 : lerp(isCreampie ? 0.10 : 0.18, 0.22, smallDropMask);
-    float dgHi       = isDroplet ? 0.72 : lerp(0.54, 0.66, smallDropMask);
+    float veilGain   = isDroplet ? (isCreampie ? 0.34 : 0.30)
+                                 : lerp(isCreampie ? 0.28 : 0.19, 0.12, smallDropMask);
+    float clearVeil  = (1.0 - exp(-thickness * (isDroplet ? 1.15 : (isCreampie ? 0.60 : 0.42)))) * lerp(veilGain, 0.10, thinWaterMask);
+    float coreBias   = smoothstep(isDroplet ? 0.18 : 0.24, isDroplet ? 0.72 : 0.88, thickness)
+                     * (isDroplet ? (isCreampie ? 0.24 : 0.20) : (isCreampie ? lerp(0.26, 0.11, smallDropMask) : 0.14)) * thinFade;
+    float coagMix    = saturate(coagStrands * (isDroplet ? 1.12 : 0.94) + coreBias);
+    float dgLo       = isDroplet ? 0.08 : lerp(isCreampie ? 0.10 : 0.16, 0.20, smallDropMask);
+    float dgHi       = isDroplet ? 0.45 : lerp(0.50, 0.62, smallDropMask);
     float depthGate  = smoothstep(dgLo, dgHi, thickness) * thinFade;
-    float coagCloud  = smoothstep(isDroplet ? 0.22 : (isCreampie ? 0.24 : 0.34), isDroplet ? 0.70 : 0.76, coagMix) * depthGate;
-    float coagCore   = smoothstep(isDroplet ? 0.46 : (isCreampie ? 0.48 : 0.58), isDroplet ? 0.80 : 0.86, coagMix) * smoothstep(0.36, 0.80, thickness) * thinFade;
-    float milkyAlpha = saturate(clearVeil + coagCloud * (isDroplet ? 0.56 : (isFloorPuddle ? 0.48 : (isCreampie ? 0.48 : 0.38)))
-                              + coagCore * (isDroplet ? 0.28 : (isFloorPuddle ? 0.26 : (isCreampie ? 0.26 : 0.20))))
+    float coagCloud  = smoothstep(isDroplet ? 0.16 : (isCreampie ? 0.22 : 0.30), isDroplet ? 0.58 : 0.72, coagMix) * depthGate;
+    float coagCore   = smoothstep(isDroplet ? 0.36 : (isCreampie ? 0.44 : 0.52), isDroplet ? 0.70 : 0.82, coagMix) * smoothstep(isDroplet ? 0.22 : 0.32, 0.76, thickness) * thinFade;
+    float milkyAlpha = saturate(clearVeil + coagCloud * (isDroplet ? 0.62 : (isFloorPuddle ? 0.50 : (isCreampie ? 0.50 : 0.42)))
+                              + coagCore * (isDroplet ? 0.32 : (isFloorPuddle ? 0.26 : (isCreampie ? 0.26 : 0.22))))
                      * (isHair ? 1.06 : 1.0) * edgeAA * masterAlpha;
-    float milkyCap = isDroplet ? 0.76 : (isFloorPuddle ? 0.70 : (isCreampie ? lerp(0.72, 0.62, smallDropMask) : 0.60));
-    milkyAlpha = min(milkyAlpha * gFluidTint.w, min(milkyCap * max(gFluidTint.w, 1.0), 0.97));
+    float milkyCap = isDroplet ? 0.90 : (isFloorPuddle ? 0.76 : (isCreampie ? lerp(0.76, 0.66, smallDropMask) : 0.68));
+    // When user raises cumOpacity (> 1.0), smoothly lift thin/medium translucency toward creamy white too
+    float opBoost    = max(gFluidTint.w, 0.0);
+    float opLift     = (opBoost > 1.0) ? saturate((opBoost - 1.0) * 0.45) * edgeAA * masterAlpha : 0.0;
+    milkyAlpha = min(max(milkyAlpha * opBoost, clearVeil * opBoost + opLift * (isDroplet ? 0.55 : 0.32)),
+                     min(milkyCap * max(opBoost, 1.0), 0.97));
 
-    // Natural translucent biophotonic pearl albedo (0.52..0.72 linear -> creamy opalescent WITHOUT glowing white or triggering HDR Bloom!)
-    float3 pearlAlbedo = lerp(float3(0.52, 0.56, 0.60),
-                              isDroplet ? float3(0.74, 0.73, 0.70) : float3(0.68, 0.67, 0.64),
+    // Natural creamy-pearl white albedo (bright enough to read unmistakably white, < 1.0 to avoid HDR Bloom!)
+    float3 pearlAlbedo = lerp(float3(0.64, 0.66, 0.69),
+                              isDroplet ? float3(0.90, 0.89, 0.86) : float3(0.78, 0.77, 0.74),
                               saturate(coagCloud * 0.82 + coagCore * 0.55));
-    pearlAlbedo = min(pearlAlbedo * gFluidTint.rgb, 0.92);
+    pearlAlbedo = min(pearlAlbedo * gFluidTint.rgb, 0.96);
 )HLSL";
 
 static constexpr const char* kFluidHlslV4Part4B2 = R"HLSL(
@@ -1425,7 +1429,7 @@ static constexpr const char* kFluidHlslV4Part4B2 = R"HLSL(
             //   - Focused internal caustic lens crescent brightens the opposite lower belly from inside!
             //   - Swirling luminous pearlescent inner core + broad/pinpoint wet catchlights & bright sky-Fresnel rim!
             float  rimRing   = smoothstep(0.14, 0.44, 1.0 - ndv) * smoothstep(0.98, 0.70, 1.0 - ndv);
-            float  tirDark   = lerp(1.0, 0.28, rimRing * (1.0 - 0.65 * milkyAlpha));
+            float  tirDark   = lerp(1.0, 0.65, rimRing * (1.0 - 0.75 * milkyAlpha));
             float3 caustDir  = normalize(-camKeyL + float3(0.0, 0.0, -0.45));
             float  dropCaust = pow(saturate(dot(N, caustDir) * 0.68 + 0.32), 2.3)
                              * smoothstep(0.16, 0.72, thickness) * (1.0 - 0.48 * milkyAlpha);
@@ -2111,21 +2115,565 @@ static constexpr const char* kFluidHlslV4Part5B = R"HLSL(
 )HLSL";
 
 // ============================================================================
-//  OSweat v2.0 — Next-Gen Pre-DoF Linear HDR Graphical Arousal Sweat Shader
-//  Dedicated lightweight VS/PS pair (VSSweatMain + PSSweatMain) sharing FrameCB,
-//  Depth, Linear HDR SceneColor, and GBuffer Diffuse Albedo (ZERO OCum bloat!).
-//    * Layer 1: Eccrine pore-scale sebum-sweat hydration micro-film & clearcoat sheen
-//    * Layer 2: Multi-scale sparse Voronoi 3D optical hemispherical micro-beads (IOR 1.333)
-//               with pose-aware live 3D gravity sag, convex Snell refraction, crisp dark
-//               meniscus contact rim, focused warm caustic crescent & pinpoint specular glints
-//    * Layer 3: Sparse CPU-integrated pose-aware gravity-rolling sweat beads + evaporating clear tracks
-//    * Skin-inclusive GBuffer Albedo + anatomical eye/brow/mouth/hair masking (ALL skin tones I-VI!)
+//  OSweat v4.0 — Zero-OBB Fullscreen Capsule-SDF Glossy Latex Clearcoat
+//  Single 3-vertex fullscreen pass (ZERO OBBs, ZERO overlaps, ZERO box seams,
+//  ZERO X-shapes, full 360-deg thighs/calves/hips/glutes/arms/torso/neck/face!).
+//    * Continuous C^inf smooth-min skeleton-capsule SDF envelope
+//    * Soft Gaussian-bilateral 16-tap depth normal (ZERO diamond AO grid!)
+//    * Deep Beer-Lambert wet/oiled/latex base darkening (up to ~24% at 3.0x)
+//    * Razor-sharp clearcoat ribbon (rCoat=0.068) + medium oil wrap (rOil=0.195)
+//    * Curved HDR horizon/sky-band dielectric Fresnel reflection (IOR 1.51)
 // ============================================================================
 static constexpr const char* kFluidHlslSweatPart1 = R"HLSL(
-VSOut VSSweatMain(uint vid : SV_VertexID, uint iid : SV_InstanceID) {
+VSOut VSSweatMain(uint vid : SV_VertexID) {
     VSOut o;
-    Prim p = gPrims[iid];
-    o.instId = iid;
+    float2 pos = float2((vid == 1u) ? 3.0 : -1.0, (vid == 2u) ? 3.0 : -1.0);
+    o.svPos    = float4(pos, 0.5, 1.0);
+    o.uv       = pos * 0.5 + 0.5;
+    o.worldPos = float3(0.0, 0.0, 0.0);
+    o.surfN    = float3(0.0, 0.0, 1.0);
+    o.surfT    = float3(1.0, 0.0, 0.0);
+    o.surfB    = float3(0.0, 1.0, 0.0);
+    o.instId   = 0u;
+    return o;
+}
+
+float evalSweatCapsuleSD(float3 p, float3 a, float3 b, float rA, float rB, out float outH) {
+    float3 ba = b - a;
+    float  bl2 = max(dot(ba, ba), 1e-6);
+    float  h   = saturate(dot(p - a, ba) / bl2);
+    outH = h;
+    float  r   = lerp(rA, rB, h);
+    return length(p - (a + ba * h)) - r;
+}
+
+// Evaluates exact bone-locked face eye/brow/lip keepout + blush weight in head meters.
+float evalFaceKeepoutAndFlush(float3 worldPos, Prim pk, out float outFlush) {
+    float3 headFwd   = normalize(pk.normAlpha.xyz + float3(0.0, 1e-5, 0.0));
+    float3 headRight = normalize(pk.extra.xyz + float3(1e-5, 0.0, 0.0));
+    float3 headUp    = normalize(pk.extra2.xyz + float3(0.0, 0.0, 1e-5));
+    float  fwdDist   = (pk.extra.w > 0.02) ? pk.extra.w : 0.072;
+    float3 faceC     = pk.posRadius.xyz + headUp * 0.030 + headFwd * fwdDist;
+    float3 rel       = worldPos - faceC;
+    float  lx        = dot(rel, headRight);
+    float  ly        = dot(rel, headUp);
+    float  lz        = dot(rel, headFwd);
+    // Only apply facial feature keepout on front face hemisphere (back of neck/head unaffected)
+    float  frontMask = smoothstep(-0.025, 0.035, lz);
+    float2 eRel = float2(abs(lx) - 0.0315, ly - 0.0235) / float2(0.025, 0.0165);
+    float  eyeKeep  = smoothstep(0.84, 1.32, length(eRel));
+    float2 bRel = float2(abs(lx) - 0.031, ly - 0.0405) / float2(0.026, 0.010);
+    float  browKeep = lerp(0.22, 1.0, smoothstep(0.76, 1.28, length(bRel)));
+    float2 lipRel = float2(lx / 0.033, (ly + 0.0415) / 0.0175);
+    float  lipKeep  = smoothstep(0.78, 1.26, length(lipRel));
+    float  keep     = lerp(1.0, eyeKeep * browKeep * lipKeep, frontMask);
+
+    float cheekFl = smoothstep(0.070, 0.022, length(float2(abs(lx) - 0.036, (ly + 0.006) * 1.18)));
+    float noseFl  = smoothstep(0.026, 0.006, abs(lx)) * smoothstep(-0.026, 0.010, ly) * smoothstep(0.032, 0.010, ly) * 0.72;
+    outFlush = saturate(max(cheekFl, noseFl)) * frontMask * keep;
+    return keep;
+}
+
+// Evaluates C^inf smooth-min skeleton capsule SDF across all active actors in a single pass.
+// Returns final smooth skin-envelope wetness (0..1), with outFlush (0..1) and outArmWeight (0..1).
+float evalSweatBodySdf(float3 worldPos, uint swCnt, out float outFlush, out float outArmW) {
+    float dMin    = 10.0;
+    float wAcc    = 0.0;
+    float wetAcc  = 0.0;
+    float flAcc   = 0.0;
+    float armAcc  = 0.0;
+    float faceKeepAcc = 0.0;
+    float faceW   = 0.0;
+
+    [loop]
+    for (uint sk = 0u; sk < swCnt; ++sk) {
+        Prim pk = gPrims[sk];
+        float3 a  = pk.posRadius.xyz;
+        float  rA = pk.posRadius.w;
+        float3 b  = pk.rightKind.xyz;
+        float  rB = pk.upAge.x;
+        float  wet = pk.upAge.y;
+        if (wet <= 0.015) continue;
+
+        float  h = 0.0;
+        float  d = evalSweatCapsuleSD(worldPos, a, b, rA, rB, h);
+        dMin = smin(dMin, d, 0.055);
+        if (d > 0.045) continue;
+
+        float  grp = pk.upAge.z;
+        float  env = smoothstep(0.038, -0.014, d);
+        float  wk  = exp(-max(d, -0.04) * 26.0) * env;
+        wAcc   += wk;
+        wetAcc += wk * wet;
+
+        float fLocal = 0.08;
+        if (grp < 0.5) {
+            // Face (zoneGroup == 0)
+            float fk = evalFaceKeepoutAndFlush(worldPos, pk, fLocal);
+            faceKeepAcc += wk * fk;
+            faceW       += wk;
+            flAcc       += wk * fLocal * 0.85;
+        } else if (grp > 1.5 && grp < 2.5) {
+            // Chest / Belly / Back torso
+            flAcc += wk * 0.22;
+        } else if (grp > 2.5 && grp < 4.5) {
+            // Shoulders / Arms / Forearms
+            armAcc += wk * ((grp > 3.5) ? 0.55 : 0.22);
+            flAcc  += wk * 0.04;
+        } else if (grp > 4.5 && grp < 5.5) {
+            // Pelvis / Hips / Glutes
+            flAcc += wk * 0.12;
+        } else {
+            // Thighs & Calves (full 360-deg coverage!)
+            armAcc += wk * ((grp > 6.5) ? 0.35 : 0.10);
+            flAcc  += wk * 0.05;
+        }
+    }
+
+    if (wAcc <= 1e-4) {
+        outFlush = 0.0;
+        outArmW  = 0.0;
+        return 0.0;
+    }
+
+    float invW    = 1.0 / wAcc;
+    float envAll  = smoothstep(0.034, -0.012, dMin);
+    float faceFac = (faceW > 1e-4) ? lerp(1.0, faceKeepAcc / faceW, saturate(faceW * invW)) : 1.0;
+    outFlush = saturate(flAcc * invW);
+    outArmW  = saturate(armAcc * invW);
+    return saturate((wetAcc * invW) * envAll * faceFac);
+}
+)HLSL";
+
+static constexpr const char* kFluidHlslSweatPart2 = R"HLSL(
+// 16-ray staggered Wendland C^2 ray-marched plane-fit normal reconstruction (OSweat v4.3).
+// Macro-safe exact pixel size, uncapped close-up radius, extrapolated step-continuity cliff gate,
+// and rEffM-scaled regularization eliminate flat-triangle "Minecraft" facets & polygon wire seams at POV 1!
+void reconstructSmoothWetNormalV4(float2 scrUV, float2 dDim, int2 dPix, int2 dMaxP, float2 invDDim,
+                                  float3 pC, float3 V, float dPxSizeM,
+                                  out float3 outN, out float outDepthAO, out float outHairRidge) {
+    float edge1 = 0.0;
+    rawDepthNormal(dPix, 1, dMaxP, invDDim, V, edge1);
+
+    float2 vpFrac = (gViewportInfo.z > 0.1 && gViewportInfo.w > 0.1) ? gViewportInfo.zw : float2(1.0, 1.0);
+    int2   vpMaxP = clamp(int2(vpFrac * dDim) - int2(1, 1), int2(0, 0), dMaxP);
+
+    // Physical-scaled coarse prior (2 strides spanning ~6mm & ~12mm) for ndvC and fallback slope
+    int    pStp  = clamp((int)(0.006 / max(dPxSizeM, 0.00002)), 2, 28);
+    float3 nSumP = float3(0.0, 0.0, 0.0);
+    [unroll]
+    for (int si = 0; si < 2; ++si) {
+        int stp = (si == 0) ? pStp : min(pStp * 2, 48);
+        int2 pL = clamp(dPix + int2(-stp, 0), int2(0, 0), vpMaxP);
+        int2 pR = clamp(dPix + int2( stp, 0), int2(0, 0), vpMaxP);
+        int2 pU = clamp(dPix + int2(0, -stp), int2(0, 0), vpMaxP);
+        int2 pD = clamp(dPix + int2(0,  stp), int2(0, 0), vpMaxP);
+        float3 wL = reconstructWorldPos(pL, gSceneDepth.Load(int3(pL, 0)), invDDim);
+        float3 wR = reconstructWorldPos(pR, gSceneDepth.Load(int3(pR, 0)), invDDim);
+        float3 wU = reconstructWorldPos(pU, gSceneDepth.Load(int3(pU, 0)), invDDim);
+        float3 wD = reconstructWorldPos(pD, gSceneDepth.Load(int3(pD, 0)), invDDim);
+        float3 dxL = pC - wL, dxR = wR - pC;
+        float3 dyU = wU - pC, dyD = pC - wD;
+        float  sig = max(dPxSizeM * (float)stp * 3.2, 0.011);
+        float  wxL = exp(-dot(dxL, dxL) / (sig * sig));
+        float  wxR = exp(-dot(dxR, dxR) / (sig * sig));
+        float  wyU = exp(-dot(dyU, dyU) / (sig * sig));
+        float  wyD = exp(-dot(dyD, dyD) / (sig * sig));
+        float3 dX  = (dxL * wxL + dxR * wxR) / max(wxL + wxR, 1e-5);
+        float3 dY  = (dyU * wyU + dyD * wyD) / max(wyU + wyD, 1e-5);
+        float3 ns  = cross(dX, dY);
+        float  nl  = length(ns);
+        ns = (nl > 1e-10) ? (ns / nl) : V;
+        if (dot(ns, V) < 0.0) ns = -ns;
+        nSumP += ns * ((si == 0) ? 0.75 : 1.25);
+    }
+    float3 nRough = normalize(nSumP);
+
+    float3 bX = normalize(gCamRightFov.xyz - V * dot(gCamRightFov.xyz, V));
+    float3 bY = normalize(cross(V, bX));
+
+    float  ndvC   = saturate(dot(nRough, V));
+    float  rM     = lerp(0.020, 0.046, smoothstep(0.14, 0.58, ndvC));
+    float  maxRPx = clamp(dDim.y * 0.24, 64.0, 260.0);
+    float  rPx    = clamp(rM / max(dPxSizeM, 0.000018), 4.0, maxRPx);
+    float  rEffM  = max(rPx * dPxSizeM, 0.0025);
+
+    // 16 ray directions: 0..7 primary (3 rings: 0.24, 0.56, 0.88), 8..15 interleaved (2 rings: 0.40, 0.72)
+    static const float2 kDir[16] = {
+        float2( 1.0000,  0.0000), float2( 0.7071,  0.7071), float2( 0.0000,  1.0000), float2(-0.7071,  0.7071),
+        float2(-1.0000,  0.0000), float2(-0.7071, -0.7071), float2( 0.0000, -1.0000), float2( 0.7071, -0.7071),
+        float2( 0.9239,  0.3827), float2( 0.3827,  0.9239), float2(-0.3827,  0.9239), float2(-0.9239,  0.3827),
+        float2(-0.9239, -0.3827), float2(-0.3827, -0.9239), float2( 0.3827, -0.9239), float2( 0.9239, -0.3827)
+    };
+
+    float su = 0, sv = 0, swS = 0, suu = 0, suv = 0, svv = 0, suw = 0, svw = 0, wSum = 1.0;
+    float2 fPix = float2(dPix);
+
+    [loop]
+    for (int k = 0; k < 16; ++k) {
+        int    nRings = (k < 8) ? 3 : 2;
+        float2 dir    = kDir[k];
+        float3 pPrev  = pC;
+        float3 prevSt = float3(0.0, 0.0, 0.0);
+        float  prevT  = 0.0;
+        float  prevDT = 0.0;
+
+        [loop]
+        for (int ri = 0; ri < nRings; ++ri) {
+            float t  = (k < 8) ? ((ri == 0) ? 0.24 : ((ri == 1) ? 0.56 : 0.88))
+                               : ((ri == 0) ? 0.40 : 0.72);
+            int2  tp = clamp(int2(round(fPix + dir * (rPx * t))), int2(0, 0), vpMaxP);
+            float sd = gSceneDepth.Load(int3(tp, 0));
+            if (isSkyDepth(sd)) break;
+
+            float3 sw = reconstructWorldPos(tp, sd, invDDim);
+            float3 dv = sw - pC;
+
+            // Extrapolated step-continuity cliff gate (grazing-angle safe, ZERO flat-triangle bias!)
+            if (ri == 0) {
+                float s0L = length(dv);
+                if (s0L > max(rEffM * t * 3.8, 0.024)) break;
+                pPrev  = sw;
+                prevSt = dv;
+                prevT  = t;
+                prevDT = t;
+            } else {
+                float  curDT = t - prevT;
+                float3 curSt = sw - pPrev;
+                float  curL  = length(curSt);
+                float3 pred  = pPrev + prevSt * (curDT / max(prevDT, 0.05));
+                float  errL  = length(sw - pred);
+                if (errL > max(rEffM * 0.95, 0.026) ||
+                    curL > max(length(prevSt) * 2.8, 0.030) ||
+                    length(dv) > rEffM * 2.6) {
+                    break;
+                }
+                pPrev  = sw;
+                prevSt = curSt;
+                prevT  = t;
+                prevDT = curDT;
+            }
+
+            // Smooth Wendland C^2 radial kernel (hits 0 with zero derivative at t = 1)
+            float oneMinusR2 = max(1.0 - t * t, 0.0);
+            float wt = oneMinusR2 * oneMinusR2;
+            float u = dot(dv, bX), v = dot(dv, bY), w = dot(dv, V);
+            su += wt * u; sv += wt * v; swS += wt * w;
+            suu += wt * u * u; suv += wt * u * v; svv += wt * v * v;
+            suw += wt * u * w; svw += wt * v * w;
+            wSum += wt;
+        }
+    }
+
+    float nV   = max(dot(nRough, V), 0.16);
+    float gx0  = clamp(-dot(nRough, bX) / nV, -3.8, 3.8);
+    float gy0  = clamp(-dot(nRough, bY) / nV, -3.8, 3.8);
+    float invW = 1.0 / max(wSum, 1e-4);
+    float mu = su * invW, mv = sv * invW, mw = swS * invW;
+    // Scale regularization strictly by actual tap radius rEffM (fixes POV 1 collapse to flat nRough!)
+    float reg = max(wSum * (rEffM * rEffM) * 0.0045, 1.0e-7);
+    float cuu = max(suu - wSum * mu * mu, 0.0) + reg;
+    float cvv = max(svv - wSum * mv * mv, 0.0) + reg;
+    float cuv = suv - wSum * mu * mv;
+    float cuw = (suw - wSum * mu * mw) + reg * gx0;
+    float cvw = (svw - wSum * mv * mw) + reg * gy0;
+    float invDet = 1.0 / max(cuu * cvv - cuv * cuv, 1e-12);
+    float gx = clamp((cvv * cuw - cuv * cvw) * invDet, -4.0, 4.0);
+    float gy = clamp((cuu * cvw - cuv * cuw) * invDet, -4.0, 4.0);
+    float3 nFit = normalize(V - bX * gx - bY * gy);
+    outN = normalize(lerp(nRough, nFit, smoothstep(1.2, 3.2, wSum)));
+
+    // Gentle 4-tap ambient concavity (no harsh AO^3 diamond grid!)
+    int aoR = clamp((int)(0.0095 / max(dPxSizeM, 0.00003)), 4, 42);
+    int aoH = aoR >> 1;
+    int2 o0 = clamp(dPix + int2( aoR,  aoH), int2(0, 0), vpMaxP);
+    int2 o1 = clamp(dPix + int2(-aoR, -aoH), int2(0, 0), vpMaxP);
+    int2 o2 = clamp(dPix + int2(-aoH,  aoR), int2(0, 0), vpMaxP);
+    int2 o3 = clamp(dPix + int2( aoH, -aoR), int2(0, 0), vpMaxP);
+    float3 v0 = reconstructWorldPos(o0, gSceneDepth.Load(int3(o0, 0)), invDDim) - pC;
+    float3 v1 = reconstructWorldPos(o1, gSceneDepth.Load(int3(o1, 0)), invDDim) - pC;
+    float3 v2 = reconstructWorldPos(o2, gSceneDepth.Load(int3(o2, 0)), invDDim) - pC;
+    float3 v3 = reconstructWorldPos(o3, gSceneDepth.Load(int3(o3, 0)), invDDim) - pC;
+    float occ = 0.0;
+    occ += saturate(dot(outN, v0) * 50.0) * smoothstep(0.036, 0.005, length(v0));
+    occ += saturate(dot(outN, v1) * 50.0) * smoothstep(0.036, 0.005, length(v1));
+    occ += saturate(dot(outN, v2) * 50.0) * smoothstep(0.036, 0.005, length(v2));
+    occ += saturate(dot(outN, v3) * 50.0) * smoothstep(0.036, 0.005, length(v3));
+    outDepthAO = saturate(1.0 - occ * 0.08);
+
+    // Only reject genuine hair/limb silhouette cliffs (> 1.2cm jump), never curved breasts!
+    float seamThresh = max(dPxSizeM * 4.5, 0.011);
+    outHairRidge = saturate((edge1 - seamThresh) / max(seamThresh * 1.4, 0.010));
+}
+
+float4 PSSweatMain(VSOut i) : SV_TARGET {
+    uint swCnt = min((uint)(gSweatInfo.x + 0.5), 48u);
+    if (swCnt == 0u || gDepthParams.x < 0.5) discard;
+
+    int2   pix     = int2(i.svPos.xy);
+    float2 scrUV   = (float2(pix) + 0.5) * gScreenInfo.xy;
+    int2   dMaxP   = int2(0, 0);
+    float2 dDim    = getDepthDims(dMaxP);
+    float2 invDDim = 1.0 / dDim;
+    int2   dPix    = clamp(int2(scrUV * dDim), int2(0, 0), dMaxP);
+
+    float dScene = sampleSmoothDepthUV(scrUV, dDim, dMaxP);
+    if (isSkyDepth(dScene)) discard;
+
+    float3 worldPos = reconstructWorldPosUV(scrUV, dScene);
+    float  camDist  = length(worldPos - gCamPosCount.xyz);
+    if (camDist > 7.5) discard;
+
+    // 1. Cheap G-Buffer skin filter FIRST (immediately skips 85%+ of background pixels!)
+#ifdef OCUM_HDR_ONLY
+    bool hasBg   = true;
+    bool isHdrRT = true;
+#else
+    bool hasBg   = (gDepthParams.y > 0.5);
+    bool isHdrRT = (gDepthParams.y > 1.5);
+#endif
+    bool hasAlb = (gDepthParams.w > 0.5);
+
+    float skinMask = 1.0;
+    if (hasAlb) {
+        float3 aRaw = max(gSceneAlbedo.SampleLevel(gLinearClamp, scrUV, 0).rgb, 0.0);
+        float  aLum = dot(aRaw, float3(0.2126, 0.7152, 0.0722));
+        float  aSum = max(aRaw.r + aRaw.g + aRaw.b, 0.005);
+        float  warm = (aRaw.r - aRaw.b) / aSum;
+        float  lumOk  = smoothstep(0.010, 0.032, aLum) * smoothstep(0.95, 0.82, aRaw.r);
+        float  warmOk = smoothstep(0.022, 0.080, warm) * smoothstep(0.88, 0.99, aRaw.r / max(aRaw.g, 0.005));
+        skinMask *= lumOk * warmOk;
+    } else if (hasBg) {
+        float3 bRaw = srgbToLinear(gSceneColor.SampleLevel(gLinearClamp, scrUV, 0).rgb);
+        float  bLum = dot(bRaw, float3(0.2126, 0.7152, 0.0722));
+        float  bWarm = (bRaw.r - bRaw.b) / max(bRaw.r + bRaw.g + bRaw.b, 0.005);
+        skinMask *= smoothstep(0.014, 0.042, bLum) * smoothstep(0.018, 0.078, bWarm);
+    }
+    if (skinMask <= 0.012) discard;
+
+    // 2. Continuous Zero-OBB Skeleton-Capsule SDF across all active actors!
+    // Soft cavity fade strictly inside the open mouth interior (no hard cutout and NO moving
+    // oralShaft exclusion capsule, which otherwise carves a sliding matte hole out of lips/cheeks).
+    float mouthFade = 1.0;
+    if (gFaceMouth.w > 0.002) {
+        mouthFade = smoothstep(gFaceMouth.w * 0.30, gFaceMouth.w * 0.72, length(worldPos - gFaceMouth.xyz));
+    }
+
+    float flushMask = 0.0;
+    float armW      = 0.0;
+    float bodyWet   = evalSweatBodySdf(worldPos, swCnt, flushMask, armW);
+    if (bodyWet <= 0.012) discard;
+
+    // 3. Smooth 16-ray Wendland C^2 surface normal (exact projection px size, macro-safe!)
+    float3 V        = normalize(gCamPosCount.xyz - worldPos);
+    float2 pxStepUV = float2(0.0, (scrUV.y > 0.5) ? -invDDim.y : invDDim.y);
+    float3 pOnePxY  = reconstructWorldPosUV(scrUV + pxStepUV, dScene);
+    float  dPxSizeM = clamp(length(pOnePxY - worldPos), 0.000018, 0.0045);
+    float3 surfN;
+    float  depthAO;
+    float  hairRidge;
+    reconstructSmoothWetNormalV4(scrUV, dDim, dPix, dMaxP, invDDim, worldPos, V, dPxSizeM, surfN, depthAO, hairRidge);
+
+    float sweatEdgeGuard = 1.0 - smoothstep(0.28, 0.80, hairRidge);
+    float wetMask = saturate(smoothstep(0.04, 0.68, bodyWet) * skinMask * sweatEdgeGuard * mouthFade);
+    if (wetMask <= 0.010) discard;
+
+    float gainEff = (gSweatInfo.z > 0.001) ? clamp(gSweatInfo.z, 0.0, 3.0) : 1.0;
+    float gainSub = saturate(gainEff);
+    float gainHi  = saturate((gainEff - 1.0) * 0.5);
+    float flushAmt = saturate(bodyWet * wetMask * flushMask * gainSub);
+    float3 Nfilm   = surfN;
+)HLSL";
+
+static constexpr const char* kFluidHlslSweatPart3 = R"HLSL(
+    // 4. Sample Real Local HDR Scene Color & Live Irradiance Direction
+    float3 L        = normalize(gLightDirInt.xyz);
+    float  lightInt = gLightDirInt.w;
+    float3 skyCol   = gSkyColor.rgb;
+    float3 gndCol   = gGroundColor.rgb;
+    float  ambient  = gSkyColor.w;
+
+    float3 bgLin      = float3(0.28, 0.18, 0.14);
+    float3 realHdrIrr = float3(1.0, 1.0, 1.0);
+    float3 Ldom       = L;
+    float  bgShadGate = 1.0;
+
+    if (hasBg) {
+        float2 vpFrac = (gViewportInfo.z > 0.1 && gViewportInfo.w > 0.1) ? gViewportInfo.zw : float2(1.0, 1.0);
+        float2 uvMax  = vpFrac - float2(0.002, 0.002);
+        if (isHdrRT) {
+            realHdrIrr = estimateHdrSceneIrradiance(scrUV, dDim, dMaxP, dScene, hasAlb, false, false, false, bgLin);
+            float irrC = dot(realHdrIrr, float3(0.2126, 0.7152, 0.0722));
+            float2 gStp = gScreenInfo.xy * 22.0;
+            float  dEpsG = (gDepthParams.z > 0.5) ? max(dScene * 0.045, 1.5e-4) : max((1.0 - dScene) * 0.045, 1.5e-4);
+            float  iTap[4] = {irrC, irrC, irrC, irrC};
+            float2 gOff[4] = {float2(gStp.x, 0.0), float2(-gStp.x, 0.0), float2(0.0, -gStp.y), float2(0.0, gStp.y)};
+            [unroll]
+            for (int gt = 0; gt < 4; ++gt) {
+                float2 guv = clamp(scrUV + gOff[gt], float2(0.003, 0.003), uvMax);
+                float  gdt = sampleSmoothDepthUV(guv, dDim, dMaxP);
+                if (!isSkyDepth(gdt) && abs(gdt - dScene) <= dEpsG) {
+                    float3 gbt = max(gSceneColor.SampleLevel(gLinearClamp, guv, 0).rgb, 0.0);
+                    float3 gat = float3(0.32, 0.21, 0.16);
+                    if (hasAlb) {
+                        float3 gar = max(gSceneAlbedo.SampleLevel(gLinearClamp, guv, 0).rgb, 0.0);
+                        if (gar.r + gar.g + gar.b > 0.015) gat = max(gar, float3(0.14, 0.14, 0.14));
+                    }
+                    float gbl = dot(gbt, float3(0.2126, 0.7152, 0.0722));
+                    float gal = max(dot(gat, float3(0.2126, 0.7152, 0.0722)), 0.14);
+                    iTap[gt]  = min((gbl / gal) * 0.78, gbl * 2.65);
+                }
+            }
+            float normDen = max(irrC, 0.10);
+            float gxRaw = (iTap[0] - iTap[1]) / normDen;
+            float gyRaw = (iTap[2] - iTap[3]) / normDen;
+            float3 gradW = gCamRightFov.xyz * (gxRaw / (1.0 + abs(gxRaw))) + gCamUpTime.xyz * (gyRaw / (1.0 + abs(gyRaw)));
+            float sunSide = smoothstep(-0.15, 0.30, dot(Nfilm, L));
+            Ldom = normalize(L * (0.28 + 0.72 * sunSide) + float3(0.0, 0.0, 0.34) + gradW * 0.04 + V * 0.18);
+        } else {
+            bgLin = srgbToLinear(gSceneColor.SampleLevel(gLinearClamp, scrUV, 0).rgb);
+            float expSunLum = max(0.006, 0.24 * lightInt);
+            float bgLum     = dot(bgLin, float3(0.2126, 0.7152, 0.0722));
+            bgShadGate      = smoothstep(expSunLum * 0.10, expSunLum * 0.45, bgLum);
+        }
+    }
+
+    float  bgLumNow  = dot(bgLin, float3(0.2126, 0.7152, 0.0722));
+    float3 rawIrr    = isHdrRT ? max(realHdrIrr, bgLin * 1.50) : realHdrIrr;
+    float  irrLumNow = dot(rawIrr, float3(0.2126, 0.7152, 0.0722));
+    // Neutral-warm reflection chromaticity (prevents cool cyan/blue skin wash in shade!)
+    float3 bgChr     = clamp(bgLin / max(bgLumNow, 1e-4), float3(0.55, 0.50, 0.46), float3(1.50, 1.25, 1.04));
+    float3 irrChr    = clamp(rawIrr / max(irrLumNow, 1e-4), float3(0.75, 0.72, 0.68), float3(1.30, 1.15, 1.04));
+    float3 filmTint  = lerp(irrChr, bgChr, isHdrRT ? 0.55 : 0.0);
+    float3 effIrr    = irrLumNow * lerp(float3(1.03, 0.99, 0.95), filmTint, isHdrRT ? 0.62 : 0.0);
+
+    float nightGate = isHdrRT ? smoothstep(0.018, 0.095, bgLumNow) : 1.0;
+    float envVis    = isHdrRT ? (smoothstep(0.028, 0.125, irrLumNow) * nightGate) : smoothstep(0.02, 0.22, ambient + lightInt * 0.5);
+    float sunVis    = isHdrRT ? (smoothstep(0.16, 0.80, irrLumNow) * smoothstep(0.06, 0.30, bgLumNow))
+                              : (traceDepthSunShadow(worldPos, surfN, L, dDim, invDDim, dMaxP) * smoothstep(-0.06, 0.24, dot(surfN, L)) * bgShadGate);
+    float sunAng    = isHdrRT ? (smoothstep(-0.14, 0.34, dot(Nfilm, Ldom)) * (0.20 + 0.80 * sunVis)) : sunVis;
+
+    // 5. OSweat v4.2 Monotonic High-Contrast Oiled / Latex Clearcoat BRDF (0x -> 1x -> 2x -> 3x, ZERO ring/chalk!)
+    float limbDamp = lerp(1.0, 0.84, armW);
+    float ndvF     = saturate(dot(Nfilm, V));
+    // Dielectric oil/latex IOR ~1.50 -> F0 = 0.040; smooth grazing Fresnel to silhouette
+    float fresSil  = smoothstep(0.015, 0.090, ndvF);
+    float fresF    = (0.040 + 0.960 * pow(1.0 - ndvF, lerp(4.6, 3.6, gainHi))) * fresSil;
+
+    // Deep Beer-Lambert wet/oiled base darkening (~9% at 1x -> ~23% at 2x -> ~37% rich oiled base at 3x!)
+    float  darkMix   = saturate(wetMask * envVis * (0.18 * gainSub + 0.56 * gainHi) * lerp(1.0, 0.88, armW));
+    float3 flushTint = lerp(float3(1.0, 1.0, 1.0), float3(1.05, 0.95, 0.93), flushAmt * 0.16 * envVis);
+    float3 skinTint  = flushTint * lerp(float3(1.0, 1.0, 1.0), float3(0.58, 0.49, 0.43), darkMix);
+
+    float  creaseAO = lerp(0.72, 1.0, depthAO);
+    float3 Lkey     = normalize(V * 0.68 + gCamUpTime.xyz * 0.60 + gCamRightFov.xyz * 0.32);
+    float3 Lfill    = normalize(V * 0.72 + gCamUpTime.xyz * 0.36 - gCamRightFov.xyz * 0.44);
+    float3 skyFillL = normalize(float3(0.0, 0.0, 0.72) + V * 0.69);
+    float  underAO  = smoothstep(-0.55, 0.28, surfN.z);
+
+    // Lobe 1: Silky Liquid-Latex Clearcoat Ribbon (rCoat = 0.088 at 3.0x + macro cushion + per-lobe soft knee)
+    float macroSoft = smoothstep(0.42, 0.14, camDist);
+    float rCoat  = lerp(0.155, 0.088, gainHi) + 0.018 * (1.0 - sunVis) + 0.012 * armW + 0.032 * macroSoft;
+    float cDom   = ggxSpecular(Nfilm, V, Ldom, rCoat) * (0.44 + 0.56 * sunAng);
+    float cKey   = ggxSpecular(Nfilm, V, Lkey, rCoat * 1.08) * (0.62 + 0.38 * sunVis);
+    float cFill  = ggxSpecular(Nfilm, V, Lfill, rCoat * 1.18) * (0.34 + 0.26 * sunVis);
+    float sCoat  = (max(max(cDom, cKey * 0.95), cFill * 0.68) + 0.14 * min(cDom, cKey)) * creaseAO;
+
+    // Lobe 2: Restrained Secondary Oil Sheen (keeps dark oiled valleys rich, NEVER washes sunlit limbs to cream!)
+    float rOil   = lerp(0.300, 0.210, gainHi) + 0.020 * (1.0 - sunVis) + 0.015 * armW;
+    float oDom   = ggxSpecular(Nfilm, V, Ldom, rOil) * (0.40 + 0.60 * sunAng);
+    float oKey   = ggxSpecular(Nfilm, V, Lkey, rOil * 1.08) * (0.46 + 0.34 * sunVis);
+    float oFill  = ggxSpecular(Nfilm, V, Lfill, rOil * 1.16) * (0.24 + 0.20 * sunVis);
+    float sOil   = (max(max(oDom, oKey * 0.78), oFill * 0.55) + 0.10 * min(oDom, oKey)) * 0.24 * creaseAO;
+
+    // Lobe 3: Subtle Overhead Sky-Dome Glint
+    float rSky   = lerp(0.280, 0.160, gainHi) + 0.020 * (1.0 - sunVis);
+    float sSky   = ggxSpecular(Nfilm, V, skyFillL, rSky) * lerp(0.14, 0.22, sunVis) * creaseAO * smoothstep(-0.35, 0.45, Nfilm.z);
+
+    // Dynamic SceneLighting fill specular (night lamps / AutoLight, soft-compressed against pinpoint sparks)
+    float3 sFilmSL = float3(0.0, 0.0, 0.0);
+    if (gSceneLightPos.w > 0.1 && gGroundColor.w > 0.01) {
+        float3 toSL  = gSceneLightPos.xyz - worldPos;
+        float  slD   = length(toSL);
+        float  att   = saturate(1.0 - slD / gSceneLightPos.w);
+        att *= att;
+        float3 slDir = toSL / max(slD, 1e-4);
+        float  slGgx = ggxSpecular(Nfilm, V, slDir, rCoat * 1.25);
+        float  slSoft = slGgx / (1.0 + slGgx * 0.30);
+        float  slAmp = gainSub * (0.18 + 0.34 * gainHi);
+        sFilmSL = float3(1.0, 0.98, 0.95) * slSoft * att * slAmp * gGroundColor.w;
+    }
+)HLSL";
+
+static constexpr const char* kFluidHlslSweatPart4 = R"HLSL(
+    // Lobe 4: Strictly Monotonic Sky-Hemisphere Fresnel Reflection (ZERO band-pass ring at ANY view angle!)
+    float3 Rfilm    = reflect(-V, Nfilm);
+    float  skyMaskF = smoothstep(-0.28, 0.62, Rfilm.z);
+    float  zenithF  = smoothstep(0.10, 0.92, Rfilm.z);
+    float  envRefl  = lerp(0.06, 0.42, skyMaskF) + zenithF * lerp(0.08, 0.34, gainHi);
+    float3 envTintF = lerp(float3(0.74, 0.64, 0.58), float3(1.03, 1.01, 0.99), skyMaskF);
+    float  fresAmp  = fresF * envRefl * lerp(0.55, 1.35, gainHi) * (0.48 + 0.52 * underAO) * creaseAO;
+
+    // Per-lobe soft compression: forms silky 4-7 deg liquid-latex ribbons without single-pixel HDR spikes
+    float  sCoatSoft = sCoat / (1.0 + sCoat * lerp(0.50, 0.25, gainHi));
+    float  sOilSoft  = sOil  / (1.0 + sOil  * 0.85);
+    float  sSkySoft  = sSky  / (1.0 + sSky  * 0.85);
+
+    // Single clean gain progression (no triple-compounding!): 1.0x = 0.42, 2.0x = 0.71, 3.0x = 1.00
+    float  gainSpec = gainSub * (0.42 + 0.58 * gainHi);
+    // Gentle sun crispness (effIrr ALREADY carries real GTA VI sun-vs-shadow ratio — no 75x shadow-edge cliff!)
+    float  sunCrisp = lerp(0.80, 1.15, sunVis);
+
+    if (isHdrRT) {
+        float  irrLum = max(irrLumNow, 0.05);
+        float3 rawFilmAdd = effIrr * (float3(1.04, 1.02, 1.00) * sCoatSoft * (0.46 * gainSpec * sunCrisp)
+                                    + float3(1.03, 0.99, 0.94) * sOilSoft  * (0.14 * gainSpec * sunCrisp)
+                                    + float3(1.02, 1.01, 0.99) * sSkySoft  * (0.12 * gainSpec)
+                                    + envTintF * (fresAmp * (1.35 * gainSpec))) * (wetMask * limbDamp * envVis)
+                          + sFilmSL * (irrLum * wetMask * envVis);
+
+        // Bounded HDR specular headroom (silky gleaming latex highlights <= 3.20 linear, ZERO chalk blowout or bloom halo!)
+        float  filmRoll   = lerp(0.38, 0.12, gainHi);
+        float  irrCapMult = lerp(1.10, 2.20, gainHi) * lerp(0.50, 1.0, gainSub);
+        float  absCap     = lerp(1.20, 3.20, gainHi) * lerp(0.45, 1.0, gainSub);
+        float3 maxAdd     = max(min(effIrr * irrCapMult * envVis, float3(absCap, absCap, absCap)), float3(1e-4, 1e-4, 1e-4));
+        float3 linFilmAdd = rawFilmAdd / (1.0 + rawFilmAdd * (filmRoll + 1.0 / maxAdd));
+
+        // Exact single-pass Beer-Lambert darkening + clearcoat additive via ONE+INV_SRC_ALPHA!
+        float  minT   = min(skinTint.r, min(skinTint.g, skinTint.b));
+        float  outA   = saturate(1.0 - minT);
+        float3 outRgb = bgLin * max(skinTint - minT, 0.0) + linFilmAdd;
+        return float4(outRgb, outA);
+    }
+
+    // ---- OFFLINE TESTBENCH SDR OUTPUT (1:1 Optical Calibration) ----
+    float3 envFilmS = sampleEnvReflection(Rfilm, L, skyCol, gndCol, lightInt, sunAng) * creaseAO * (0.48 + 0.52 * underAO);
+    float3 linFilmS = (float3(1.04, 1.02, 1.00) * sCoatSoft * lightInt * 0.95
+                     + float3(1.03, 0.98, 0.92) * sOilSoft  * lightInt * 0.40
+                     + float3(1.02, 1.00, 0.97) * sSkySoft  * ambient  * 0.45
+                     + envFilmS * (fresAmp * saturate(ambient + lightInt * 0.65) * 1.35)
+                     + sFilmSL) * (wetMask * limbDamp * gainSpec);
+    linFilmS = linFilmS / (1.0 + linFilmS * lerp(0.45, 0.18, gainHi));
+    return float4(linearToSrgb(softShoulder(bgLin * skinTint + linFilmS)), 1.0);
+}
+)HLSL";
+
+// ============================================================================
+//  STCP Pillar 4 — Pre-DoF Contact Crease AO + Warm Subsurface Compression
+//  Ultra-lightweight (~0.04 ms) deferred OBB pass rendered BEFORE OSweat/OCum
+//  directly into GTA VI's Linear HDR SceneColor (RGB-only, preserves Alpha/CoC).
+//    * Detects real geometric contact valleys from D32_FLOAT scene depth
+//      via 8-tap physical-mm (6 mm + 18 mm) horizon concavity test.
+//    * Applies warm sub-dermal crimson/amber flesh-interreflection AO (never
+//      muddy grey!) + subtle compressed-skin micro-hyperemia rim strictly on
+//      Fitzpatrick I-VI skin pixels (hair/clothing/background untouched).
+// ============================================================================
+static constexpr const char* kFluidHlslContactAo = R"HLSL(
+VSOut VSContactAoMain(uint vid : SV_VertexID, uint iid : SV_InstanceID) {
+    VSOut o;
+    uint pIdx = iid + (uint)(gFluidShape.z + 0.5);
+    Prim p = gPrims[pIdx];
+    o.instId = pIdx;
 
     float3 c  = p.posRadius.xyz;
     float  hx = p.posRadius.w;
@@ -2146,242 +2694,28 @@ VSOut VSSweatMain(uint vid : SV_VertexID, uint iid : SV_InstanceID) {
     return o;
 }
 
-// Fast 4-channel integer-lattice PRNG for jittered 3D sweat bead cells (zero float frac seams!)
-float4 hashSweatCell4(int2 c, uint salt) {
-    uint base = asuint(c.x) * 374761393u + asuint(c.y) * 668265263u + salt * 2146121005u + 0x9E3779B9u;
-    uint4 h = uint4(base, base + 0x85EBCA6Bu, base + 0xC2B2AE35u, base + 0x27D4EB2Fu);
-    h = (h ^ (h >> 13u)) * 1274126177u;
-    h ^= (h >> 16u);
-    return float4(h & 0x00FFFFFFu) * (1.0 / 16777216.0);
-}
-
-// Evaluates a sparse jittered 3x3 Voronoi 3D hemispherical sweat bead grid in exact bone-locked meters `p`.
-void evalSweatBeadGrid(float2 p, float cellSize, uint salt, float occThresh,
-                       float radMin, float radMax, float radPow, float minPxScale,
-                       float2 gDir, float gSlope, float pxSizeM,
-                       inout float bestH, inout float bestAA, inout float bestRNorm,
-                       inout float2 bestGrad, inout float bestHalo) {
-    if (occThresh <= 0.005 || radMax < pxSizeM * 0.45) return;
-    float2 gPerp = float2(-gDir.y, gDir.x);
-    int2   baseC = int2(floor(p / cellSize));
-
-    [loop]
-    for (int oy = -1; oy <= 1; ++oy) {
-        [loop]
-        for (int ox = -1; ox <= 1; ++ox) {
-            int2   cc  = baseC + int2(ox, oy);
-            float4 rnd = hashSweatCell4(cc, salt);
-            if (rnd.x > occThresh) continue;
-
-            float2 center = (float2(cc) + 0.16 + 0.68 * rnd.yz) * cellSize;
-            float  rBase  = lerp(radMin, radMax, pow(rnd.w, radPow));
-            // Adaptive DLSS-RR / TAA survival floor (clamped <= radMax*1.12 so distant shots stay physically sized!)
-            float  rB     = (minPxScale > 0.0) ? min(max(rBase, pxSizeM * minPxScale), radMax * 1.12) : rBase;
-            if (rB < pxSizeM * 0.48) continue;
-
-            float2 rel = p - center;
-            float maxSpan = rB * 1.50 + pxSizeM * 1.6;
-            if (abs(rel.x) > maxSpan || abs(rel.y) > maxSpan) continue;
-
-            // Pose-aware gravity micro-sag on larger beads (>1.0mm)
-            float sag = saturate((rB - 0.0010) / 0.0012) * gSlope * 0.30;
-            float al  = dot(rel, gDir);
-            float ac  = dot(rel, gPerp);
-            float sAl = al / (1.0 + sag);
-            float pear = lerp(0.84, 1.12, saturate(sAl / max(rB, 1e-4) * 0.5 + 0.5));
-            float2 q  = float2(ac / pear, sAl) / rB;
-
-            float r2   = dot(q, q);
-            float rLen = sqrt(r2);
-            // Subtle capillary wet-film halo just outside each plump sweat bead
-            float halo = smoothstep(1.42, 0.94, rLen) * smoothstep(0.0009, 0.0018, rB);
-            bestHalo = max(bestHalo, halo);
-
-            float pxN  = pxSizeM / max(rB, 1e-4);
-            float aa   = smoothstep(1.0 + pxN * 0.65, 1.0 - pxN * 0.85, rLen);
-            if (aa <= 0.005) continue;
-
-            float h = sqrt(max(0.0, 1.0 - min(r2, 0.999))) * aa;
-            // Gentle flat-meniscus ~34 deg contact angle for tiny delicate eccrine micro-dew (NEVER feverish glass marbles!)
-            float slopeMag = min(0.88, 0.72 * rLen / max(sqrt(max(0.10, 1.0 - min(r2, 0.94))), 0.30));
-            float2 dir2 = (rLen > 1e-4) ? (gPerp * (q.x / rLen) + gDir * (q.y / rLen)) : float2(0.0, 0.0);
-            float2 grad = -dir2 * slopeMag;
-
-            if (h > bestH) {
-                bestH     = h;
-                bestAA    = max(bestAA, aa);
-                bestRNorm = saturate(rLen);
-                bestGrad  = grad;
-            }
-        }
-    }
-}
-
-// Evaluates one sparse live-gravity rolling sweat teardrop + its evaporating crystal-clear glistening wet track.
-void evalSweatRoller(float2 p, float2 pStart, float2 pMid, float2 pCur,
-                     float headRadM, float alpha, float pxSizeM,
-                     inout float bestH, inout float bestAA, inout float bestRNorm,
-                     inout float2 bestGrad, inout float outTrackWet, inout float2 outTrackGrad) {
-    if (alpha <= 0.01 || headRadM <= 0.0003) return;
-    float2 segVec = pCur - pStart;
-    float  segLen = length(segVec);
-    if (segLen < 0.0018) return;
-
-    float2 headDir  = normalize((pCur - pMid) + segVec * 0.05);
-    float2 headPerp = float2(-headDir.y, headDir.x);
-
-    // 1. Leading gravity-stretched crystal-clear sweat teardrop at pCur
-    float2 relH = p - pCur;
-    float  al   = dot(relH, headDir);
-    float  ac   = dot(relH, headPerp);
-    float  taper = lerp(0.68, 1.12, saturate(al / max(headRadM * 1.35, 1e-4) * 0.5 + 0.5));
-    float2 qH   = float2(ac / max(taper, 0.45), al / 1.36) / headRadM;
-    float  r2   = dot(qH, qH);
-    float  rLen = sqrt(r2);
-    float  pxN  = pxSizeM / max(headRadM, 1e-4);
-    float  aaH  = smoothstep(1.0 + pxN * 0.72, 1.0 - pxN * 0.85, rLen) * alpha;
-    if (aaH > 0.005) {
-        float hH = sqrt(max(0.0, 1.0 - min(r2, 0.999))) * aaH * 0.88;
-        float slopeMag = min(1.05, 0.88 * rLen / max(sqrt(max(0.09, 1.0 - min(r2, 0.94))), 0.28));
-        float2 dir2 = (rLen > 1e-4) ? (headPerp * (qH.x / rLen) + headDir * (qH.y / rLen)) : float2(0.0, 0.0);
-        if (hH > bestH) {
-            bestH     = min(hH, 1.0);
-            bestAA    = max(bestAA, aaH);
-            bestRNorm = saturate(rLen);
-            bestGrad  = -dir2 * slopeMag;
-        }
-    }
-
-    // 2. Delicate evaporating clear wet track along pStart -> pMid -> pCur (ZERO white/grey paint!)
-    float minD = 10.0;
-    float bestT = 0.0;
-    float2 bestPerp = headPerp;
-    float bestSide = 0.0;
-    float2 prevPt = pStart;
-    [unroll]
-    for (int s = 1; s <= 4; ++s) {
-        float  t   = (float)s * 0.25;
-        float  omt = 1.0 - t;
-        float2 cur = omt * omt * pStart + 2.0 * omt * t * pMid + t * t * pCur;
-        float2 ba  = cur - prevPt;
-        float  bl2 = max(dot(ba, ba), 1e-8);
-        float  h   = saturate(dot(p - prevPt, ba) / bl2);
-        float2 diff = (p - prevPt) - ba * h;
-        float  d   = length(diff);
-        if (d < minD) {
-            minD = d;
-            bestT = (float)(s - 1) * 0.25 + h * 0.25;
-            float2 segN = ba * rsqrt(bl2);
-            bestPerp = float2(-segN.y, segN.x);
-            bestSide = dot(diff, bestPerp);
-        }
-        prevPt = cur;
-    }
-
-    float wTrk = headRadM * lerp(0.14, 0.34, bestT);
-    float trkAA = smoothstep(wTrk + pxSizeM * 0.85, wTrk * 0.15, minD);
-    float evap  = smoothstep(0.08, 0.68, bestT) * smoothstep(1.0, 0.88, bestT);
-    float trkBreak = 0.72 + 0.28 * valueNoise2(p * 320.0 + pStart * 80.0);
-    float tw    = trkAA * evap * trkBreak * alpha * 0.58;
-    if (tw > outTrackWet) {
-        outTrackWet = tw;
-        float sideN = clamp(bestSide / max(wTrk, 1e-4), -1.0, 1.0);
-        outTrackGrad = -bestPerp * (sideN * 0.18 * tw);
-    }
-}
-
-// Anatomical physiological arousal sheen, hotspot micro-dew & sex-flush distribution (bone-locked meters).
-float evalSweatAnatHotspot(int zoneId, float2 locP, out float outFlushMask, out float outMicroDewMask) {
-    float res = 0.88;
-    outFlushMask = 0.35;
-    outMicroDewMask = 0.0;
-    if (zoneId == 0) {
-        // Face (relative to obbC = SKEL_Head + fwd*0.074 + up*0.022):
-        // STRICT eye/brow/lip exclusion!
-        float2 eRel = float2(abs(locP.x) - 0.0315, locP.y - 0.0235) / float2(0.024, 0.0155);
-        float  eyeKeepOut = smoothstep(0.84, 1.32, length(eRel));
-        float2 bRel = float2(abs(locP.x) - 0.031, locP.y - 0.0405) / float2(0.025, 0.0095);
-        float  browKeepOut = lerp(0.20, 1.0, smoothstep(0.76, 1.28, length(bRel)));
-        float2 lipRel = float2(locP.x / 0.032, (locP.y + 0.0415) / 0.0165);
-        float  lipKeepOut = smoothstep(0.76, 1.24, length(lipRel));
-        float  keepOut = eyeKeepOut * browKeepOut * lipKeepOut;
-
-        float forehead = smoothstep(0.034, 0.068, locP.y) * 1.18;
-        float temple   = smoothstep(0.036, 0.064, abs(locP.x)) * smoothstep(0.006, 0.050, locP.y) * 1.15;
-        float noseBr   = smoothstep(0.018, 0.004, abs(locP.x)) * smoothstep(-0.024, 0.014, locP.y) * smoothstep(0.036, 0.018, locP.y) * 1.08;
-        float cheek    = smoothstep(0.018, 0.048, abs(locP.x)) * smoothstep(-0.042, -0.002, locP.y) * smoothstep(0.018, -0.004, locP.y) * 1.05;
-        float philtrum = smoothstep(0.018, 0.004, abs(locP.x)) * smoothstep(-0.034, -0.022, locP.y) * smoothstep(-0.014, -0.022, locP.y) * 1.02;
-        float chin     = smoothstep(-0.048, -0.070, locP.y) * smoothstep(0.044, 0.012, abs(locP.x)) * 0.90;
-        res = max(0.55, max(max(forehead, temple), max(noseBr, max(cheek, max(philtrum, chin))))) * keepOut;
-
-        // Authentic vasodilation sex-flush on apples of cheeks, nose bridge & subtle chin/forehead warmth
-        float cheekFl = smoothstep(0.068, 0.022, length(float2(abs(locP.x) - 0.036, (locP.y + 0.006) * 1.18)));
-        float noseFl  = smoothstep(0.026, 0.006, abs(locP.x)) * smoothstep(-0.026, 0.010, locP.y) * smoothstep(0.032, 0.010, locP.y) * 0.80;
-        float warmBase = smoothstep(0.082, 0.025, length(locP * float2(1.0, 0.85))) * 0.28;
-        outFlushMask  = saturate(max(max(cheekFl * 1.05, noseFl), warmBase)) * keepOut;
-        // Micro-dew ONLY at hairline/forehead, temples & philtrum (NEVER dotted across cheeks!)
-        outMicroDewMask = saturate(max(forehead * 0.65, max(temple * 0.72, philtrum * 0.48))) * keepOut;
-    } else if (zoneId == 1) {
-        // Chest: decollete, clavicles, upper breasts & cleavage valley — primary arousal flush + luminous satin sheen!
-        float cleavage = smoothstep(0.075, 0.012, abs(locP.x)) * 1.22;
-        float clav     = smoothstep(0.010, 0.088, locP.y) * 1.18;
-        res = max(0.82, max(cleavage, clav));
-        // Classic maculopapular sex flush spreads across upper chest, sternum, collarbones & upper-inner breasts
-        float decollete = smoothstep(-0.095, 0.042, locP.y) * smoothstep(0.172, 0.026, abs(locP.x));
-        float upperBr   = smoothstep(0.115, 0.035, length(float2(abs(locP.x) - 0.078, (locP.y + 0.020) * 1.15))) * 0.85;
-        outFlushMask    = saturate(max(decollete * 1.08, upperBr) + cleavage * 0.24) * smoothstep(0.175, 0.135, abs(locP.x));
-        // Micro-dew ONLY in central sternum/cleavage hollow (NEVER big bubbles all over breasts!)
-        outMicroDewMask = smoothstep(0.044, 0.008, abs(locP.x)) * smoothstep(-0.068, 0.060, locP.y);
-    } else if (zoneId == 3) {
-        // Back: spine furrow & upper scapulae
-        float spine = smoothstep(0.088, 0.016, abs(locP.x)) * 1.24;
-        float upper = smoothstep(-0.03, 0.095, locP.y) * 1.15;
-        res = max(0.78, max(spine, upper));
-        outFlushMask    = smoothstep(-0.06, 0.08, locP.y) * 0.70;
-        outMicroDewMask = smoothstep(0.044, 0.008, abs(locP.x)) * smoothstep(-0.08, 0.08, locP.y);
-    } else if (zoneId == 6) {
-        // Neck: throat & suprasternal hollow — smooth top/bottom taper prevents double-flush at chin/clavicle seam!
-        float hollow = smoothstep(0.044, 0.008, abs(locP.x)) * smoothstep(0.035, -0.025, locP.y) * 1.18;
-        res = max(0.84, hollow);
-        outFlushMask    = smoothstep(0.060, 0.014, abs(locP.y)) * 0.86;
-        outMicroDewMask = hollow * 0.65;
-    } else if (zoneId == 7 || zoneId == 8) {
-        // Shoulders/clavicles: smooth warm satin glow + gentle collarbone warmth (tapered so chest overlap stays seamless!)
-        res = 0.88;
-        outFlushMask    = 0.42 * smoothstep(0.094, 0.032, length(locP));
-        outMicroDewMask = 0.0;
-    } else {
-        outFlushMask    = 0.28;
-        outMicroDewMask = 0.0;
-    }
-    return res;
-}
-)HLSL";
-
-static constexpr const char* kFluidHlslSweatPart2 = R"HLSL(
-float4 PSSweatMain(VSOut i) : SV_TARGET {
+float4 PSContactAoMain(VSOut i) : SV_TARGET {
     Prim p = gPrims[i.instId];
-    float zoneSweat = p.params.x;
-    if (zoneSweat <= 0.015 || gDepthParams.x < 0.5) discard;
+    float strength = p.params.x;
+    if (strength <= 0.015 || gDepthParams.x < 0.5) discard;
 
-    int2   pix   = int2(i.svPos.xy);
-    float2 scrUV = (float2(pix) + 0.5) * gScreenInfo.xy;
-    int2   dMaxP = int2(0, 0);
-    float2 dDim  = getDepthDims(dMaxP);
+    int2   pix     = int2(i.svPos.xy);
+    float2 scrUV   = (float2(pix) + 0.5) * gScreenInfo.xy;
+    int2   dMaxP   = int2(0, 0);
+    float2 dDim    = getDepthDims(dMaxP);
     float2 invDDim = 1.0 / dDim;
-    int2   dPix  = clamp(int2(scrUV * dDim), int2(0, 0), dMaxP);
+    int2   dPix    = clamp(int2(scrUV * dDim), int2(0, 0), dMaxP);
 
     float dScene = sampleSmoothDepthUV(scrUV, dDim, dMaxP);
     if (isSkyDepth(dScene)) discard;
 
-    // 1. Exact 3D skin position & OBB local bone-locked coordinates (meters!)
     float3 worldPos = reconstructWorldPosUV(scrUV, dScene);
     float3 V        = normalize(gCamPosCount.xyz - worldPos);
 
     float3 obbC = p.posRadius.xyz;
-    float  hx   = p.posRadius.w;
-    float  hy   = p.upAge.w;
-    float  hz   = p.normAlpha.w;
+    float  hx   = max(p.posRadius.w, 0.02);
+    float  hy   = max(p.upAge.w,     0.02);
+    float  hz   = max(p.normAlpha.w, 0.015);
     float3 T    = normalize(p.rightKind.xyz);
     float3 B    = normalize(p.upAge.xyz);
     float3 obbN = normalize(p.normAlpha.xyz);
@@ -2392,378 +2726,115 @@ float4 PSSweatMain(VSOut i) : SV_TARGET {
     float  lz   = dot(rel, obbN);
     if (abs(lx) > hx || abs(ly) > hy || abs(lz) > hz) discard;
 
-    // Broad plateau ellipsoidal & depth envelope (full face/clavicles/breasts/shoulders/back coverage, ZERO seam!)
+    // Smooth ellipsoidal patch envelope (ZERO visible OBB box borders!)
+    float patchR  = max(p.params.y, 0.035);
     float rEllip  = length(float2(lx / hx, ly / hy));
-    float envFade = smoothstep(1.0, 0.68, rEllip) * smoothstep(hz, hz * 0.62, abs(lz));
-    if (envFade <= 0.005) discard;
+    float rPatch  = length(float2(lx, ly)) / patchR;
+    float radialW = smoothstep(1.0, 0.35, rEllip) * smoothstep(1.38, 0.15, rPatch);
+    float absZ    = abs(lz);
+    float seamTight = exp(-pow(absZ / max(hz * 0.38, 0.008), 1.65)) * smoothstep(hz, hz * 0.50, absZ);
+    float seamWide  = smoothstep(hz, hz * 0.22, absZ);
+    if (radialW * seamWide <= 0.008) discard;
 
-    int zoneId = (int)(p.params.y + 0.5);
-    if (zoneId == 0 && gFaceMouth.w > 0.002) {
-        if (length(worldPos - gFaceMouth.xyz) < gFaceMouth.w * 1.15) discard;
+    // Lightweight 5-tap depth normal + 8-tap physical-mm (3.8 mm + 10.5 mm) true-valley concavity detector!
+    float camDist  = length(worldPos - gCamPosCount.xyz);
+    float dPxSizeM = clamp(camDist * invDDim.y * 0.72, 0.00010, 0.0030);
+    float edge0    = 0.0;
+    float3 surfN   = rawDepthNormal(dPix, 1, dMaxP, invDDim, V, edge0);
+
+    // Reject limb silhouettes and grazing edges so open convex skin NEVER smudges!
+    float ndv      = saturate(dot(surfN, V));
+    float silGuard = smoothstep(0.14, 0.40, ndv) * (1.0 - smoothstep(0.0035, 0.0095, edge0));
+    if (silGuard <= 0.01) discard;
+
+    float pairKind   = p.params.z;
+    bool  isHandSoft = (pairKind > 4.5);
+
+    int rNear = isHandSoft ? clamp((int)(0.0085 / dPxSizeM), 3, 14) : clamp((int)(0.0038 / dPxSizeM), 2, 10);
+    int rFar  = isHandSoft ? clamp((int)(0.0220 / dPxSizeM), 7, 28) : clamp((int)(0.0105 / dPxSizeM), 4, 20);
+    static const int2 kAoDirs[8] = {
+        int2( 1,  0), int2(-1,  0), int2( 0,  1), int2( 0, -1),
+        int2( 1,  1), int2(-1,  1), int2( 1, -1), int2(-1, -1)
+    };
+    float cavityAcc = 0.0;
+    [unroll]
+    for (int k = 0; k < 8; ++k) {
+        int    rad = (k < 4) ? rNear : rFar;
+        int2   np  = clamp(dPix + kAoDirs[k] * rad, int2(0, 0), dMaxP);
+        float  nd  = gSceneDepth.Load(int3(np, 0));
+        if (isSkyDepth(nd)) continue;
+        float3 nw  = reconstructWorldPos(np, nd, invDDim);
+        float3 dv  = nw - worldPos;
+        float  dM  = length(dv);
+        if (dM < 0.0008 || dM > 0.032) continue;
+        // Positive elevation above local tangent plane = genuine concave V-valley between two touching bodies!
+        float elev  = dot(surfN, dv / dM);
+        float wDist = smoothstep(0.032, 0.003, dM);
+        cavityAcc += smoothstep(0.18, 0.68, elev) * wDist;
     }
-    if ((zoneId == 0 || zoneId == 6) && gOralShaftB.w > 0.5) {
-        float3 sA  = gOralShaftA.xyz;
-        float3 sB  = gOralShaftB.xyz;
-        float3 sAB = sB - sA;
-        float  sT  = saturate(dot(worldPos - sA, sAB) / max(dot(sAB, sAB), 1e-6));
-        if (length(worldPos - (sA + sAB * sT)) < gOralShaftA.w) discard;
-    }
+    // Threshold rejects single-tap noise and broad convex limb curvature -> strictly 0.0 on open skin!
+    float cavity01 = smoothstep(0.16, 0.88, cavityAcc * 0.42);
+    if (cavity01 <= 0.005) discard;
 
-    // 2. Smooth depth-reconstructed skin normal + hair-strand silhouette rejection
-    float  camDist  = length(worldPos - gCamPosCount.xyz);
-    float  pxSizeM  = clamp(camDist * gScreenInfo.y * 0.72, 0.00009, 0.0022);
-    float  dPxSizeM = clamp(camDist * invDDim.y * 0.72, 0.00009, 0.0026);
-    float3 surfN;
-    float  depthAO;
-    float  hairRidge;
-    float  silGuardUnused;
-    reconstructSurfaceFromDepth(dPix, dMaxP, invDDim, dScene, worldPos, V, dPxSizeM, surfN, depthAO, hairRidge, silGuardUnused);
+    // Strictly multiplicative cavity gating: OBB midplane sharpens the true crease without EVER darkening flat skin!
+    float seamCrease = saturate(cavity01 * (0.45 + 0.55 * seamTight));
 
-    float projDot  = dot(surfN, obbN);
-    float projFade = smoothstep(0.08, 0.36, projDot);
-    if (projFade <= 0.005) discard;
-    // True 1-pixel edge/hair guard (NEVER kills grazing cheekbones, breasts, clavicles, or deltoids!)
-    float sweatEdgeGuard = 1.0 - smoothstep(0.28, 0.68, hairRidge);
+    // Distance fade (softly fades out beyond 4.5m so distant shots have zero noise)
+    float distFade = smoothstep(5.5, 2.2, camDist);
 
-    float3 surfT = normalize(T - surfN * dot(T, surfN) + float3(1e-5, 0, 0));
-    float3 surfB = normalize(cross(surfN, surfT));
-    if (dot(surfB, B) < 0.0) surfB = -surfB;
-
-#ifdef OCUM_HDR_ONLY
-    bool hasBg   = true;
-    bool isHdrRT = true;
-#else
-    bool hasBg   = (gDepthParams.y > 0.5);
-    bool isHdrRT = (gDepthParams.y > 1.5);
-#endif
-    bool hasAlb  = (gDepthParams.w > 0.5);
-
-    // 3. Skin-Inclusive GBuffer Albedo & Hair/Eye/Clothing Protection (Fitzpatrick I-VI inclusive!)
-    float skinMask = sweatEdgeGuard;
+    // Skin-inclusive Fitzpatrick I-VI protection (hair, dark cloth, stone/background untouched!)
+    bool hasAlb = (gDepthParams.w > 0.5);
+    float skinMask = 1.0;
     if (hasAlb) {
-        float3 aRaw = max(gSceneAlbedo.SampleLevel(gLinearClamp, scrUV, 0).rgb, 0.0);
-        float  aLum = dot(aRaw, float3(0.2126, 0.7152, 0.0722));
-        float  aSum = max(aRaw.r + aRaw.g + aRaw.b, 0.005);
-        float  warm = (aRaw.r - aRaw.b) / aSum;
-        float  lumOk  = smoothstep(0.010, 0.032, aLum) * smoothstep(0.88, 0.70, aRaw.r);
-        float  warmOk = smoothstep(0.022, 0.082, warm) * smoothstep(0.88, 0.99, aRaw.r / max(aRaw.g, 0.005));
+        float3 aRaw  = max(gSceneAlbedo.SampleLevel(gLinearClamp, scrUV, 0).rgb, 0.0);
+        float  aLum  = dot(aRaw, float3(0.2126, 0.7152, 0.0722));
+        float  aSum  = max(aRaw.r + aRaw.g + aRaw.b, 0.005);
+        float  warm  = (aRaw.r - aRaw.b) / aSum;
+        float  lumOk  = smoothstep(0.010, 0.030, aLum) * smoothstep(0.90, 0.72, aRaw.r);
+        float  warmOk = smoothstep(0.020, 0.078, warm) * smoothstep(0.86, 0.98, aRaw.r / max(aRaw.g, 0.005));
         skinMask *= lumOk * warmOk;
-    } else if (hasBg) {
-        float3 bRaw = srgbToLinear(gSceneColor.SampleLevel(gLinearClamp, scrUV, 0).rgb);
-        float  bLum = dot(bRaw, float3(0.2126, 0.7152, 0.0722));
-        float  bWarm = (bRaw.r - bRaw.b) / max(bRaw.r + bRaw.g + bRaw.b, 0.005);
-        skinMask *= smoothstep(0.014, 0.042, bLum) * smoothstep(0.018, 0.078, bWarm);
     }
     if (skinMask <= 0.01) discard;
 
-    // 4. Anatomical Hot-Spot Weighting + Organic Mottled Vasodilation Flush + Eccrine Moisture Film
-    float2 locP = float2(lx, ly);
-    float  seed = p.params.z;
-    float  beadScale = max(p.params.w, 0.55);
-    float  flushMask = 0.0;
-    float  microDewMask = 0.0;
-    float  anatHot = evalSweatAnatHotspot(zoneId, locP, flushMask, microDewMask);
-    float  patchN  = fbm2(locP * 22.0 + float2(seed * 1.7, seed * 0.9));
-    float  flushMottle = fbm2(locP * 18.0 + float2(seed * 2.9, 5.1)) * 0.60 + valueNoise2(locP * 46.0 + float2(3.1, seed)) * 0.40;
-    float  microPatch  = valueNoise2(locP * 62.0 + float2(seed * 4.1, 2.7));
-    float  localSweat  = saturate(zoneSweat * envFade * projFade * anatHot * skinMask * (0.78 + 0.36 * patchN));
-    if (localSweat <= 0.02) discard;
+    // Combine geometric cavity + contact seam plane into crisp, bounded crease darkening
+    float creaseW = saturate(strength * radialW * seamWide * seamCrease * skinMask * silGuard * distFade);
+    creaseW = saturate(creaseW * (isHandSoft ? 0.18 : 0.48));
+    if (creaseW <= 0.006) discard;
 
-    // Layer 0: Authentic Arousal Sex-Flush (maculopapular vasodilation erythema across chest/neck/cheeks/nose!)
-    float  flushAmt = saturate(smoothstep(0.10, 0.82, zoneSweat) * envFade * projFade * skinMask * flushMask * (0.54 + 0.64 * flushMottle));
+    // Warm subsurface flesh-bounce AO (hemoglobin-rich amber-brown shadow, NEVER neutral/cold grey!)
+    float3 aoDark    = isHandSoft ? float3(0.87, 0.78, 0.72) : float3(0.72, 0.54, 0.46);
+    float3 aoTint    = lerp(float3(1.0, 1.0, 1.0), aoDark, creaseW);
+    // Subtle micro-vascular compression hyperemia blush strictly bounded to the immediate cavity border
+    float  rimMul    = isHandSoft ? 0.04 : 0.10;
+    float  rimFlush  = saturate(cavity01 * (1.0 - creaseW * 0.70) * strength * radialW * seamWide * skinMask * silGuard * distFade) * rimMul;
+    float3 flushTint = lerp(float3(1.0, 1.0, 1.0), float3(1.04, 0.95, 0.92), rimFlush);
+    float3 totalTint = aoTint * flushTint;
 
-    // Layer 1: Luminous Tactile Dermal Micro-Relief Dewy Film (720p+DLSS-RR Nyquist-safe pore relief, silky dewy — NEVER baby-oil!)
-    float filmAmt = smoothstep(0.08, 0.85, localSweat);
-    float pxFade  = smoothstep(0.0026, 0.00028, pxSizeM);
-    float pM1 = valueNoise2(locP * 150.0  + float2(seed * 1.3, 3.7)) - 0.5;
-    float pM2 = valueNoise2(locP * 150.0  + float2(9.1, seed * 2.1)) - 0.5;
-    float pN1 = valueNoise2(locP * 340.0  + float2(seed * 2.3, 4.1)) - 0.5;
-    float pN2 = valueNoise2(locP * 340.0  + float2(17.9, seed * 1.7)) - 0.5;
-    float pF1 = valueNoise2(locP * 720.0  + float2(seed * 5.1, 9.7)) - 0.5;
-    float pF2 = valueNoise2(locP * 720.0  + float2(11.3, seed * 3.1)) - 0.5;
-    float2 poreGrad = (float2(pM1, pM2) * 0.42 + float2(pN1, pN2) * 0.38 + float2(pF1, pF2) * 0.20)
-                    * (0.30 * (0.45 + 0.55 * filmAmt) * pxFade);
-    float3 Nfilm = normalize(surfN - surfT * poreGrad.x - surfB * poreGrad.y);
-
-    // 5. Layer 2: Ultra-Delicate Micro-Perspiration Dew (ONLY > 68% exertion, ONLY in true sweat valleys — NEVER feverish drops!)
-    float2 gTan   = float2(-surfT.z, -surfB.z);
-    float  gSlope = length(gTan);
-    float2 gDir   = (gSlope > 0.08) ? (gTan / gSlope) : float2(0.0, -1.0);
-
-    float  beadGate = smoothstep(0.68, 0.97, zoneSweat) * microDewMask * envFade * projFade * skinMask;
-    float  clusterM = smoothstep(0.30, 0.82, fbm2(locP * 36.0 + float2(seed * 3.1, 7.3)));
-    float  beadH    = 0.0;
-    float  beadAA   = 0.0;
-    float  beadRN   = 0.0;
-    float  beadHalo = 0.0;
-    float2 beadGrad = float2(0.0, 0.0);
-
-    uint saltBase = (uint)(seed * 97.0) + (uint)zoneId * 131u;
-    if (beadGate > 0.05 && pxSizeM < 0.00105) {
-        // Tiny delicate flat-meniscus eccrine micro-beads (0.38..0.86mm radius) strictly in forehead/temple/cleavage/spine valleys!
-        float occDew = beadGate * lerp(0.06, 0.18, clusterM) * sweatEdgeGuard;
-        evalSweatBeadGrid(locP, 0.0155, saltBase + 17u, occDew,
-                          0.00038 * beadScale, 0.00086 * beadScale, 1.60, 0.0,
-                          gDir, gSlope, pxSizeM, beadH, beadAA, beadRN, beadGrad, beadHalo);
+    float3 bgRaw = gSceneColor.SampleLevel(gLinearClamp, scrUV, 0).rgb;
+#ifdef OCUM_HDR_ONLY
+    float3 bgLin = max(bgRaw, 0.0);
+    float  minT  = min(totalTint.r, min(totalTint.g, totalTint.b));
+    float  outA  = saturate(1.0 - minT);
+    float3 outSrc = bgLin * max(totalTint - minT, 0.0);
+    return float4(outSrc, outA);
+#else
+    bool   isHdr = (gDepthParams.y > 1.5);
+    float3 bgLin = isHdr ? max(bgRaw, 0.0) : srgbToLinear(bgRaw);
+    if (isHdr) {
+        float  minT  = min(totalTint.r, min(totalTint.g, totalTint.b));
+        float  outA  = saturate(1.0 - minT);
+        float3 outSrc = bgLin * max(totalTint - minT, 0.0);
+        return float4(outSrc, outA);
     }
-
-    // 6. Layer 3: Single Ultra-Delicate Glistening Trickle ONLY at Peak Climax (> 84%) on Temple/Cleavage/Spine!
-    float  trackWet  = 0.0;
-    float2 trackGrad = float2(0.0, 0.0);
-    if (zoneSweat > 0.82 && p.extra2.z > 0.0003 && p.extra2.w > 0.01 && (zoneId == 0 || zoneId == 1 || zoneId == 3)) {
-        float climaxFade = smoothstep(0.82, 0.95, zoneSweat);
-        float r0Rad = clamp(p.extra2.z * 0.78, 0.00075, 0.00125 * beadScale);
-        evalSweatRoller(locP, p.extra.xy, p.extra2.xy, p.extra.zw,
-                        r0Rad, p.extra2.w * climaxFade * envFade * projFade * skinMask, pxSizeM,
-                        beadH, beadAA, beadRN, beadGrad, trackWet, trackGrad);
-    }
-
-    // Blend subtle meniscus tilt from evaporating roller track into film normal
-    if (trackWet > 0.01) {
-        Nfilm = normalize(Nfilm - surfT * trackGrad.x - surfB * trackGrad.y);
-    }
-
-    float3 Nbead = (beadAA > 0.01) ? normalize(surfN - surfT * beadGrad.x - surfB * beadGrad.y) : Nfilm;
-)HLSL";
-
-static constexpr const char* kFluidHlslSweatPart3 = R"HLSL(
-    // 7. Sample Real Local Lighting, Live RAGE9 Irradiance Gradient Direction & Snell Refracted Skin
-    float3 L        = normalize(gLightDirInt.xyz);
-    float  lightInt = gLightDirInt.w;
-    float3 skyCol   = gSkyColor.rgb;
-    float3 gndCol   = gGroundColor.rgb;
-    float  ambient  = gSkyColor.w;
-
-    float3 bgLin      = float3(0.28, 0.18, 0.14);
-    float3 bgRefrLin  = bgLin;
-    float3 realHdrIrr = float3(1.0, 1.0, 1.0);
-    float3 specHdrIrr = float3(1.0, 1.0, 1.0);
-    float3 Ldom       = L;
-    float3 gradW      = float3(0.0, 0.0, 0.0);
-    float  bgShadGate = 1.0;
-
-    if (hasBg) {
-        float2 vpFrac = (gViewportInfo.z > 0.1 && gViewportInfo.w > 0.1) ? gViewportInfo.zw : float2(1.0, 1.0);
-        float2 uvMax  = vpFrac - float2(0.002, 0.002);
-        if (isHdrRT) {
-            realHdrIrr = estimateHdrSceneIrradiance(scrUV, dDim, dMaxP, dScene, hasAlb, false, false, false, bgLin);
-            float irrC = dot(realHdrIrr, float3(0.2126, 0.7152, 0.0722));
-            // Live RAGE9 Dominant Light Direction Extraction from 4 surface-matched irradiance taps!
-            // Automatically tracks GTA VI's REAL sun/lamps/RTGI regardless of synthetic clock-hour angle!
-            float2 gStp = gScreenInfo.xy * 12.0;
-            float  dEpsG = (gDepthParams.z > 0.5) ? max(dScene * 0.045, 1.5e-4) : max((1.0 - dScene) * 0.045, 1.5e-4);
-            float  iTap[4] = {irrC, irrC, irrC, irrC};
-            float2 gOff[4] = {float2(gStp.x, 0.0), float2(-gStp.x, 0.0), float2(0.0, -gStp.y), float2(0.0, gStp.y)};
-            [unroll]
-            for (int gt = 0; gt < 4; ++gt) {
-                float2 guv = clamp(scrUV + gOff[gt], float2(0.003, 0.003), uvMax);
-                float  gdt = sampleSmoothDepthUV(guv, dDim, dMaxP);
-                if (!isSkyDepth(gdt) && abs(gdt - dScene) <= dEpsG) {
-                    float3 gbt = max(gSceneColor.SampleLevel(gLinearClamp, guv, 0).rgb, 0.0);
-                    float3 gat = float3(0.32, 0.21, 0.16);
-                    if (hasAlb) {
-                        float3 gar = max(gSceneAlbedo.SampleLevel(gLinearClamp, guv, 0).rgb, 0.0);
-                        if (gar.r + gar.g + gar.b > 0.015) gat = max(gar, float3(0.14, 0.14, 0.14));
-                    }
-                    float gbl = dot(gbt, float3(0.2126, 0.7152, 0.0722));
-                    float gal = max(dot(gat, float3(0.2126, 0.7152, 0.0722)), 0.14);
-                    iTap[gt]  = min((gbl / gal) * 0.78, gbl * 2.65);
-                }
-            }
-            float  normDen = max(irrC, 0.06);
-            float  gx = clamp((iTap[0] - iTap[1]) / normDen, -1.0, 1.0);
-            float  gy = clamp((iTap[2] - iTap[3]) / normDen, -1.0, 1.0);
-            gradW = gCamRightFov.xyz * gx + gCamUpTime.xyz * gy;
-            // Anchor key light to real sky zenith + live RAGE9 skin irradiance gradient + gentle view-fill
-            // (avoids fake forehead laser-spikes while catching cheekbones, nose, clavicles, breasts & shoulders!)
-            Ldom = normalize(float3(0.0, 0.0, 0.56) + V * 0.28 + L * 0.18 + gradW * 1.55);
-            // Purely proportional to real scene irradiance -> 0.000 at night, crisp daylight glints!
-            specHdrIrr = realHdrIrr * 1.24;
-        } else {
-            bgLin = srgbToLinear(gSceneColor.SampleLevel(gLinearClamp, scrUV, 0).rgb);
-            float expSunLum = max(0.006, 0.24 * lightInt);
-            float bgLum     = dot(bgLin, float3(0.2126, 0.7152, 0.0722));
-            bgShadGate      = smoothstep(expSunLum * 0.10, expSunLum * 0.45, bgLum);
-        }
-
-        // Convex Snell lens refraction strictly inside 3D sweat beads (IOR = 1.333 — visibly bends skin pores!)
-        if (beadAA > 0.01) {
-            float3 dN      = Nbead - surfN;
-            float2 refrOff = float2(dot(dN, gCamRightFov.xyz), -dot(dN, gCamUpTime.xyz)) * (0.0042 + 0.0085 * beadH);
-            float2 refrUV  = clamp(scrUV + refrOff, float2(0.002, 0.002), uvMax);
-            float  dRefr   = sampleSmoothDepthUV(refrUV, dDim, dMaxP);
-            float  dEps    = (gDepthParams.z > 0.5) ? max(dScene * 0.032, 1e-4) : max((1.0 - dScene) * 0.032, 1e-4);
-            if (!isSkyDepth(dRefr) && abs(dRefr - dScene) < dEps) {
-                float3 rRaw = gSceneColor.SampleLevel(gLinearClamp, refrUV, 0).rgb;
-                bgRefrLin   = isHdrRT ? max(rRaw, 0.0) : srgbToLinear(rRaw);
-            } else {
-                bgRefrLin   = bgLin;
-            }
-        }
-    }
-
-    float  bgLumNow  = dot(bgLin, float3(0.2126, 0.7152, 0.0722));
-    float3 effIrr    = isHdrRT ? max(realHdrIrr, bgLin * 1.65) : realHdrIrr;
-    float  irrLumNow = dot(effIrr, float3(0.2126, 0.7152, 0.0722));
-    // Calibrated to GTA VI Auto-Exposure fmt=10 HDR skin irradiance (`effIrr = max(realHdrIrr, bgLin*1.65)`):
-    //   23:00 night (`bgL~0.002, effIrr~0.006`) -> litAmb=0.00, litSun=0.00 (0% self-glow & 0% night catchlights!)
-    //   Daytime shade (`bgL~0.04..0.08, effIrr~0.10..0.14`) -> litSun~0.00 (0% cloudy smudge, soft flush only!)
-    //   14:00 sunlit skin (`bgL~0.16..0.38, effIrr~0.28..0.65`) -> litSun=1.00 (full silky dewy sheen!)
-    float litSun   = isHdrRT ? smoothstep(0.14, 0.28, irrLumNow)
-                             : (traceDepthSunShadow(worldPos, surfN, L, dDim, invDDim, dMaxP) * smoothstep(-0.06, 0.24, dot(surfN, L)) * bgShadGate);
-    float litAmb   = isHdrRT ? smoothstep(0.055, 0.13, irrLumNow)
-                             : smoothstep(0.05, 0.28, ambient + lightInt * 0.4);
-    float lightGate = 0.06 * litAmb + 0.94 * litSun;
-    float sunAng   = isHdrRT ? (smoothstep(-0.10, 0.22, dot(surfN, Ldom)) * lightGate) : litSun;
-    // Horizon sky-dome / sun-bounce specular key (~25-32 deg above eye-level + live irradiance gradient):
-    // Strictly gated by `lightGate` -> 0.000 at night (23:00) and 0% smudge in daytime shade!
-    float3 Lhorizon = normalize(V * 0.74 + float3(0.0, 0.0, 0.38) + gCamRightFov.xyz * 0.20 + gradW * 1.15);
-    float  horAng   = isHdrRT ? (smoothstep(-0.06, 0.24, dot(surfN, Lhorizon)) * lightGate) : litSun;
-    float underAO  = smoothstep(-0.60, 0.25, surfN.z);
-    float3 skyFillL = normalize(float3(0.0, 0.0, 1.0) + V * 0.35);
-    float3 camKeyL  = normalize(V * 0.55 + gCamRightFov.xyz * 0.42 + gCamUpTime.xyz * 0.68);
-
-    // 8. Clearcoat Layer 1 (OSweat v2.7: Bounded Energy-Smooth Dewy Clearcoat + Luminance-Neutral Rosy Sex-Flush!)
-    float  ndvF    = saturate(dot(Nfilm, V));
-    float  fresF   = 0.08 + 0.92 * pow(1.0 - ndvF, 2.40);
-    float  effFilm = saturate(filmAmt * 0.92 + trackWet * 0.42 + beadHalo * 0.18);
-    // Luminance-preserving oxyhemoglobin arousal flush (~0.93 lum, R/G=1.46 -> unmistakable warm rosy flush with ZERO net-darkening!)
-    float  filmDark  = lerp(1.0, 0.996, effFilm * 0.85);
-    float3 flushTint = lerp(float3(1.0, 1.0, 1.0), float3(1.24, 0.85, 0.79), flushAmt * 0.94);
-    float3 skinTint  = filmDark * flushTint;
-    // Bounded smooth-falloff dermal moisture lobes (zero 150x GGX angular-cliff collapse between ndh=1.0 and ndh=0.92..0.96!):
-    //   1) Broad silky sebum-moisture sheen (`pow(ndh, 15)`) hugs vertical cheeks, nose, forehead, chest, breasts & back evenly without milky wash!
-    //   2) Living DLSS-RR-surviving pore-sparkle shimmer (`pow(ndh, 36)` * `poreSpark`) breaks specular into real moist dermal pores!
-    float  rSatin    = lerp(0.36, 0.28, effFilm) * (0.90 + 0.20 * microPatch);
-    float  poreRaw   = valueNoise2(locP * 240.0 + float2(seed * 3.7, 8.3)) * 0.65
-                     + valueNoise2(locP * 480.0 + float2(seed * 6.1, 2.9)) * 0.35;
-    float  poreSpark = smoothstep(0.28, 0.82, poreRaw) * pxFade;
-
-    float3 Hdom      = normalize(V + Ldom);
-    float3 Hhor      = normalize(V + Lhorizon);
-    float3 Hsky      = normalize(V + skyFillL);
-    float  ndhDom    = saturate(dot(Nfilm, Hdom));
-    float  ndhHor    = saturate(dot(Nfilm, Hhor));
-    float  ndhSky    = saturate(dot(Nfilm, Hsky));
-
-    float  bDom      = pow(ndhDom, 15.0) * sunAng;
-    float  bHor      = pow(ndhHor, 15.0) * horAng;
-    float  pDom      = pow(ndhDom, 36.0) * sunAng;
-    float  pHor      = pow(ndhHor, 34.0) * horAng;
-
-    float  sFilmBroad = (max(bDom, bHor * 0.92) + 0.20 * min(bDom, bHor)) * (0.45 + 0.55 * microPatch) * 0.46;
-    float  sFilmSpark = (max(pDom, pHor * 0.90) + 0.20 * min(pDom, pHor)) * (0.12 + 0.88 * poreSpark) * effFilm * 0.72;
-    float  sFilmSky   = pow(ndhSky, 12.0) * 0.16 * depthAO * (0.35 + 0.65 * underAO);
-    float  sFilmTrk   = ggxSpecular(Nfilm, V, Ldom, 0.095) * (0.38 * trackWet) * (0.18 + 0.82 * sunAng)
-                      + ggxSpecular(Nfilm, V, skyFillL, 0.120) * (0.14 * trackWet);
-
-    float3 sFilmSL   = float3(0.0, 0.0, 0.0);
-    float3 sBeadSL   = float3(0.0, 0.0, 0.0);
-    if (gSceneLightPos.w > 0.1 && gGroundColor.w > 0.01) {
-        float3 toSL  = gSceneLightPos.xyz - worldPos;
-        float  slD   = length(toSL);
-        float  att   = saturate(1.0 - slD / gSceneLightPos.w);
-        att *= att;
-        float3 slDir = toSL / max(slD, 1e-4);
-        sFilmSL = float3(1.0, 0.96, 0.93) * ggxSpecular(Nfilm, V, slDir, rSatin) * att * 0.32 * gGroundColor.w;
-        if (beadAA > 0.01) {
-            sBeadSL = float3(1.0, 0.98, 0.96) * ggxSpecular(Nbead, V, slDir, 0.055) * att * 0.80 * gGroundColor.w;
-        }
-    }
-
-    // 9. Ultra-Delicate Micro-Dew Optical Layer (subtle clear perspiration glints — ZERO heavy black rings!)
-    float  ndvB    = saturate(dot(Nbead, V));
-    float  fresB   = 0.020 + 0.980 * pow(1.0 - ndvB, 4.4);
-    float  rimZone = smoothstep(0.50, 0.94, beadRN);
-    float3 dNB     = Nbead - surfN;
-    // Soft translucent meniscus (0.88 instead of harsh dark circles!) + gentle warm caustic glint
-    float  menisDark = lerp(1.0, 0.88, rimZone * (0.45 + 0.55 * saturate(dot(dNB, Ldom) * 0.85 + 0.35)));
-    float  beadCaust = pow(saturate(-dot(dNB, Ldom) * 0.95 + 0.25), 2.0) * smoothstep(0.18, 0.82, beadH);
-    float  sBeadSun  = ggxSpecular(Nbead, V, Ldom, 0.052) * 0.95 * (0.20 + 0.80 * sunAng)
-                     + ggxSpecular(Nbead, V, Ldom, 0.130) * 0.24 * (0.20 + 0.80 * sunAng);
-    float  sBeadSky  = ggxSpecular(Nbead, V, skyFillL, 0.075) * 0.26 * depthAO * (0.40 + 0.60 * underAO);
-    float  sBeadKey  = ggxSpecular(Nbead, V, camKeyL, 0.062) * 0.20 * depthAO * litAmb;
-
-    if (isHdrRT) {
-        // ---- LIVE GTA VI PRE-DOF LINEAR HDR OUTPUT ----
-        float3 Rfilm    = reflect(-V, Nfilm);
-        float  skyMaskF = smoothstep(-0.32, 0.48, Rfilm.z);
-        // Warm sunlit dermal clearcoat reflection (only 12% subtle sky tint -> preserves warm rosy flush, zero cold cyan wash!)
-        float3 envTintF = lerp(float3(0.72, 0.62, 0.54), lerp(float3(1.05, 0.97, 0.90), skyCol, 0.12), skyMaskF);
-        float  irrLum   = max(irrLumNow, 0.08);
-        // Warm dermal sheen tint (counteracts ACES blue-toe highlight desaturation -> silky warm dewy skin, ZERO chalky/cool oil glaze!)
-        float3 warmSpec = float3(1.12, 0.96, 0.85);
-        // Curved grazing Fresnel + sky-dome hemisphere IBL broken by pores -> visible silky contour glow on cheeks/chest/breasts/back!
-        float  fresRimF = fresF * (0.42 + 0.58 * skyMaskF);
-        float  envSheen = (fresRimF * 0.60 + 0.11 * skyMaskF * (0.48 + 0.52 * ndvF)) * (0.44 + 0.56 * underAO) * (0.54 + 0.56 * microPatch) * (0.60 + 0.40 * poreSpark);
-
-        float3 rawFilmAdd = effIrr * (warmSpec * (sFilmBroad + sFilmTrk)
-                                    + float3(1.06, 0.98, 0.92) * sFilmSpark
-                                    + lerp(float3(1.05, 0.96, 0.89), skyCol, 0.12) * sFilmSky * lightGate
-                                    + envTintF * (envSheen * lightGate)) * (effFilm * sweatEdgeGuard)
-                          + sFilmSL * (irrLum * effFilm * sweatEdgeGuard);
-        // Bounded creamy photographic roll-off -> silky dewy glow on vertical skin AND 0.000% bloom / ZERO baby-oil blobs at 0-deg peaks!
-        float3 linFilmAdd = rawFilmAdd / (1.0 + rawFilmAdd * 0.90);
-        linFilmAdd = min(linFilmAdd, min(effIrr * 0.95 * lightGate, float3(0.62, 0.62, 0.62)));
-
-        // Algebraically exact colored Beer-Lambert flush + wet clearcoat via `Src + Dst * (1 - outA)`:
-        //   minT = min(skinTint.r, g, b), outA = 1 - minT, srcRgb = bgLin * (skinTint - minT) + linFilmAdd
-        //   => GPU produces `bgLin * skinTint + linFilmAdd` with 0 negative values and seamless zone overlap!
-        float  minT     = min(skinTint.r, min(skinTint.g, skinTint.b));
-        float  filmOutA = saturate(1.0 - minT);
-        float3 filmSrc  = bgLin * max(skinTint - minT, 0.0) + linFilmAdd;
-
-        if (beadAA <= 0.01) {
-            return float4(filmSrc, filmOutA);
-        }
-
-        float3 Rbead    = reflect(-V, Nbead);
-        float3 envTintB = lerp(float3(0.36, 0.32, 0.28), lerp(skyCol, float3(0.96, 0.99, 1.02), 0.50), smoothstep(-0.35, 0.45, Rbead.z));
-        float3 rawBead  = specHdrIrr * (float3(1.03, 1.00, 0.98) * (sBeadSun + sBeadKey)
-                                      + lerp(skyCol, float3(1.0, 1.0, 1.0), 0.45) * sBeadSky
-                                      + envTintB * (fresB * 0.58 * (0.65 + 0.35 * underAO))) * sweatEdgeGuard
-                        + sBeadSL * (irrLum * sweatEdgeGuard);
-        float3 linBeadAdd = rawBead / (1.0 + rawBead * 0.45);
-        linBeadAdd = min(linBeadAdd, min(max(realHdrIrr * 1.25, specHdrIrr * 1.35) * lightGate, float3(1.25, 1.25, 1.25)));
-
-        float3 bgBead = bgRefrLin * (skinTint * menisDark) + bgRefrLin * (beadCaust * (0.22 + 0.30 * sunAng));
-        float  a      = saturate(beadAA * 0.82);
-        float  outA   = saturate(1.0 - (1.0 - a) * minT);
-        float3 outRgb = (bgBead + linBeadAdd) * a + filmSrc * (1.0 - a);
-        return float4(outRgb, outA);
-    }
-
-    // ---- OFFLINE TESTBENCH SDR OUTPUT (1:1 Optical Calibration) ----
-    float3 RfilmS   = reflect(-V, Nfilm);
-    float3 envFilmS = sampleEnvReflection(RfilmS, L, skyCol, gndCol, lightInt, sunAng) * depthAO * (0.45 + 0.55 * underAO);
-    float3 linFilmS = (float3(1.04, 0.97, 0.92) * (sFilmBroad + sFilmSpark + sFilmTrk) * lightInt * 1.35
-                     + lerp(skyCol, float3(1.0, 1.0, 1.0), 0.40) * sFilmSky * ambient * 1.25
-                     + envFilmS * (fresF * 0.45 * saturate(ambient + lightInt * 0.55))
-                     + sFilmSL) * (effFilm * sweatEdgeGuard);
-    linFilmS = linFilmS / (1.0 + linFilmS * 0.72);
-
-    if (beadAA <= 0.01) {
-        float3 compF = bgLin * skinTint + linFilmS;
-        float3 srgbF = linearToSrgb(softShoulder(compF));
-        return float4(srgbF, 1.0);
-    }
-
-    float3 RbeadS   = reflect(-V, Nbead);
-    float3 envBeadS = sampleEnvReflection(RbeadS, L, skyCol, gndCol, lightInt, sunAng) * depthAO * (0.50 + 0.50 * underAO);
-    float3 linBeadS = (float3(1.04, 1.01, 0.99) * (sBeadSun * lightInt * 1.35 + sBeadKey * (0.24 + 0.48 * lightInt))
-                     + lerp(skyCol, float3(1.0, 1.0, 1.0), 0.40) * sBeadSky * (ambient * 1.15 + 0.12 * lightInt)
-                     + envBeadS * (fresB * 0.65 * saturate(ambient * 1.15 + lightInt * 0.55))
-                     + sBeadSL) * sweatEdgeGuard;
-
-    float3 bgBeadS = bgRefrLin * (skinTint * menisDark) + bgRefrLin * (beadCaust * (0.24 + 0.34 * sunAng) * max(lightInt, 0.25));
-    float3 compAll = lerp(bgLin * skinTint + linFilmS, bgBeadS + linBeadS, saturate(beadAA * 0.85));
-    return float4(linearToSrgb(softShoulder(compAll)), 1.0);
+    float3 comp = linearToSrgb(softShoulder(bgLin * totalTint));
+    return float4(comp, 1.0);
+#endif
 }
 )HLSL";
 
 inline std::string getFluidHlslV4Source() {
     std::string s;
-    s.reserve(68000);
+    s.reserve(76000);
     s += kFluidHlslV4Part1;
     s += kFluidHlslV4Part2;
     s += kFluidHlslV4Part2B;
@@ -2777,6 +2848,8 @@ inline std::string getFluidHlslV4Source() {
     s += kFluidHlslSweatPart1;
     s += kFluidHlslSweatPart2;
     s += kFluidHlslSweatPart3;
+    s += kFluidHlslSweatPart4;
+    s += kFluidHlslContactAo;
     return s;
 }
 

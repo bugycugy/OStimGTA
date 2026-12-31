@@ -99,7 +99,7 @@ struct OStimConfig {
     int   cumSpurtCount         = 0;      // 0 = Auto (by cumStrength), 1..15 = explicit spurt shots per climax
     float cumDurationSec        = 180.0f; // 30.0 .. 600.0 (drying timer; washed earlier in water)
     bool  enableSweat           = true;   // Continuous sweat & glossy skin wetness driven by arousal/stamina
-    float sweatStrength         = 1.0f;   // 0.0 .. 2.0
+    float sweatStrength         = 2.0f;   // 0.0 .. 3.0 (2.0 = default glossy sheen; 0.0 = off, 3.0 = heavy wet shine & beads)
     bool  enableBlush           = true;   // Dynamic facial blush overlay peaking at climax/afterglow
     float blushStrength         = 1.0f;   // 0.0 .. 2.0
     bool  enableInflation       = false;  // Smooth CrExpressions belly morph inflation on internal climaxes (off by default)
@@ -780,7 +780,7 @@ struct OStimConfig {
                 else if (key == "CUMSPURTCOUNT")        cumSpurtCount        = parseInt(val, cumSpurtCount, 0, 15);
                 else if (key == "CUMDURATIONSEC")       cumDurationSec       = parseFloat(val, cumDurationSec, 30.0f, 600.0f);
                 else if (key == "ENABLESWEAT")          enableSweat          = parseBool(val, enableSweat);
-                else if (key == "SWEATSTRENGTH")        sweatStrength        = parseFloat(val, sweatStrength, 0.0f, 2.0f);
+                else if (key == "SWEATSTRENGTH")        sweatStrength        = parseFloat(val, sweatStrength, 0.0f, 3.0f);
                 else if (key == "ENABLEBLUSH")          enableBlush          = parseBool(val, enableBlush);
                 else if (key == "BLUSHSTRENGTH")        blushStrength        = parseFloat(val, blushStrength, 0.0f, 2.0f);
                 else if (key == "ENABLEINFLATION")      enableInflation      = parseBool(val, enableInflation);
@@ -993,7 +993,7 @@ struct OStimConfig {
         std::snprintf(fbuf, sizeof(fbuf), "%.1f", std::clamp(cumDurationSec, 30.0f, 600.0f));
         f << "cumDurationSec="   << fbuf << "\n";
         f << "enableSweat="      << bstr(enableSweat)      << "\n";
-        std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(sweatStrength, 0.0f, 2.0f));
+        std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(sweatStrength, 0.0f, 3.0f));
         f << "sweatStrength="    << fbuf << "\n";
         f << "enableBlush="      << bstr(enableBlush)      << "\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(blushStrength, 0.0f, 2.0f));

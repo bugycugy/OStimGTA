@@ -1734,7 +1734,7 @@ private:
             {Str::SetRedressOnEnd,     SettingKind::Bool,        &OStimConfig::redressOnEnd,            nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetNoDirt,           SettingKind::Bool,        &OStimConfig::noDirt,                  nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetSweat,            SettingKind::Bool,        &OStimConfig::enableSweat,             nullptr, 0.0f, 0.0f, 0.0f},
-            {Str::SetSweatStrength,    SettingKind::FloatMult,   nullptr, &OStimConfig::sweatStrength,           0.0f,  2.0f, 0.1f},
+            {Str::SetSweatStrength,    SettingKind::FloatMult,   nullptr, &OStimConfig::sweatStrength,           0.0f,  3.0f, 0.1f},
             {Str::SetBlush,            SettingKind::Bool,        &OStimConfig::enableBlush,             nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetBlushStrength,    SettingKind::FloatMult,   nullptr, &OStimConfig::blushStrength,           0.0f,  2.0f, 0.1f},
         };
