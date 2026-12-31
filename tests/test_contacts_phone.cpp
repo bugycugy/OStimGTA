@@ -167,19 +167,38 @@ void testConfigPersistence() {
 
     // Defaults check
     OStimConfig cfg{};
+    CHECK(cfg.showKeyHints == 1);
     CHECK(cfg.showInstantInvitePrompt == true);
     CHECK(cfg.instantInvitePromptAction == 0);
     CHECK(std::strcmp(native_prompt::presetIniToken(cfg.instantInvitePromptAction), "DPAD_RIGHT") == 0);
 
-    // Mutate settings, save, reload
+    // Mutate settings, save, reload (incl. 3-state showKeyHints = full)
+    cfg.showKeyHints              = 2;  // Full
     cfg.showInstantInvitePrompt   = false;
     cfg.instantInvitePromptAction = 2;  // RB / Q
     CHECK(cfg.saveToIni(ini));
 
     OStimConfig loaded{};
     CHECK(loaded.loadFromIni(dir));
+    CHECK(loaded.showKeyHints == 2);
     CHECK(loaded.showInstantInvitePrompt == false);
     CHECK(loaded.instantInvitePromptAction == 2);
+
+    // Legacy INI compatibility for showKeyHints ("true" -> Compact 1, "false" -> Off 0)
+    {
+        std::ofstream lf(ini, std::ios::trunc);
+        lf << "[HUD]\nshowKeyHints=false\n";
+    }
+    OStimConfig legacyOff{};
+    CHECK(legacyOff.loadFromIni(dir));
+    CHECK(legacyOff.showKeyHints == 0);
+    {
+        std::ofstream lf(ini, std::ios::trunc);
+        lf << "[HUD]\nshowKeyHints=true\n";
+    }
+    OStimConfig legacyTrue{};
+    CHECK(legacyTrue.loadFromIni(dir));
+    CHECK(legacyTrue.showKeyHints == 1);
 
     // Token parser edge cases (case-insensitive, aliases, numeric index, invalid fallback)
     CHECK(native_prompt::presetCount() == 5);
@@ -438,7 +457,6 @@ void testCompanionInfoSnapshot() {
     ci.distMeters  = 2.5f;
     CHECK(ci.active && ci.contactId == 7u && ci.displayName == "Sofia Morales");
 }
-
 
 // ============================================================================
 //  6. Tribute Phone Icon BC7/PNG Payload, DStorage Request & RDS5/ETPF Parser

@@ -2066,6 +2066,29 @@ public:
         return true;
     }
 
+    // Returns a bitmask of phys::CumZone indices currently carrying visible OCum deposits on `ped`.
+    uint32_t getActiveFluidZoneMask(Ped ped) const {
+        if (!ped.valid()) return 0u;
+        std::lock_guard<std::mutex> lk(fluidMtx_);
+        auto it = records_.find(pedKey(ped));
+        if (it == records_.end()) return 0u;
+        const PedPhysRecord& rec = it->second;
+        uint32_t mask = 0u;
+        constexpr size_t kZones = static_cast<size_t>(phys::CumZone::COUNT);
+        for (size_t zi = 0; zi < kZones && zi < 32u; ++zi) {
+            if (rec.cum.zones[zi].intensity > 0.01f) {
+                mask |= (1u << zi);
+            }
+        }
+        const uint32_t kLeftThighMask  = (1u << static_cast<uint32_t>(phys::CumZone::Thighs)) |
+                                         (1u << static_cast<uint32_t>(phys::CumZone::LeftThighOuter));
+        const uint32_t kRightThighMask = (1u << static_cast<uint32_t>(phys::CumZone::RightThigh)) |
+                                         (1u << static_cast<uint32_t>(phys::CumZone::RightThighOuter));
+        if (mask & kLeftThighMask)  mask |= kLeftThighMask;
+        if (mask & kRightThighMask) mask |= kRightThighMask;
+        return mask;
+    }
+
     // Removes marks from one area only (inner + outer thigh are cleared together).
     void clearManualZone(Ped ped, phys::CumZone zone) {
         std::lock_guard<std::mutex> lk(fluidMtx_);

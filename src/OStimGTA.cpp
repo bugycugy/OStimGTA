@@ -324,12 +324,14 @@ static void ensureDirRecursive(const std::string& dir) {
 }
 
 static void setBanner(const std::string& msg, ULONGLONG durationMs = 3500ULL, bool alsoNotify = false) {
+    const bool overlayActive = g_thread.isActive() || g_ui.isMenuOpen();
+    if (alsoNotify && !overlayActive && !msg.empty()) {
+        showNotification(msg.c_str());
+        return;
+    }
     g_statusBanner        = msg;
     g_statusBannerUntilMs = GetTickCount64() + durationMs;
     g_viewDirty           = true;
-    if (alsoNotify && !msg.empty()) {
-        showNotification(msg.c_str());
-    }
 }
 
 static std::string translateFurnitureTypeLoc(const std::string& fType) {
@@ -339,10 +341,8 @@ static std::string translateFurnitureTypeLoc(const std::string& fType) {
 }
 
 static std::atomic<bool>      g_searchMenuOpen{false};
-static std::atomic<bool>      g_settingsMenuOpen{false};
-static std::atomic<bool>      g_appearanceMenuOpen{false};
-static std::atomic<bool>      g_actorsMenuOpen{false};
-static std::atomic<bool>      g_photoStudioMenuOpen{false};
+static std::atomic<bool>      g_qeMenuOpen{false};
+static std::atomic<bool>      g_delMenuOpen{false};
 
 // ============================================================================
 //  Custom Key Predicate for Persistent IAT Filter
@@ -397,25 +397,11 @@ static bool kbFilterCustomPred(int vk) {
                 return true;
             }
         }
-        if (g_settingsMenuOpen.load(std::memory_order_relaxed)) {
-            if (vk == 'Q' || vk == 'E') {
-                return true;
-            }
+        if (g_qeMenuOpen.load(std::memory_order_relaxed) && (vk == 'Q' || vk == 'E')) {
+            return true;
         }
-        if (g_appearanceMenuOpen.load(std::memory_order_relaxed)) {
-            if (vk == 'Q' || vk == 'E') {
-                return true;
-            }
-        }
-        if (g_actorsMenuOpen.load(std::memory_order_relaxed)) {
-            if (vk == 'Q' || vk == 'E') {
-                return true;
-            }
-        }
-        if (g_photoStudioMenuOpen.load(std::memory_order_relaxed)) {
-            if (vk == 'Q' || vk == 'E') {
-                return true;
-            }
+        if (g_delMenuOpen.load(std::memory_order_relaxed) && vk == VK_DELETE) {
+            return true;
         }
     }
     return false;
@@ -424,15 +410,37 @@ static bool kbFilterCustomPred(int vk) {
 static std::atomic<int>       g_menuOpenEnvState{-1};
 static std::atomic<ULONGLONG> g_menuClosedAtMs{0};
 
+static bool panelUsesQE(ui::UiPanel p) {
+    return p == ui::UiPanel::SCENE_MENU ||
+           p == ui::UiPanel::SEARCH_MENU ||
+           p == ui::UiPanel::SETTINGS_MENU ||
+           p == ui::UiPanel::APPEARANCE_MENU ||
+           p == ui::UiPanel::BODY_MORPH_MENU ||
+           p == ui::UiPanel::ACTORS_MENU ||
+           p == ui::UiPanel::PHOTO_STUDIO_MENU ||
+           p == ui::UiPanel::WARDROBE_MENU ||
+           p == ui::UiPanel::FLUIDS_MENU ||
+           p == ui::UiPanel::ALIGN_MENU ||
+           p == ui::UiPanel::SEQUENCES_MENU;
+}
+
+static bool panelUsesDel(ui::UiPanel p) {
+    return p == ui::UiPanel::SEARCH_MENU ||
+           p == ui::UiPanel::SETTINGS_MENU ||
+           p == ui::UiPanel::ACTORS_MENU ||
+           p == ui::UiPanel::APPEARANCE_MENU ||
+           p == ui::UiPanel::WARDROBE_MENU ||
+           p == ui::UiPanel::FLUIDS_MENU ||
+           p == ui::UiPanel::SEQUENCES_MENU;
+}
+
 static void syncKbFilterMode() {
     const ui::UiPanel curPanel = g_ui.currentPanel();
     const bool menuOpen = g_ui.isMenuOpen();
     const bool textInput = menuOpen && g_ui.isTextInputActive();
     g_searchMenuOpen.store(curPanel == ui::UiPanel::SEARCH_MENU, std::memory_order_relaxed);
-    g_settingsMenuOpen.store(curPanel == ui::UiPanel::SETTINGS_MENU, std::memory_order_relaxed);
-    g_appearanceMenuOpen.store(curPanel == ui::UiPanel::APPEARANCE_MENU, std::memory_order_relaxed);
-    g_actorsMenuOpen.store(curPanel == ui::UiPanel::ACTORS_MENU, std::memory_order_relaxed);
-    g_photoStudioMenuOpen.store(curPanel == ui::UiPanel::PHOTO_STUDIO_MENU, std::memory_order_relaxed);
+    g_qeMenuOpen.store(panelUsesQE(curPanel), std::memory_order_relaxed);
+    g_delMenuOpen.store(panelUsesDel(curPanel), std::memory_order_relaxed);
     hooks::kb_filter::FilterMode mode = hooks::kb_filter::FilterMode::None;
     const bool blindNav = g_ui.isBlindSceneNavActive();
     if (menuOpen || blindNav) {
@@ -4153,7 +4161,7 @@ static void processUiCommands() {
                 // HUD
                 g_cfg.showExcitementBars          = p.showExcitementBars;
                 g_cfg.matchBarColorToGender       = p.matchBarColorToGender;
-                g_cfg.showKeyHints                = p.showKeyHints;
+                g_cfg.showKeyHints                = std::clamp(p.showKeyHints, 0, 2);
                 g_cfg.showInstantInvitePrompt     = p.showInstantInvitePrompt;
                 g_cfg.instantInvitePromptAction   = native_prompt::clampPresetIndex(p.instantInvitePromptAction);
 
@@ -5281,6 +5289,7 @@ static void publishUiViewState() {
                 readBodyMorphs(g_thread.actors()[i].ped, hv.bodyMorphs);
                 skel::setActorBreastLift(static_cast<int>(i), hv.bodyMorphs[kBreastLiftChannelIdx]);
                 queryPedSlotMasks(g_thread.actors()[i].ped, hv.wornSlotMask, hv.strippedSlotMask);
+                hv.activeFluidZoneMask = g_phys.getActiveFluidZoneMask(g_thread.actors()[i].ped);
                 skel::setActorMorphInputs(static_cast<int>(i), hv.bodyMorphs, hv.wornSlotMask);
             }
             v.actors.push_back(std::move(hv));
@@ -7254,11 +7263,7 @@ static void scriptMainImpl() {
                     cam_hook::g_camHook.fcOutFov.load(std::memory_order_relaxed),
                     cam_hook::g_camHook.fcOutRoll.load(std::memory_order_relaxed));
             }
-            const bool allowQE = !menuOpen || (curPanel != ui::UiPanel::SEARCH_MENU &&
-                                               curPanel != ui::UiPanel::SETTINGS_MENU &&
-                                               curPanel != ui::UiPanel::APPEARANCE_MENU &&
-                                               curPanel != ui::UiPanel::ACTORS_MENU &&
-                                               curPanel != ui::UiPanel::PHOTO_STUDIO_MENU);
+            const bool allowQE = !menuOpen || !panelUsesQE(curPanel);
             g_freeCam.tick(dtSec, camCenter, /*allowLookInput=*/true,
                            /*allowMoveInput=*/!typingOrRebind,
                            /*allowArrowLook=*/!menuOpen, allowQE, camHookActive,

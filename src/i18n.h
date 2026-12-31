@@ -775,6 +775,314 @@ enum class Str : uint16_t {
     PhoneStatusActive,
     PhoneStatusSaved,
 
+    // ---- UI/UX Overhaul (v5.9: Categories, Tabs, Confirmations & Full 12-Lang Coverage) ----
+    HintsCompact,
+    HintsFull,
+    HudHideUi,
+    HudPhoto,
+    HudLight,
+    HudRoles,
+    KbHideAllUi,
+    KbPhotoMode,
+    KbAutoLight,
+    HudCompactPhotoFmt,
+    HudCompactFreeCamPad,
+    HudCompactFreeCamFmt,
+    HudCompactCineFmt,
+    HudCompactPovFmt,
+    HudCompactNormalPadFmt,
+    HudCompactNormalFmt,
+    HudCompactEdgingFmt,
+    HudFullPhotoFmt,
+    HudFullFreeCamPad,
+    HudFullFreeCamFmt,
+    HudFullCineFmt,
+    HudFullPovFmt,
+    HudFullCamFmt,
+    HudFullNormalPadFmt,
+    HudRecArmed,
+    HudSeqPrefix,
+    HudClimaxTag,
+
+    QuickAlignHoldFmt,
+    QuickAlignToggleFmt,
+
+    StartCastPreset,
+    NoPresets,
+
+    SceneTabScene,
+    SceneTabActors,
+    SceneTabCamera,
+    SceneWardrobe,
+    SceneFluids,
+    ScenePhotoDof,
+    SceneStudioLight,
+    SceneSettingsCtrl,
+    SceneFooterCompactFmt,
+    SceneFooterTabFmt,
+
+    SettingsCatWorld,
+    SettingsCatPhysics,
+    SettingsCatClothing,
+    SettingsCatOrgasm,
+    SettingsCatPhysiology,
+    SettingsCatAutoMode,
+    SettingsCatAudioFacial,
+    SettingsCatCameraHud,
+    SettingsCatControls,
+    SettingsSubSkinBody,
+    SettingsSubOCum,
+    SettingsSubOCumLook,
+    SettingsSubAudio,
+    SettingsSubFacial,
+    SettingsSubCamera,
+    SettingsSubHud,
+    SettingsSubLightDof,
+    SettingsSubKeyboard,
+    SettingsSubGamepad,
+    SettingsAutoSaveSub,
+    SettingsCatFooter,
+    SettingsDetailFooter,
+    SettingsDetailSubTabFooter,
+    ConfirmEnterAgain,
+    ConfirmDelAgain,
+    SetAutoLightMode,
+    SetAutoLightPreset,
+    SetAutoLightIntensity,
+    SetAutoLightRange,
+    SetAutoLightRim,
+    SetAutoLightFill,
+    SetDofEnabled,
+    SetDofAutoFocus,
+    SetDofStrength,
+    SetDofDirector,
+    SetPhotoRollStep,
+    VoiceDefault,
+    VoiceDefaultNoPacks,
+    VoiceRandom,
+
+    AppTabAnatomy,
+    AppTabMorphs,
+    AppTabPresets,
+    AppMorphGroupLabel,
+    AppMorphResetAll,
+    AppMorphFooter,
+    AppPresetsFooter,
+    AppPresetApply,
+    PlayerLabel,
+    MorphGrpBasic,
+    MorphGrpBreasts,
+    MorphGrpHipsButt,
+    MorphGrpBellyWaist,
+    MorphGrpLegs,
+    MorphGrpArms,
+    MorphGrpBackNeck,
+    MorphBreastSize,
+    MorphBreastHeight,
+    MorphBreastLift,
+    MorphHipWidth,
+    MorphButtSize,
+    MorphWaist,
+    MorphBellyFat,
+    MorphBreastSpacing,
+    MorphBreastRoundness,
+    MorphCleavage,
+    MorphChestHeight,
+    MorphChestFat,
+    MorphChestMuscle,
+    MorphHipHeight,
+    MorphHipFat,
+    MorphHipMuscle,
+    MorphButtFat,
+    MorphButtMuscle,
+    MorphBellyRoundness,
+    MorphBellyMuscle,
+    MorphLoveHandlesMuscle,
+    MorphThighFat,
+    MorphThighMuscle,
+    MorphCalfFat,
+    MorphCalfMuscle,
+    MorphShoulderFat,
+    MorphShoulderMuscle,
+    MorphUpperArmFat,
+    MorphUpperArmMuscle,
+    MorphBiceps,
+    MorphTriceps,
+    MorphForearmFat,
+    MorphForearmMuscle,
+    MorphBackFat,
+    MorphBackMuscle,
+    MorphNeckFat,
+    MorphNeckMuscle,
+
+    ActorsTabInScene,
+    ActorsTabSaved,
+    ActorsTabCasts,
+    ActorsCastPreset,
+    ActorsLoadCast,
+    ActorsStartCast,
+    ActorsSaveCast,
+    ActorsRenameCast,
+    ActorsDeleteCast,
+    ActorsGenderRow,
+    ActorsReplaceTargetFmt,
+    ActorsEmptyCastsHint,
+    ActorsEmptySavedHint,
+    ActorsVoiceDefaultFmt,
+    ActorsVoiceMuted,
+    ActorsVoiceCustomFmt,
+    ActorsErectAuto,
+    ActorsErectOn,
+    ActorsErectOff,
+    ActorsDescCastPreset,
+    ActorsDescLoadCast,
+    ActorsDescStartCast,
+    ActorsDescSaveCast,
+    ActorsDescRenameCast,
+    ActorsDescDeleteCast,
+    ActorsDescVoiceVol,
+    ActorsDescErection,
+    ActorsDescGender,
+
+    SearchQueueTitleDraft,
+    SearchQueueTitleEdit,
+    SearchQueueSubFmt,
+    SearchQueueEmptySub,
+    SearchQueueFooterFmt,
+    SearchModeAllCasts,
+    SearchModeLockedFmt,
+    SearchFilterPackPrefix,
+    SearchFilterStagePrefix,
+
+    AlignBreadcrumb,
+    AlignFooterQE,
+
+    PhotoTitle,
+    PhotoTabPhoto,
+    PhotoTabLight,
+    PhotoSubLive,
+    PhotoSubFrozen,
+    PhotoSubPhotoFmt,
+    PhotoSubLightFmt,
+    PhotoOutdoor,
+    PhotoInterior,
+    PhotoFreeze,
+    PhotoFrameStep,
+    PhotoFreezeFirst,
+    PhotoRoll,
+    PhotoDof,
+    PhotoDofAuto,
+    PhotoFocusDist,
+    PhotoAutoPrefix,
+    PhotoDofBlur,
+    PhotoDofCine,
+    PhotoActorFacial,
+    PhotoFacialExpr,
+    PhotoResetRollFacial,
+    LightModeOff,
+    LightModeAuto,
+    LightModeOn,
+    LightPresetNeutral,
+    LightPresetSunset,
+    LightPresetNeon,
+    LightPresetMoon,
+    LightPresetCandle,
+    LightCustomSlot,
+    LightPlaceCam,
+    LightSnapFaceCenter,
+    LightSnapVal,
+    LightSlotColor,
+    LightBrightRange,
+    LightResetCustom,
+    FacialAuto,
+    FacialNeutral,
+    FacialPleasure,
+    FacialIntense,
+    FacialClimax,
+    FacialAhegao,
+    FacialAfterglow,
+    FacialKiss,
+    FacialOpenMouth,
+    FacialShy,
+    FacialSmile,
+    PhotoFooter,
+
+    SeqTitle,
+    SeqSubIdle,
+    SeqSubPlayingFmt,
+    SeqSubPausedFmt,
+    SeqRecordStop,
+    SeqRecordStart,
+    SeqNeedScene,
+    SeqRecArmed,
+    SeqDraftRow,
+    SeqBuildQueue,
+    SeqPickBadge,
+    SeqPause,
+    SeqResume,
+    SeqStepRow,
+    SeqDurScale,
+    SeqRepeat,
+    SeqStopKeepScene,
+    SeqReloadFiles,
+    SeqStepsShort,
+    SeqEventsShort,
+    SeqMissingScenes,
+    SeqEmptyList,
+    SeqFooterMain,
+    SeqBuilderTitle,
+    SeqStepsTitleFmt,
+    SeqReadOnly,
+    SeqAddFromCatalog,
+    SeqSaveAndPlay,
+    SeqSaveQueue,
+    SeqLoopQueue,
+    SeqPlaySeq,
+    SeqLoopSaved,
+    SeqScaleAll,
+    SeqOnePass,
+    SeqEmptyQueue,
+    SeqFooterEdit,
+
+    WardrobeTitle,
+    WardrobeBreadcrumb,
+    WardrobeTabSlots,
+    WardrobeTabPresets,
+    WardrobeWornStrip,
+    WardrobeStrippedWear,
+    WardrobeNotWorn,
+    WardrobeSavePreset,
+    WardrobeSlotsCountFmt,
+    WardrobeSlotsDelFmt,
+    WardrobeFooter,
+
+    FluidsTitle,
+    FluidsBreadcrumb,
+    FluidsAmount,
+    FluidsAmtLight,
+    FluidsAmtMedium,
+    FluidsAmtHeavy,
+    FluidsClearActor,
+    FluidsClearAll,
+    FluidsRowHint,
+    FluidsFooter,
+    FluidFace,
+    FluidHair,
+    FluidNeck,
+    FluidChest,
+    FluidBelly,
+    FluidLowerBelly,
+    FluidBack,
+    FluidButtocks,
+    FluidLeftShoulder,
+    FluidRightShoulder,
+    FluidLeftArm,
+    FluidRightArm,
+    FluidLeftThigh,
+    FluidRightThigh,
+    FluidLeftCalf,
+    FluidRightCalf,
+
     COUNT
 };
 
@@ -2330,18 +2638,18 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "已将外观应用到 %d 名角色",
      "已將外觀套用到 %d 名角色"},
     /* AppFooter */
-    {"Q/E Character   ◄/► Change   Enter Apply   Esc Back",
-     "Q/E Perso   ◄/► Changer   Entrée Appliquer   Échap Retour",
-     "Q/E Charakter   ◄/► Ändern   Enter Anwenden   Esc Zurück",
-     "Q/E Personaggio   ◄/► Cambia   Invio Applica   Esc Indietro",
-     "Q/E Personaje   ◄/► Cambiar   Enter Aplicar   Esc Volver",
-     "Q/E Personagem   ◄/► Alterar   Enter Aplicar   Esc Volver",
-     "Q/E Postać   ◄/► Zmień   Enter Zastosuj   Esc Wróć",
-     "Q/E Персонаж   ◄/► Изменить   Enter Применить   Esc Назад",
-     "Q/E 캐릭터   ◄/► 변경   Enter 적용   Esc 뒤로",
-     "Q/E キャラ   ◄/► 変更   Enter 適用   Esc 戻る",
-     "Q/E 切换角色   ◄/► 更改   Enter 应用   Esc 返回",
-     "Q/E 切換角色   ◄/► 變更   Enter 套用   Esc 返回"},
+    {"Q/E Tab   ◄/► Change   Enter Apply   Esc Back",
+     "Q/E Onglet   ◄/► Changer   Entrée Appliquer   Échap Retour",
+     "Q/E Tab   ◄/► Ändern   Enter Anwenden   Esc Zurück",
+     "Q/E Scheda   ◄/► Cambia   Invio Applica   Esc Indietro",
+     "Q/E Pestaña   ◄/► Cambiar   Enter Aplicar   Esc Volver",
+     "Q/E Aba   ◄/► Alterar   Enter Aplicar   Esc Volver",
+     "Q/E Karta   ◄/► Zmień   Enter Zastosuj   Esc Wróć",
+     "Q/E Вкладка   ◄/► Изменить   Enter Применить   Esc Назад",
+     "Q/E 탭   ◄/► 변경   Enter 적용   Esc 뒤로",
+     "Q/E タブ   ◄/► 変更   Enter 適用   Esc 戻る",
+     "Q/E 标签   ◄/► 更改   Enter 应用   Esc 返回",
+     "Q/E 分頁   ◄/► 變更   Enter 套用   Esc 返回"},
 
     /* StartSavedChars */
     {"Saved Characters",
@@ -2734,31 +3042,31 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "已达到场景最大角色数 (8 人)。",
      "已達到場景最大角色數 (8 人)。"},
     /* ActorsFooterInScene */
-    {"Q/E Actor   ◄/► Select   Enter Action   Esc Back",
-     "Q/E Acteur   ◄/► Choisir   Entrée Action   Échap Retour",
-     "Q/E Akteur   ◄/► Wählen   Enter Aktion   Esc Zurück",
-     "Q/E Attore   ◄/► Scegli   Invio Azione   Esc Indietro",
-     "Q/E Actor   ◄/► Elegir   Enter Acción   Esc Volver",
-     "Q/E Ator   ◄/► Escolher   Enter Ação   Esc Voltar",
-     "Q/E Postać   ◄/► Wybierz   Enter Akcja   Esc Wróć",
-     "Q/E Актёр   ◄/► Выбор   Enter Действие   Esc Назад",
-     "Q/E 배우   ◄/► 선택   Enter 실행   Esc 뒤로",
-     "Q/E アクター   ◄/► 選択   Enter 実行   Esc 戻る",
-     "Q/E 切换角色   ◄/► 选择   Enter 执行   Esc 返回",
-     "Q/E 切換角色   ◄/► 選擇   Enter 執行   Esc 返回"},
+    {"Q/E Tab   ◄/► Select   Enter Action   Del Delete   Esc Back",
+     "Q/E Onglet   ◄/► Choisir   Entrée Action   Suppr Suppr.   Échap Retour",
+     "Q/E Tab   ◄/► Wählen   Enter Aktion   Entf Löschen   Esc Zurück",
+     "Q/E Scheda   ◄/► Scegli   Invio Azione   Canc Elimina   Esc Indietro",
+     "Q/E Pestaña   ◄/► Elegir   Enter Acción   Supr Borrar   Esc Volver",
+     "Q/E Aba   ◄/► Escolher   Enter Ação   Del Apagar   Esc Voltar",
+     "Q/E Karta   ◄/► Wybierz   Enter Akcja   Del Usuń   Esc Wróć",
+     "Q/E Вкладка   ◄/► Выбор   Enter Действие   Del Удалить   Esc Назад",
+     "Q/E 탭   ◄/► 선택   Enter 실행   Del 삭제   Esc 뒤로",
+     "Q/E タブ   ◄/► 選択   Enter 実行   Del 削除   Esc 戻る",
+     "Q/E 标签   ◄/► 选择   Enter 执行   Del 删除   Esc 返回",
+     "Q/E 分頁   ◄/► 選擇   Enter 執行   Del 刪除   Esc 返回"},
     /* ActorsFooterIdle */
-    {"◄/► Select   Enter Action   Esc Back",
-     "◄/► Choisir   Entrée Action   Échap Retour",
-     "◄/► Wählen   Enter Aktion   Esc Zurück",
-     "◄/► Scegli   Invio Azione   Esc Indietro",
-     "◄/► Elegir   Enter Acción   Esc Volver",
-     "◄/► Escolher   Enter Ação   Esc Voltar",
-     "◄/► Wybierz   Enter Akcja   Esc Wróć",
-     "◄/► Выбор   Enter Действие   Esc Назад",
-     "◄/► 선택   Enter 실행   Esc 뒤로",
-     "◄/► 選択   Enter 実行   Esc 戻る",
-     "◄/► 选择   Enter 执行   Esc 返回",
-     "◄/► 選擇   Enter 執行   Esc 返回"},
+    {"Q/E Tab   ◄/► Select   Enter Action   Del Delete   Esc Back",
+     "Q/E Onglet   ◄/► Choisir   Entrée Action   Suppr Suppr.   Échap Retour",
+     "Q/E Tab   ◄/► Wählen   Enter Aktion   Entf Löschen   Esc Zurück",
+     "Q/E Scheda   ◄/► Scegli   Invio Azione   Canc Elimina   Esc Indietro",
+     "Q/E Pestaña   ◄/► Elegir   Enter Acción   Supr Borrar   Esc Volver",
+     "Q/E Aba   ◄/► Escolher   Enter Ação   Del Apagar   Esc Voltar",
+     "Q/E Karta   ◄/► Wybierz   Enter Akcja   Del Usuń   Esc Wróć",
+     "Q/E Вкладка   ◄/► Выбор   Enter Действие   Del Удалить   Esc Назад",
+     "Q/E 탭   ◄/► 선택   Enter 실행   Del 삭제   Esc 뒤로",
+     "Q/E タブ   ◄/► 選択   Enter 実行   Del 削除   Esc 戻る",
+     "Q/E 标签   ◄/► 选择   Enter 执行   Del 删除   Esc 返回",
+     "Q/E 分頁   ◄/► 選擇   Enter 執行   Del 刪除   Esc 返回"},
     /* ActorsFooterRename */
     {"Type name   Enter Save   Backspace Delete   Esc Cancel",
      "Tapez le nom   Entrée Sauver   Retour Effacer   Échap Annuler",
@@ -4011,6 +4319,1037 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "保存済み連絡先",
      "已保存联系人",
      "已儲存聯絡人"},
+
+    // ---- UI/UX Overhaul (v5.9) ----
+    /* HintsCompact */
+    {"Compact", "Compact", "Kompakt", "Compatto", "Compacto", "Compacto", "Kompakt", "Компакт", "간소화", "コンパクト", "精简", "精簡"},
+    /* HintsFull */
+    {"Full", "Complet", "Voll", "Completo", "Completo", "Completo", "Pełny", "Полный", "전체", "フル", "完整", "完整"},
+    /* HudHideUi */
+    {"Hide UI", "Masq. UI", "UI aus", "Nascondi UI", "Ocultar UI", "Ocultar UI", "Ukryj UI", "Скрыть UI", "UI 숨김", "UI非表示", "隐藏UI", "隱藏UI"},
+    /* HudPhoto */
+    {"Photo", "Photo", "Foto", "Foto", "Foto", "Foto", "Foto", "Фото", "포토", "フォト", "拍照", "拍照"},
+    /* HudLight */
+    {"Light", "Lumière", "Licht", "Luce", "Luz", "Luz", "Światło", "Свет", "조명", "ライト", "灯光", "燈光"},
+    /* HudRoles */
+    {"Roles", "Rôles", "Rollen", "Ruoli", "Roles", "Papéis", "Role", "Роли", "역할", "役割", "角色", "角色"},
+    /* KbHideAllUi */
+    {"Hide All UI", "Masquer tout UI", "Alles UI aus", "Nascondi tutto UI", "Ocultar todo UI", "Ocultar toda UI", "Ukryj cały UI", "Скрыть весь UI", "모든 UI 숨기기", "全UI非表示", "隐藏全部UI", "隱藏全部UI"},
+    /* KbPhotoMode */
+    {"PhotoMode (Freeze-Frame)", "Mode Photo (Arrêt)", "Fotomodus (Standbild)", "Modalità Foto (Fermo)", "Modo Foto (Pausa)", "Modo Foto (Congelar)", "Tryb Foto (Stop-klatka)", "Фоторежим (Стоп-кадр)", "포토 모드 (정지 화면)", "フォトモード (静止)", "拍照模式 (定格)", "拍照模式 (定格)"},
+    /* KbAutoLight */
+    {"AutoLight / Studio", "AutoLight / Studio", "AutoLight / Studio", "AutoLight / Studio", "AutoLight / Estudio", "AutoLight / Estúdio", "AutoLight / Studio", "Авто-свет / Студия", "자동 조명 / 스튜디오", "オートライト / スタジオ", "自动补光 / 影棚", "自動補光 / 影棚"},
+    /* HudCompactPhotoFmt */
+    {"FREEZE:  [,/.] ±0.05s  [N/M] Roll  [%s] Hide UI  [%s] Resume",
+     "ARRÊT :  [,/.] ±0.05s  [N/M] Incl.  [%s] Masq. UI  [%s] Reprendre",
+     "STOPP:  [,/.] ±0.05s  [N/M] Neig.  [%s] UI aus  [%s] Weiter",
+     "FERMO:  [,/.] ±0.05s  [N/M] Roll  [%s] Nasc. UI  [%s] Riprendi",
+     "PAUSA:  [,/.] ±0.05s  [N/M] Giro  [%s] Ocultar  [%s] Seguir",
+     "PAUSA:  [,/.] ±0.05s  [N/M] Giro  [%s] Ocultar  [%s] Retomar",
+     "PAUZA:  [,/.] ±0.05s  [N/M] Kąt  [%s] Ukryj UI  [%s] Wznów",
+     "СТОП-КАДР:  [,/.] ±0.05с  [N/M] Крен  [%s] Скрыть UI  [%s] Продолжить",
+     "정지:  [,/.] ±0.05초  [N/M] 기울기  [%s] UI 숨김  [%s] 재개",
+     "静止:  [,/.] ±0.05秒  [N/M] 傾き  [%s] UI非表示  [%s] 再開",
+     "定格:  [,/.] ±0.05秒  [N/M] 倾角  [%s] 隐藏UI  [%s] 继续",
+     "定格:  [,/.] ±0.05秒  [N/M] 傾角  [%s] 隱藏UI  [%s] 繼續"},
+    /* HudCompactFreeCamPad */
+    {"FreeCam:  [LS] Move  [RS] Look  [LT/RT] Z  [Y] Orbit  [B/RB] Exit",
+     "FreeCam :  [LS] Dépl.  [RS] Vue  [LT/RT] Z  [Y] Orbite  [B/RB] Quitter",
+     "FreeCam:  [LS] Bew.  [RS] Blick  [LT/RT] Z  [Y] Orbit  [B/RB] Ende",
+     "FreeCam:  [LS] Muovi  [RS] Vista  [LT/RT] Z  [Y] Orbita  [B/RB] Esci",
+     "FreeCam:  [LS] Mover  [RS] Ver  [LT/RT] Z  [Y] Órbita  [B/RB] Salir",
+     "FreeCam:  [LS] Mover  [RS] Olhar  [LT/RT] Z  [Y] Órbita  [B/RB] Sair",
+     "FreeCam:  [LS] Ruch  [RS] Widok  [LT/RT] Z  [Y] Orbit  [B/RB] Wyjdź",
+     "FreeCam:  [LS] Полёт  [RS] Обзор  [LT/RT] Z  [Y] Орбита  [B/RB] Выход",
+     "FreeCam:  [LS] 이동  [RS] 시점  [LT/RT] Z  [Y] 궤도  [B/RB] 종료",
+     "FreeCam:  [LS] 移動  [RS] 視点  [LT/RT] Z  [Y] 軌道  [B/RB] 終了",
+     "自由镜头:  [LS] 移动  [RS] 视角  [LT/RT] 高度  [Y] 环绕  [B/RB] 退出",
+     "自由鏡頭:  [LS] 移動  [RS] 視角  [LT/RT] 高度  [Y] 環繞  [B/RB] 退出"},
+    /* HudCompactFreeCamFmt */
+    {"FreeCam:  [WASD/QE] Move  [Tab] Orbit  [Wheel] Zoom  [%s] Photo  [%s] Exit",
+     "FreeCam :  [WASD/QE] Dépl.  [Tab] Orbite  [Mol.] Zoom  [%s] Photo  [%s] Quitter",
+     "FreeCam:  [WASD/QE] Bew.  [Tab] Orbit  [Rad] Zoom  [%s] Foto  [%s] Ende",
+     "FreeCam:  [WASD/QE] Muovi  [Tab] Orbita  [Rot.] Zoom  [%s] Foto  [%s] Esci",
+     "FreeCam:  [WASD/QE] Mover  [Tab] Órbita  [Rueda] Zoom  [%s] Foto  [%s] Salir",
+     "FreeCam:  [WASD/QE] Mover  [Tab] Órbita  [Roda] Zoom  [%s] Foto  [%s] Sair",
+     "FreeCam:  [WASD/QE] Ruch  [Tab] Orbit  [Kółko] Zoom  [%s] Foto  [%s] Wyjdź",
+     "FreeCam:  [WASD/QE] Полёт  [Tab] Орбита  [Колёсико] Зум  [%s] Фото  [%s] Выход",
+     "FreeCam:  [WASD/QE] 이동  [Tab] 궤도  [휠] 줌  [%s] 포토  [%s] 종료",
+     "FreeCam:  [WASD/QE] 移動  [Tab] 軌道  [ホイール] ズーム  [%s] フォト  [%s] 終了",
+     "自由镜头:  [WASD/QE] 移动  [Tab] 环绕  [滚轮] 缩放  [%s] 拍照  [%s] 退出",
+     "自由鏡頭:  [WASD/QE] 移動  [Tab] 環繞  [滾輪] 縮放  [%s] 拍照  [%s] 退出"},
+    /* HudCompactCineFmt */
+    {"DIRECTOR:  [Tab] Next Shot  [Wheel] Zoom  [%s] Cam  [%s] Photo  [%s] Menu",
+     "CINÉ :  [Tab] Plan suiv.  [Mol.] Zoom  [%s] Cam  [%s] Photo  [%s] Menu",
+     "KINO:  [Tab] Nächst. Bild  [Rad] Zoom  [%s] Kam  [%s] Foto  [%s] Menü",
+     "REGIA:  [Tab] Pross. piano  [Rot.] Zoom  [%s] Cam  [%s] Foto  [%s] Menu",
+     "CINE:  [Tab] Sig. plano  [Rueda] Zoom  [%s] Cám  [%s] Foto  [%s] Menú",
+     "CINE:  [Tab] Próx. âng.  [Roda] Zoom  [%s] Câm  [%s] Foto  [%s] Menu",
+     "KINO:  [Tab] Nast. kadr  [Kółko] Zoom  [%s] Kam  [%s] Foto  [%s] Menu",
+     "КИНО:  [Tab] Ракурс  [Колёсико] Зум  [%s] Камера  [%s] Фото  [%s] Меню",
+     "감독:  [Tab] 다음 앵글  [휠] 줌  [%s] 카메라  [%s] 포토  [%s] 메뉴",
+     "シネマ:  [Tab] 次アングル  [ホイール] ズーム  [%s] カメラ  [%s] フォト  [%s] メニュー",
+     "电影镜头:  [Tab] 切换机位  [滚轮] 缩放  [%s] 镜头  [%s] 拍照  [%s] 菜单",
+     "電影鏡頭:  [Tab] 切換機位  [滾輪] 縮放  [%s] 鏡頭  [%s] 拍照  [%s] 選單"},
+    /* HudCompactPovFmt */
+    {"POV %d:  [Mouse] Look  [Wheel] Zoom  [%s] Cam  [%s] Photo  [%s] Menu",
+     "POV %d :  [Souris] Vue  [Mol.] Zoom  [%s] Cam  [%s] Photo  [%s] Menu",
+     "POV %d:  [Maus] Blick  [Rad] Zoom  [%s] Kam  [%s] Foto  [%s] Menü",
+     "POV %d:  [Mouse] Vista  [Rot.] Zoom  [%s] Cam  [%s] Foto  [%s] Menu",
+     "POV %d:  [Ratón] Ver  [Rueda] Zoom  [%s] Cám  [%s] Foto  [%s] Menú",
+     "POV %d:  [Mouse] Olhar  [Roda] Zoom  [%s] Câm  [%s] Foto  [%s] Menu",
+     "POV %d:  [Mysz] Widok  [Kółko] Zoom  [%s] Kam  [%s] Foto  [%s] Menu",
+     "POV %d:  [Мышь] Осмотр  [Колёсико] Зум  [%s] Камера  [%s] Фото  [%s] Меню",
+     "POV %d:  [마우스] 시점  [휠] 줌  [%s] 카메라  [%s] 포토  [%s] 메뉴",
+     "POV %d:  [マウス] 視点  [ホイール] ズーム  [%s] カメラ  [%s] フォト  [%s] メニュー",
+     "POV %d:  [鼠标] 环顾  [滚轮] 缩放  [%s] 镜头  [%s] 拍照  [%s] 菜单",
+     "POV %d:  [滑鼠] 環顧  [滾輪] 縮放  [%s] 鏡頭  [%s] 拍照  [%s] 選單"},
+    /* HudCompactNormalPadFmt */
+    {"[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] 自由镜头  [LB] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] 自由鏡頭  [LB] %s  [LB+B] %s"},
+    /* HudCompactNormalFmt */
+    {"[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] FreeCam  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] 自由镜头  [%s] %s  [%s] %s",
+     "[%s] %s  [%s/%s] %s  [%s] %s  [%s] 自由鏡頭  [%s] %s  [%s] %s"},
+    /* HudCompactEdgingFmt */
+    {"  |  [%s] Climax (96%%)",
+     "  |  [%s] Orgasme (96%%)",
+     "  |  [%s] Orgasmus (96%%)",
+     "  |  [%s] Climax (96%%)",
+     "  |  [%s] Clímax (96%%)",
+     "  |  [%s] Clímax (96%%)",
+     "  |  [%s] Orgazm (96%%)",
+     "  |  [%s] Финал (96%%)",
+     "  |  [%s] 절정 (96%%)",
+     "  |  [%s] 絶頂 (96%%)",
+     "  |  [%s] 手动高潮 (96%%)",
+     "  |  [%s] 手動高潮 (96%%)"},
+    /* HudFullPhotoFmt */
+    {"PHOTOMODE (FROZEN):  [,/.] Step ±0.05s  [N/M] Roll (0 Reset)  [Shift+%s] Studio  [%s] Resume",
+     "MODE PHOTO (ARRÊT) :  [,/.] Pas ±0.05s  [N/M] Incl. (0 RàZ)  [Shift+%s] Studio  [%s] Reprendre",
+     "FOTOMODUS (STOPP):  [,/.] Schritt ±0.05s  [N/M] Neig. (0 Reset)  [Shift+%s] Studio  [%s] Weiter",
+     "FOTO (FERMO):  [,/.] Passo ±0.05s  [N/M] Roll (0 Reset)  [Shift+%s] Studio  [%s] Riprendi",
+     "FOTO (PAUSA):  [,/.] Paso ±0.05s  [N/M] Giro (0 Reset)  [Shift+%s] Estudio  [%s] Seguir",
+     "FOTO (PAUSA):  [,/.] Passo ±0.05s  [N/M] Giro (0 Reset)  [Shift+%s] Estúdio  [%s] Retomar",
+     "FOTO (STOP):  [,/.] Krok ±0.05s  [N/M] Kąt (0 Reset)  [Shift+%s] Studio  [%s] Wznów",
+     "ФОТОРЕЖИМ (СТОП-КАДР):  [,/.] Кадр ±0.05с  [N/M] Крен (0 Сброс)  [Shift+%s] Студия  [%s] Продолжить",
+     "포토 모드 (정지):  [,/.] ±0.05초  [N/M] 기울기 (0 초기화)  [Shift+%s] 스튜디오  [%s] 재개",
+     "フォト (静止):  [,/.] ±0.05秒  [N/M] 傾き (0 リセット)  [Shift+%s] スタジオ  [%s] 再開",
+     "拍照模式 (定格):  [,/.] 步进 ±0.05秒  [N/M] 倾角 (0 重置)  [Shift+%s] 影棚  [%s] 继续",
+     "拍照模式 (定格):  [,/.] 步進 ±0.05秒  [N/M] 傾角 (0 重設)  [Shift+%s] 影棚  [%s] 繼續"},
+    /* HudFullFreeCamPad */
+    {"FreeCam [Pad]:  [LS] Move  [RS] Look/Orbit  [LT/RT] Down/Up  [LB+LT/RT] FOV  [Y] Orbit  [B/RB] Exit",
+     "FreeCam [Pad] :  [LS] Dépl.  [RS] Vue/Orbite  [LT/RT] Bas/Haut  [LB+LT/RT] FOV  [Y] Orbite  [B/RB] Quitter",
+     "FreeCam [Pad]:  [LS] Bew.  [RS] Blick/Orbit  [LT/RT] Ab/Auf  [LB+LT/RT] FOV  [Y] Orbit  [B/RB] Ende",
+     "FreeCam [Pad]:  [LS] Muovi  [RS] Vista/Orbita  [LT/RT] Giù/Su  [LB+LT/RT] FOV  [Y] Orbita  [B/RB] Esci",
+     "FreeCam [Pad]:  [LS] Mover  [RS] Ver/Órbita  [LT/RT] Abajo/Arr.  [LB+LT/RT] FOV  [Y] Órbita  [B/RB] Salir",
+     "FreeCam [Pad]:  [LS] Mover  [RS] Olhar/Órbita  [LT/RT] Baixo/Cima  [LB+LT/RT] FOV  [Y] Órbita  [B/RB] Sair",
+     "FreeCam [Pad]:  [LS] Ruch  [RS] Widok/Orbit  [LT/RT] Dół/Góra  [LB+LT/RT] FOV  [Y] Orbit  [B/RB] Wyjdź",
+     "FreeCam [Pad]:  [LS] Полёт  [RS] Обзор  [LT/RT] Низ/Верх  [LB+LT/RT] FOV  [Y] Орбита  [B/RB] Выход",
+     "FreeCam [패드]:  [LS] 이동  [RS] 시점/궤도  [LT/RT] 하/상  [LB+LT/RT] FOV  [Y] 궤도  [B/RB] 종료",
+     "FreeCam [Pad]:  [LS] 移動  [RS] 視点/軌道  [LT/RT] 下/上  [LB+LT/RT] FOV  [Y] 軌道  [B/RB] 終了",
+     "自由镜头 [手柄]:  [LS] 移动  [RS] 视角/环绕  [LT/RT] 降/升  [LB+LT/RT] FOV  [Y] 环绕  [B/RB] 退出",
+     "自由鏡頭 [手把]:  [LS] 移動  [RS] 視角/環繞  [LT/RT] 降/升  [LB+LT/RT] FOV  [Y] 環繞  [B/RB] 退出"},
+    /* HudFullFreeCamFmt */
+    {"FreeCam:  [WASD] Move  [Q/E] Up/Down  [N/M] Roll (0 Reset)  [Tab] Orbit  [Wheel/[ ]] Zoom  [%s] Photo  [%s] Exit",
+     "FreeCam :  [WASD] Dépl.  [Q/E] Haut/Bas  [N/M] Incl. (0 RàZ)  [Tab] Orbite  [Mol./[ ]] Zoom  [%s] Photo  [%s] Quitter",
+     "FreeCam:  [WASD] Bew.  [Q/E] Auf/Ab  [N/M] Neig. (0 Reset)  [Tab] Orbit  [Rad/[ ]] Zoom  [%s] Foto  [%s] Ende",
+     "FreeCam:  [WASD] Muovi  [Q/E] Su/Giù  [N/M] Roll (0 Reset)  [Tab] Orbita  [Rot./[ ]] Zoom  [%s] Foto  [%s] Esci",
+     "FreeCam:  [WASD] Mover  [Q/E] Arr./Ab.  [N/M] Giro (0 Reset)  [Tab] Órbita  [Rueda/[ ]] Zoom  [%s] Foto  [%s] Salir",
+     "FreeCam:  [WASD] Mover  [Q/E] Cima/Bx  [N/M] Giro (0 Reset)  [Tab] Órbita  [Roda/[ ]] Zoom  [%s] Foto  [%s] Sair",
+     "FreeCam:  [WASD] Ruch  [Q/E] Góra/Dół  [N/M] Kąt (0 Reset)  [Tab] Orbit  [Kółko/[ ]] Zoom  [%s] Foto  [%s] Wyjdź",
+     "FreeCam:  [WASD] Полёт  [Q/E] Верх/Низ  [N/M] Крен (0 Сброс)  [Tab] Орбита  [Колёсико/[ ]] Зум  [%s] Фото  [%s] Выход",
+     "FreeCam:  [WASD] 이동  [Q/E] 상/하  [N/M] 기울기 (0 초기화)  [Tab] 궤도  [휠/[ ]] 줌  [%s] 포토  [%s] 종료",
+     "FreeCam:  [WASD] 移動  [Q/E] 上/下  [N/M] 傾き (0 リセット)  [Tab] 軌道  [ホイール/[ ]] ズーム  [%s] フォト  [%s] 終了",
+     "自由镜头:  [WASD] 移动  [Q/E] 升/降  [N/M] 倾角 (0 重置)  [Tab] 环绕  [滚轮/[ ]] 缩放  [%s] 拍照  [%s] 退出",
+     "自由鏡頭:  [WASD] 移動  [Q/E] 升/降  [N/M] 傾角 (0 重設)  [Tab] 環繞  [滾輪/[ ]] 縮放  [%s] 拍照  [%s] 退出"},
+    /* HudFullCineFmt */
+    {"DIRECTOR:  [Tab] Next Shot  [Wheel/[ ]] Zoom  [%s] Photo  [%s] Light  [Shift+%s] Prev Cam",
+     "CINÉ :  [Tab] Plan suiv.  [Mol./[ ]] Zoom  [%s] Photo  [%s] Lumière  [Shift+%s] Cam préc.",
+     "KINO:  [Tab] Nächst. Bild  [Rad/[ ]] Zoom  [%s] Foto  [%s] Licht  [Shift+%s] Vorh. Kam",
+     "REGIA:  [Tab] Pross. piano  [Rot./[ ]] Zoom  [%s] Foto  [%s] Luce  [Shift+%s] Cam prec.",
+     "CINE:  [Tab] Sig. plano  [Rueda/[ ]] Zoom  [%s] Foto  [%s] Luz  [Shift+%s] Cám ant.",
+     "CINE:  [Tab] Próx. âng.  [Roda/[ ]] Zoom  [%s] Foto  [%s] Luz  [Shift+%s] Câm ant.",
+     "KINO:  [Tab] Nast. kadr  [Kółko/[ ]] Zoom  [%s] Foto  [%s] Światło  [Shift+%s] Poprz. kam",
+     "КИНО:  [Tab] Сменить ракурс  [Колёсико/[ ]] Зум  [%s] Фото  [%s] Свет  [Shift+%s] Пред. камера",
+     "감독:  [Tab] 다음 앵글  [휠/[ ]] 줌  [%s] 포토  [%s] 조명  [Shift+%s] 이전 카메라",
+     "シネマ:  [Tab] 次アングル  [ホイール/[ ]] ズーム  [%s] フォト  [%s] ライト  [Shift+%s] 前カメラ",
+     "电影镜头:  [Tab] 下个机位  [滚轮/[ ]] 缩放  [%s] 拍照  [%s] 灯光  [Shift+%s] 上个镜头",
+     "電影鏡頭:  [Tab] 下個機位  [滾輪/[ ]] 縮放  [%s] 拍照  [%s] 燈光  [Shift+%s] 上個鏡頭"},
+    /* HudFullPovFmt */
+    {"POV %d:  [Mouse] Look  [Wheel/[ ]] Zoom (FOV)  [%s] Photo  [Shift+%s] Prev Cam",
+     "POV %d :  [Souris] Vue  [Mol./[ ]] Zoom (FOV)  [%s] Photo  [Shift+%s] Cam préc.",
+     "POV %d:  [Maus] Blick  [Rad/[ ]] Zoom (FOV)  [%s] Foto  [Shift+%s] Vorh. Kam",
+     "POV %d:  [Mouse] Vista  [Rot./[ ]] Zoom (FOV)  [%s] Foto  [Shift+%s] Cam prec.",
+     "POV %d:  [Ratón] Ver  [Rueda/[ ]] Zoom (FOV)  [%s] Foto  [Shift+%s] Cám ant.",
+     "POV %d:  [Mouse] Olhar  [Roda/[ ]] Zoom (FOV)  [%s] Foto  [Shift+%s] Câm ant.",
+     "POV %d:  [Mysz] Widok  [Kółko/[ ]] Zoom (FOV)  [%s] Foto  [Shift+%s] Poprz. kam",
+     "POV %d:  [Мышь] Осмотр  [Колёсико/[ ]] Зум (FOV)  [%s] Фото  [Shift+%s] Пред. камера",
+     "POV %d:  [마우스] 시점  [휠/[ ]] 줌 (FOV)  [%s] 포토  [Shift+%s] 이전 카메라",
+     "POV %d:  [マウス] 視点  [ホイール/[ ]] ズーム (FOV)  [%s] フォト  [Shift+%s] 前カメラ",
+     "POV %d:  [鼠标] 环顾  [滚轮/[ ]] 缩放 (FOV)  [%s] 拍照  [Shift+%s] 上个镜头",
+     "POV %d:  [滑鼠] 環顧  [滾輪/[ ]] 縮放 (FOV)  [%s] 拍照  [Shift+%s] 上個鏡頭"},
+    /* HudFullCamFmt */
+    {"Studio:  [%s] PhotoMode  [%s] Light  [Shift+%s] Studio Panel",
+     "Studio :  [%s] Mode Photo  [%s] Lumière  [Shift+%s] Panneau Studio",
+     "Studio:  [%s] Fotomodus  [%s] Licht  [Shift+%s] Studio-Menü",
+     "Studio:  [%s] Modalità Foto  [%s] Luce  [Shift+%s] Pannello Studio",
+     "Estudio:  [%s] Modo Foto  [%s] Luz  [Shift+%s] Panel Estudio",
+     "Estúdio:  [%s] Modo Foto  [%s] Luz  [Shift+%s] Painel Estúdio",
+     "Studio:  [%s] Tryb Foto  [%s] Światło  [Shift+%s] Panel Studia",
+     "Студия:  [%s] Фоторежим  [%s] Свет  [Shift+%s] Студия",
+     "스튜디오:  [%s] 포토 모드  [%s] 조명  [Shift+%s] 스튜디오",
+     "スタジオ:  [%s] フォトモード  [%s] ライト  [Shift+%s] スタジオ",
+     "影棚:  [%s] 拍照模式  [%s] 灯光  [Shift+%s] 影棚面板",
+     "影棚:  [%s] 拍照模式  [%s] 燈光  [Shift+%s] 影棚面板"},
+    /* HudFullNormalPadFmt */
+    {"[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] FreeCam  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] 自由镜头  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s",
+     "[%s] %s  [LT/RT] %s  [RB] 自由鏡頭  [LB] %s  [Y] %s  [X] %s  [D-Up] %s  [D-Dn] %s  [LB+B] %s"},
+    /* HudRecArmed */
+    {"ARMED (pick pose)", "PRÊT (choisir pose)", "BEREIT (Pose wählen)", "PRONTO (scegli posa)", "LISTO (elige pose)", "PRONTO (escolher pose)", "GOTOWE (wybierz pozę)", "ОЖИДАНИЕ (выберите позу)", "대기 중 (포즈 선택)", "待機中 (ポーズ選択)", "待命 (选择姿势)", "待命 (選擇姿勢)"},
+    /* HudSeqPrefix */
+    {"Seq", "Séq.", "Seq.", "Seq.", "Sec.", "Seq.", "Sekw.", "Очередь", "시퀀스", "連番", "队列", "佇列"},
+    /* HudClimaxTag */
+    {"[climax]", "[pic]", "[Höhep.]", "[climax]", "[clímax]", "[clímax]", "[szczyt]", "[до пика]", "[절정]", "[絶頂]", "[至高潮]", "[至高潮]"},
+
+    /* QuickAlignHoldFmt */
+    {"Quick Align (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Rot | D-L/R: Target",
+     "Align. (LB) : %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Rot | D-G/D: Cible",
+     "Ausrichten (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Dreh. | D-L/R: Ziel",
+     "Allin. (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Rot | D-S/D: Bers.",
+     "Alinear (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Giro | D-I/D: Obj.",
+     "Alinhar (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Giro | D-E/D: Alvo",
+     "Wyrówn. (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Obrót | D-L/P: Cel",
+     "Выравнивание (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Поворот | D-L/R: Цель",
+     "빠른 정렬 (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: 회전 | D-L/R: 대상",
+     "クイック調整 (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: 回転 | D-L/R: 対象",
+     "快速对齐 (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: 旋转 | D-L/R: 目标",
+     "快速對齊 (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: 旋轉 | D-L/R: 目標"},
+    /* QuickAlignToggleFmt */
+    {"Quick Align: %s | LS: X/Y | LT/RT: Z | RS: Rot | D-L/R: Target | A: Save | LB+R3/B: Exit",
+     "Align. : %s | LS: X/Y | LT/RT: Z | RS: Rot | D-G/D: Cible | A: Sauv. | LB+R3/B: Quitter",
+     "Ausrichten: %s | LS: X/Y | LT/RT: Z | RS: Dreh. | D-L/R: Ziel | A: Speich. | LB+R3/B: Ende",
+     "Allin.: %s | LS: X/Y | LT/RT: Z | RS: Rot | D-S/D: Bers. | A: Salva | LB+R3/B: Esci",
+     "Alinear: %s | LS: X/Y | LT/RT: Z | RS: Giro | D-I/D: Obj. | A: Guardar | LB+R3/B: Salir",
+     "Alinhar: %s | LS: X/Y | LT/RT: Z | RS: Giro | D-E/D: Alvo | A: Salvar | LB+R3/B: Sair",
+     "Wyrówn.: %s | LS: X/Y | LT/RT: Z | RS: Obrót | D-L/P: Cel | A: Zapisz | LB+R3/B: Wyjdź",
+     "Выравнивание: %s | LS: X/Y | LT/RT: Z | RS: Поворот | D-L/R: Цель | A: Сохр | LB+R3/B: Выход",
+     "빠른 정렬: %s | LS: X/Y | LT/RT: Z | RS: 회전 | D-L/R: 대상 | A: 저장 | LB+R3/B: 종료",
+     "クイック調整: %s | LS: X/Y | LT/RT: Z | RS: 回転 | D-L/R: 対象 | A: 保存 | LB+R3/B: 終了",
+     "快速对齐: %s | LS: X/Y | LT/RT: Z | RS: 旋转 | D-L/R: 目标 | A: 保存 | LB+R3/B: 退出",
+     "快速對齊: %s | LS: X/Y | LT/RT: Z | RS: 旋轉 | D-L/R: 目標 | A: 儲存 | LB+R3/B: 退出"},
+
+    /* StartCastPreset */
+    {"Cast Preset", "Préréglage casting", "Besetzungs-Preset", "Preset cast", "Preajuste elenco", "Predef. elenco", "Preset obsady", "Пресет состава", "캐스트 프리셋", "キャストプリセット", "阵容预设", "陣容預設"},
+    /* NoPresets */
+    {"No presets", "Aucun préréglage", "Keine Presets", "Nessun preset", "Sin preajustes", "Sem predef.", "Brak presetów", "Нет пресетов", "프리셋 없음", "プリセットなし", "无预设", "無預設"},
+
+    /* SceneTabScene */
+    {"Scene", "Scène", "Szene", "Scena", "Escena", "Cena", "Scena", "Сцена", "장면", "シーン", "场景", "場景"},
+    /* SceneTabActors */
+    {"Actors", "Acteurs", "Akteure", "Attori", "Actores", "Atores", "Aktorzy", "Актёры", "배우", "アクター", "角色", "角色"},
+    /* SceneTabCamera */
+    {"Camera", "Caméra", "Kamera", "Camera", "Cámara", "Câmera", "Kamera", "Камера", "카메라", "カメラ", "镜头", "鏡頭"},
+    /* SceneWardrobe */
+    {"Wardrobe (Slots & Presets)", "Garde-robe (Slots/Presets)", "Garderobe (Slots/Presets)", "Guardaroba (Slot/Preset)", "Armario (Ranuras/Presets)", "Guarda-roupa (Slots/Pred.)", "Garderoba (Sloty/Presety)", "Гардероб (слоты и пресеты)", "의상실 (슬롯 및 프리셋)", "衣装 (部位・プリセット)", "衣橱 (部位与预设)", "衣櫥 (部位與預設)"},
+    /* SceneFluids */
+    {"Fluids (Manual OCum)", "Fluides (OCum manuel)", "Flüssigkeiten (OCum)", "Fluidi (OCum manuale)", "Fluidos (OCum manual)", "Fluidos (OCum manual)", "Płyny (OCum ręcznie)", "Жидкости (OCum вручную)", "체액 (OCum 수동)", "体液 (OCum 手動)", "液体 (手动 OCum)", "液體 (手動 OCum)"},
+    /* ScenePhotoDof */
+    {"PhotoMode & DoF", "Mode Photo & DoF", "Fotomodus & DoF", "Modalità Foto & DoF", "Modo Foto y DoF", "Modo Foto e DoF", "Tryb Foto i DoF", "Фоторежим и DoF", "포토 모드 & DoF", "フォト & DoF", "拍照模式与景深", "拍照模式與景深"},
+    /* SceneStudioLight */
+    {"Studio Lighting", "Éclairage studio", "Studiobeleuchtung", "Luci studio", "Iluminación estudio", "Iluminação estúdio", "Oświetlenie studia", "Студийный свет", "스튜디오 조명", "スタジオ照明", "影棚灯光", "影棚燈光"},
+    /* SceneSettingsCtrl */
+    {"Settings & Controls", "Paramètres & Contrôles", "Einstellungen & Steuerung", "Impostazioni & Comandi", "Ajustes y Controles", "Configurações e Controles", "Ustawienia i Sterowanie", "Настройки и управление", "설정 및 조작", "設定と操作", "设置与控制", "設定與控制"},
+    /* SceneFooterCompactFmt */
+    {"Enter Select  Tab Full  %d/%d",
+     "Entrée Choisir  Tab Complet  %d/%d",
+     "Enter Wahl  Tab Voll  %d/%d",
+     "Invio Scegli  Tab Completo  %d/%d",
+     "Enter Elegir  Tab Completo  %d/%d",
+     "Enter Escolher  Tab Completo  %d/%d",
+     "Enter Wybierz  Tab Pełny  %d/%d",
+     "Enter Выбор  Tab Полное  %d/%d",
+     "Enter 선택  Tab 전체  %d/%d",
+     "Enter 選択  Tab フル  %d/%d",
+     "Enter 选择  Tab 完整  %d/%d",
+     "Enter 選擇  Tab 完整  %d/%d"},
+    /* SceneFooterTabFmt */
+    {"Q/E Tab  Enter Select  Tab Compact  %d/%d",
+     "Q/E Onglet  Entrée Choisir  Tab Compact  %d/%d",
+     "Q/E Tab  Enter Wahl  Tab Kompakt  %d/%d",
+     "Q/E Scheda  Invio Scegli  Tab Compatto  %d/%d",
+     "Q/E Pestaña  Enter Elegir  Tab Compacto  %d/%d",
+     "Q/E Aba  Enter Escolher  Tab Compacto  %d/%d",
+     "Q/E Karta  Enter Wybierz  Tab Kompakt  %d/%d",
+     "Q/E Вкладка  Enter Выбор  Tab Компакт  %d/%d",
+     "Q/E 탭  Enter 선택  Tab 간소화  %d/%d",
+     "Q/E タブ  Enter 選択  Tab コンパクト  %d/%d",
+     "Q/E 切换  Enter 选择  Tab 精简  %d/%d",
+     "Q/E 切換  Enter 選擇  Tab 精簡  %d/%d"},
+
+    /* SettingsCatWorld */
+    {"Scene & World", "Scène et monde", "Szene & Welt", "Scena e mondo", "Escena y mundo", "Cena e mundo", "Scena i świat", "Сцена и мир", "장면 및 월드", "シーンとワールド", "场景与世界", "場景與世界"},
+    /* SettingsCatPhysics */
+    {"Physics & IK", "Physique et IK", "Physik & IK", "Fisica e IK", "Física e IK", "Física e IK", "Fizyka i IK", "Физика и IK", "물리 및 IK", "物理とIK", "物理与 IK", "物理與 IK"},
+    /* SettingsCatClothing */
+    {"Clothing & Hygiene", "Vêtements et hygiène", "Kleidung & Hygiene", "Abiti e igiene", "Ropa e higiene", "Roupas e higiene", "Ubiór i higiena", "Одежда и гигиена", "의상 및 청결", "服装と衛生", "服装与清洁", "服裝與清潔"},
+    /* SettingsCatOrgasm */
+    {"Arousal & Orgasm", "Excitation et orgasme", "Erregung & Orgasmus", "Eccitazione e orgasmo", "Excitación y orgasmo", "Excitação e orgasmo", "Podniecenie i orgazm", "Возбуждение и оргазм", "흥분 및 절정", "興奮と絶頂", "兴奋与高潮", "興奮與高潮"},
+    /* SettingsCatPhysiology */
+    {"Physiology & Effects", "Physiologie et effets", "Physiologie & Effekte", "Fisiologia ed effetti", "Fisiología y efectos", "Fisiologia e efeitos", "Fizjologia i efekty", "Физиология и эффекты", "생리 및 효과", "生理とエフェクト", "生理与特效", "生理與特效"},
+    /* SettingsCatAutoMode */
+    {"Auto-Mode", "Mode Auto", "Auto-Modus", "Modalità Auto", "Modo Auto", "Modo Auto", "Tryb Auto", "Авто-режим", "자동 모드", "オートモード", "自动模式", "自動模式"},
+    /* SettingsCatAudioFacial */
+    {"Audio & Facial", "Audio et visage", "Audio & Mimik", "Audio e volto", "Audio y rostro", "Áudio e rosto", "Dźwięk i mimika", "Звук и мимика", "오디오 및 표정", "音声と表情", "音频与表情", "音訊與表情"},
+    /* SettingsCatCameraHud */
+    {"Camera, Light & HUD", "Caméra, lumière et HUD", "Kamera, Licht & HUD", "Camera, luce e HUD", "Cámara, luz y HUD", "Câmera, luz e HUD", "Kamera, światło i HUD", "Камера, свет и HUD", "카메라, 조명 및 HUD", "カメラ・照明・HUD", "镜头、灯光与 HUD", "鏡頭、燈光與 HUD"},
+    /* SettingsCatControls */
+    {"Controls (Keys & Pad)", "Contrôles (Clavier/Pad)", "Steuerung (Tasten/Pad)", "Comandi (Tasti/Pad)", "Controles (Teclas/Mando)", "Controles (Teclas/Pad)", "Sterowanie (Klaw./Pad)", "Управление (Клав./Пад)", "조작 (키보드/패드)", "操作 (キー・パッド)", "控制 (键盘与手柄)", "控制 (鍵盤與手把)"},
+    /* SettingsSubSkinBody */
+    {"Skin & Body", "Peau et corps", "Haut & Körper", "Pelle e corpo", "Piel y cuerpo", "Pele e corpo", "Skóra i ciało", "Кожа и тело", "피부 및 신체", "肌と体", "皮肤与身体", "皮膚與身體"},
+    /* SettingsSubOCum */
+    {"OCum", "OCum", "OCum", "OCum", "OCum", "OCum", "OCum", "OCum", "OCum", "OCum", "OCum", "OCum"},
+    /* SettingsSubOCumLook */
+    {"OCum Look", "Aspect OCum", "OCum-Optik", "Aspetto OCum", "Aspecto OCum", "Visual OCum", "Wygląd OCum", "Вид OCum", "OCum 외형", "OCum 外観", "OCum 外观", "OCum 外觀"},
+    /* SettingsSubAudio */
+    {"Audio", "Audio", "Audio", "Audio", "Audio", "Áudio", "Dźwięk", "Звук", "오디오", "音声", "音频", "音訊"},
+    /* SettingsSubFacial */
+    {"Facial", "Visage", "Mimik", "Volto", "Rostro", "Rosto", "Mimika", "Мимика", "표정", "表情", "表情", "表情"},
+    /* SettingsSubCamera */
+    {"Camera", "Caméra", "Kamera", "Camera", "Cámara", "Câmera", "Kamera", "Камера", "카메라", "カメラ", "镜头", "鏡頭"},
+    /* SettingsSubHud */
+    {"HUD", "HUD", "HUD", "HUD", "HUD", "HUD", "HUD", "HUD", "HUD", "HUD", "HUD", "HUD"},
+    /* SettingsSubLightDof */
+    {"Light & DoF", "Lumière & DoF", "Licht & DoF", "Luce & DoF", "Luz y DoF", "Luz e DoF", "Światło i DoF", "Свет и DoF", "조명 및 DoF", "照明とDoF", "灯光与景深", "燈光與景深"},
+    /* SettingsSubKeyboard */
+    {"Keyboard", "Clavier", "Tastatur", "Tastiera", "Teclado", "Teclado", "Klawiatura", "Клавиатура", "키보드", "キーボード", "键盘", "鍵盤"},
+    /* SettingsSubGamepad */
+    {"Gamepad", "Manette", "Gamepad", "Gamepad", "Mando", "Controle", "Pad", "Геймпад", "게임패드", "ゲームパッド", "手柄", "手把"},
+    /* SettingsAutoSaveSub */
+    {"Auto-save • OStimGTA.ini", "Sauv. auto • OStimGTA.ini", "Auto-Speich. • OStimGTA.ini", "Salva auto • OStimGTA.ini", "Auto-guard. • OStimGTA.ini", "Salv. auto • OStimGTA.ini", "Autozapis • OStimGTA.ini", "Автосохранение • OStimGTA.ini", "자동 저장 • OStimGTA.ini", "自動保存 • OStimGTA.ini", "自动保存 • OStimGTA.ini", "自動儲存 • OStimGTA.ini"},
+    /* SettingsCatFooter */
+    {"↑/↓ Category   Enter Open   Bksp Back",
+     "↑/↓ Catégorie   Entrée Ouvrir   Retour",
+     "↑/↓ Kategorie   Enter Öffnen   Zurück",
+     "↑/↓ Categoria   Invio Apri   Indietro",
+     "↑/↓ Categoría   Enter Abrir   Atrás",
+     "↑/↓ Categoria   Enter Abrir   Voltar",
+     "↑/↓ Kategoria   Enter Otwórz   Wstecz",
+     "↑/↓ Раздел   Enter Открыть   Bksp Назад",
+     "↑/↓ 항목   Enter 열기   Bksp 뒤로",
+     "↑/↓ カテゴリ   Enter 開く   Bksp 戻る",
+     "↑/↓ 分类   Enter 打开   Bksp 返回",
+     "↑/↓ 分類   Enter 開啟   Bksp 返回"},
+    /* SettingsDetailFooter */
+    {"↑/↓ Select   ◄/► Change   Enter Toggle   Bksp Back",
+     "↑/↓ Choisir   ◄/► Changer   Entrée Basc.   Retour",
+     "↑/↓ Wahl   ◄/► Ändern   Enter Umsch.   Zurück",
+     "↑/↓ Scegli   ◄/► Cambia   Invio Attiva   Indietro",
+     "↑/↓ Elegir   ◄/► Cambiar   Enter Alt.   Atrás",
+     "↑/↓ Escolher   ◄/► Alterar   Enter Alt.   Voltar",
+     "↑/↓ Wybór   ◄/► Zmień   Enter Przeł.   Wstecz",
+     "↑/↓ Выбор   ◄/► Изменить   Enter Перекл.   Bksp Назад",
+     "↑/↓ 선택   ◄/► 변경   Enter 전환   Bksp 뒤로",
+     "↑/↓ 選択   ◄/► 変更   Enter 切替   Bksp 戻る",
+     "↑/↓ 选择   ◄/► 调整   Enter 切换   Bksp 返回",
+     "↑/↓ 選擇   ◄/► 調整   Enter 切換   Bksp 返回"},
+    /* SettingsDetailSubTabFooter */
+    {"Q/E Sub-tab   ◄/► Change   Enter Toggle   Bksp Back",
+     "Q/E Onglet   ◄/► Changer   Entrée Basc.   Retour",
+     "Q/E Tab   ◄/► Ändern   Enter Umsch.   Zurück",
+     "Q/E Scheda   ◄/► Cambia   Invio Attiva   Indietro",
+     "Q/E Pestaña   ◄/► Cambiar   Enter Alt.   Atrás",
+     "Q/E Aba   ◄/► Alterar   Enter Alt.   Voltar",
+     "Q/E Karta   ◄/► Zmień   Enter Przeł.   Wstecz",
+     "Q/E Подвкладка   ◄/► Изменить   Enter Перекл.   Bksp Назад",
+     "Q/E 하위 탭   ◄/► 변경   Enter 전환   Bksp 뒤로",
+     "Q/E サブタブ   ◄/► 変更   Enter 切替   Bksp 戻る",
+     "Q/E 子标签   ◄/► 调整   Enter 切换   Bksp 返回",
+     "Q/E 子標籤   ◄/► 調整   Enter 切換   Bksp 返回"},
+    /* ConfirmEnterAgain */
+    {"Enter again to confirm!", "Entrée encore pour confirmer !", "Enter erneut bestätigen!", "Invio ancora per confermare!", "¡Enter otra vez para confirmar!", "Enter de novo p/ confirmar!", "Enter ponownie aby potwierdzić!", "Enter ещё раз — подтвердить!", "확인하려면 Enter 다시 누름!", "もう一度Enterで確認!", "再按 Enter 确认!", "再按 Enter 確認!"},
+    /* ConfirmDelAgain */
+    {"Del again to delete!", "Suppr encore pour supprimer !", "Entf erneut zum Löschen!", "Canc ancora per eliminare!", "¡Supr otra vez para borrar!", "Del de novo para excluir!", "Del ponownie aby usunąć!", "Del ещё раз — удалить!", "삭제하려면 Del 다시 누름!", "もう一度Delで削除!", "再按 Del 确认删除!", "再按 Del 確認刪除!"},
+    /* SetAutoLightMode */
+    {"AutoLight mode", "Mode AutoLight", "AutoLight-Modus", "Modalità AutoLight", "Modo AutoLight", "Modo AutoLight", "Tryb AutoLight", "Режим AutoLight", "AutoLight 모드", "AutoLight モード", "自动补光模式", "自動補光模式"},
+    /* SetAutoLightPreset */
+    {"Light color preset", "Teinte lumière", "Lichtfarbe", "Tinta luce", "Tono de luz", "Tom da luz", "Barwa światła", "Цветовая температура", "조명 색온도", "ライト色温度", "灯光色温预设", "燈光色溫預設"},
+    /* SetAutoLightIntensity */
+    {"FaceLight brightness", "Luminosité FaceLight", "FaceLight-Helligkeit", "Luminosità FaceLight", "Brillo FaceLight", "Brilho FaceLight", "Jasność FaceLight", "Яркость FaceLight", "FaceLight 밝기", "FaceLight 明るさ", "面部补光亮度", "面部補光亮度"},
+    /* SetAutoLightRange */
+    {"Light range", "Portée lumière", "Lichtreichweite", "Portata luce", "Alcance de luz", "Alcance da luz", "Zasięg światła", "Радиус освещения", "조명 범위", "ライト距離", "灯光范围", "燈光範圍"},
+    /* SetAutoLightRim */
+    {"RimLight strength", "Force RimLight", "RimLight-Stärke", "Forza RimLight", "Fuerza RimLight", "Força RimLight", "Siła RimLight", "Контровой свет (Rim)", "림라이트 강도", "リムライト強度", "轮廓光强度", "輪廓光強度"},
+    /* SetAutoLightFill */
+    {"Scene fill light", "Éclairage d'appoint", "Aufhelllicht Szene", "Luce riempimento", "Luz de relleno", "Luz de preench.", "Światło wypełniające", "Заполняющий свет", "장면 보조광", "シーン補助光", "场景补光", "場景補光"},
+    /* SetDofEnabled */
+    {"Depth of Field (DoF)", "Profondeur de champ", "Tiefenschärfe (DoF)", "Profondità di campo", "Profundidad de campo", "Profundidade de campo", "Głębia ostrości (DoF)", "Глубина резкости (DoF)", "피사계 심도 (DoF)", "被写界深度 (DoF)", "景深 (DoF)", "景深 (DoF)"},
+    /* SetDofAutoFocus */
+    {"DoF auto-focus", "Autofocus DoF", "DoF-Autofokus", "Autofocus DoF", "Autoenfoque DoF", "Autofoco DoF", "Autofokus DoF", "Автофокус DoF", "DoF 자동 초점", "DoF オートフォーカス", "景深自动对焦", "景深自動對焦"},
+    /* SetDofStrength */
+    {"DoF blur strength", "Force flou DoF", "DoF-Unschärfe", "Intensità sfocatura", "Fuerza desenfoque", "Força desfoque DoF", "Siła rozmycia DoF", "Сила размытия DoF", "DoF 흐림 강도", "DoF ボケ強度", "景深模糊强度", "景深模糊強度"},
+    /* SetDofDirector */
+    {"DoF in Cinematic / POV", "DoF en Cinéma / POV", "DoF in Kino / POV", "DoF in Regia / POV", "DoF en Cine / POV", "DoF em Cine / POV", "DoF w Kino / POV", "DoF в Кино / POV", "시네마/POV DoF", "シネマ/POV で DoF", "电影/第一人称景深", "電影/第一人稱景深"},
+    /* SetPhotoRollStep */
+    {"Camera roll step", "Pas d'inclinaison", "Kamera-Neigeschritt", "Passo rollio camera", "Paso de giro cámara", "Passo inclinação câm.", "Krok przechyłu kamery", "Шаг крена камеры", "카메라 기울기 단위", "カメラ傾きステップ", "镜头倾角步进", "鏡頭傾角步進"},
+    /* VoiceDefault */
+    {"Default", "Par défaut", "Standard", "Predefinito", "Predeterminado", "Padrão", "Domyślny", "По умолчанию", "기본값", "デフォルト", "默认", "預設"},
+    /* VoiceDefaultNoPacks */
+    {"Default (no packs)", "Défaut (aucun pack)", "Standard (keine Packs)", "Predef. (nessun pack)", "Predet. (sin packs)", "Padrão (sem pacotes)", "Domyślny (brak paczek)", "По умолчанию (нет паков)", "기본값 (팩 없음)", "デフォルト (パックなし)", "默认 (无语音包)", "預設 (無語音包)"},
+    /* VoiceRandom */
+    {"Random", "Aléatoire", "Zufällig", "Casuale", "Aleatorio", "Aleatório", "Losowy", "Случайный", "랜덤", "ランダム", "随机", "隨機"},
+
+    /* AppTabAnatomy */
+    {"Anatomy", "Anatomie", "Anatomie", "Anatomia", "Anatomía", "Anatomia", "Anatomia", "Анатомия", "해부학", "解剖", "细节", "細節"},
+    /* AppTabMorphs */
+    {"Body Morphs", "Morphs corps", "Körper-Morphs", "Morph corpo", "Morfos cuerpo", "Morfos corpo", "Morfy ciała", "Морфы тела", "체형 모프", "体型モーフ", "体型调节", "體型調節"},
+    /* AppTabPresets */
+    {"Presets", "Préréglages", "Presets", "Preset", "Preajustes", "Predef.", "Presety", "Пресеты", "프리셋", "プリセット", "预设", "預設"},
+    /* AppMorphGroupLabel */
+    {"Body group", "Groupe corps", "Körpergruppe", "Gruppo corpo", "Grupo corporal", "Grupo corporal", "Grupa ciała", "Группа морфов", "부위 그룹", "部位グループ", "部位分组", "部位分組"},
+    /* AppMorphResetAll */
+    {"Reset all body morphs", "Réinit. tous morphs", "Alle Morphs zurücks.", "Ripristina tutti morph", "Restablecer morfos", "Redefinir todos morfos", "Resetuj wszystkie morfy", "Сбросить все морфы", "모든 체형 초기화", "全モーフ初期化", "重置全部体型", "重設全部體型"},
+    /* AppMorphFooter */
+    {"Q/E Tab   ◄/► ±5% (Shift ±20%)   Enter 0%   Bksp Back",
+     "Q/E Onglet   ◄/► ±5% (Shift ±20%)   Entrée 0%   Retour",
+     "Q/E Tab   ◄/► ±5% (Shift ±20%)   Enter 0%   Zurück",
+     "Q/E Scheda   ◄/► ±5% (Shift ±20%)   Invio 0%   Indietro",
+     "Q/E Pestaña   ◄/► ±5% (Shift ±20%)   Enter 0%   Atrás",
+     "Q/E Aba   ◄/► ±5% (Shift ±20%)   Enter 0%   Voltar",
+     "Q/E Karta   ◄/► ±5% (Shift ±20%)   Enter 0%   Wstecz",
+     "Q/E Вкладка   ◄/► ±5% (Shift ±20%)   Enter 0%   Bksp Назад",
+     "Q/E 탭   ◄/► ±5% (Shift ±20%)   Enter 0%   Bksp 뒤로",
+     "Q/E タブ   ◄/► ±5% (Shift ±20%)   Enter 0%   Bksp 戻る",
+     "Q/E 切换   ◄/► ±5% (Shift ±20%)   Enter 归零   Bksp 返回",
+     "Q/E 切換   ◄/► ±5% (Shift ±20%)   Enter 歸零   Bksp 返回"},
+    /* AppPresetsFooter */
+    {"Q/E Tab   ◄/► Pick   Enter Apply   Del Delete   Bksp Back",
+     "Q/E Onglet   ◄/► Choisir   Entrée Appl.   Suppr   Retour",
+     "Q/E Tab   ◄/► Wahl   Enter Anw.   Entf Löschen   Zurück",
+     "Q/E Scheda   ◄/► Scegli   Invio Appl.   Canc   Indietro",
+     "Q/E Pestaña   ◄/► Elegir   Enter Aplic.   Supr   Atrás",
+     "Q/E Aba   ◄/► Escolher   Enter Aplic.   Del   Voltar",
+     "Q/E Karta   ◄/► Wybór   Enter Zast.   Del Usuń   Wstecz",
+     "Q/E Вкладка   ◄/► Выбор   Enter Прим.   Del Удал.   Bksp Назад",
+     "Q/E 탭   ◄/► 선택   Enter 적용   Del 삭제   Bksp 뒤로",
+     "Q/E タブ   ◄/► 選択   Enter 適用   Del 削除   Bksp 戻る",
+     "Q/E 切换   ◄/► 选择   Enter 应用   Del 删除   Bksp 返回",
+     "Q/E 切換   ◄/► 選擇   Enter 套用   Del 刪除   Bksp 返回"},
+    /* AppPresetApply */
+    {"Apply selected preset", "Appliquer préréglage", "Preset anwenden", "Applica preset", "Aplicar preajuste", "Aplicar predefinição", "Zastosuj preset", "Применить пресет", "프리셋 적용", "プリセットを適用", "应用所选预设", "套用所選預設"},
+    /* PlayerLabel */
+    {"Player", "Joueur", "Spieler", "Giocatore", "Jugador", "Jogador", "Gracz", "Игрок", "플레이어", "プレイヤー", "玩家", "玩家"},
+    /* MorphGrpBasic */
+    {"Basic", "Basique", "Basis", "Base", "Básico", "Básico", "Podstawowe", "Базовые", "기본", "基本", "基础", "基礎"},
+    /* MorphGrpBreasts */
+    {"Breasts & Chest", "Poitrine", "Brust", "Seno e petto", "Pecho", "Peito", "Klatka i biust", "Грудь", "가슴", "胸", "胸部", "胸部"},
+    /* MorphGrpHipsButt */
+    {"Hips & Butt", "Hanches & Fesses", "Hüfte & Po", "Fianchi e glutei", "Cadera y glúteos", "Quadril e glúteos", "Biodra i pośladki", "Таз и ягодицы", "골반 및 엉덩이", "腰・お尻", "臀胯", "臀胯"},
+    /* MorphGrpBellyWaist */
+    {"Belly & Waist", "Ventre & Taille", "Bauch & Taille", "Pancia e vita", "Vientre y cintura", "Barriga e cintura", "Brzuch i talia", "Живот и талия", "복부 및 허리", "腹・ウエスト", "腰腹", "腰腹"},
+    /* MorphGrpLegs */
+    {"Legs", "Jambes", "Beine", "Gambe", "Piernas", "Pernas", "Nogi", "Ноги", "다리", "脚", "腿部", "腿部"},
+    /* MorphGrpArms */
+    {"Arms & Shoulders", "Bras & Épaules", "Arme & Schultern", "Braccia e spalle", "Brazos y hombros", "Braços e ombros", "Ramiona i barki", "Руки и плечи", "팔 및 어깨", "腕・肩", "手臂与肩", "手臂與肩"},
+    /* MorphGrpBackNeck */
+    {"Back & Neck", "Dos & Cou", "Rücken & Nacken", "Schiena e collo", "Espalda y cuello", "Costas e pescoço", "Plecy i szyja", "Спина и шея", "등 및 목", "背中・首", "背颈", "背頸"},
+    /* MorphBreastSize */
+    {"Breast Size", "Taille poitrine", "Brustgröße", "Taglia seno", "Tamaño pecho", "Tam. seios", "Rozmiar biustu", "Размер груди", "가슴 크기", "胸のサイズ", "胸部大小", "胸部大小"},
+    /* MorphBreastHeight */
+    {"Breast Height", "Hauteur poitrine", "Brusthöhe", "Altezza seno", "Altura pecho", "Altura seios", "Wysokość biustu", "Высота посадки груди", "가슴 높이", "胸の高さ", "胸部高度", "胸部高度"},
+    /* MorphBreastLift */
+    {"Breast Lift (Perky)", "Rehausse poitrine", "Brust-Lifting", "Seno alto", "Elevación pecho", "Elevação seios", "Uniesienie biustu", "Подтяжка груди (лифт)", "가슴 리프트", "胸リフト", "胸部挺拔", "胸部挺拔"},
+    /* MorphHipWidth */
+    {"Hip Width", "Largeur hanches", "Hüftbreite", "Larghezza fianchi", "Ancho caderas", "Largura quadril", "Szerokość bioder", "Ширина таза / бёдер", "골반 너비", "腰の幅", "胯宽", "胯寬"},
+    /* MorphButtSize */
+    {"Butt Size", "Taille fesses", "Po-Größe", "Taglia glutei", "Tamaño glúteos", "Tam. glúteos", "Rozmiar pośladków", "Размер ягодиц", "엉덩이 크기", "お尻のサイズ", "臀部大小", "臀部大小"},
+    /* MorphWaist */
+    {"Waist / Love Handles", "Taille / Poignées", "Taille / Hüftspeck", "Vita / Fianchi", "Cintura / Flancos", "Cintura / Flancos", "Talia / Boczki", "Талия (бока)", "허리 / 옆구리", "ウエスト", "腰围", "腰圍"},
+    /* MorphBellyFat */
+    {"Belly Fat", "Graisse ventre", "Bauchfett", "Grasso pancia", "Grasa abdominal", "Gordura barriga", "Tłuszcz brzucha", "Живот", "복부 지방", "腹の脂肪", "腹部脂肪", "腹部脂肪"},
+    /* MorphBreastSpacing */
+    {"Breast Spacing", "Écart poitrine", "Brustabstand", "Distanza seno", "Separación pecho", "Espaço seios", "Rozstaw biustu", "Расстояние груди", "가슴 간격", "胸の間隔", "胸距", "胸距"},
+    /* MorphBreastRoundness */
+    {"Breast Roundness", "Rondeur poitrine", "Brustrundung", "Rotondità seno", "Redondez pecho", "Redondez seios", "Okrągłość biustu", "Округлость груди", "가슴 볼륨", "胸の丸み", "胸部圆润度", "胸部圓潤度"},
+    /* MorphCleavage */
+    {"Cleavage", "Décolleté", "Dekolleté", "Décolleté", "Escote", "Decote", "Dekolt", "Ложбинка (декольте)", "가슴골", "谷間", "乳沟", "乳溝"},
+    /* MorphChestHeight */
+    {"Chest Height", "Hauteur torse", "Brustkorbhöhe", "Altezza torace", "Altura tórax", "Altura tórax", "Wysokość klatki", "Высота грудной клетки", "흉부 높이", "胸郭の高さ", "胸廓高度", "胸廓高度"},
+    /* MorphChestFat */
+    {"Chest Fat", "Graisse torse", "Brustfett", "Grasso torace", "Grasa tórax", "Gordura tórax", "Tłuszcz klatki", "Жир грудной клетки", "흉부 지방", "胸部の脂肪", "胸部脂肪", "胸部脂肪"},
+    /* MorphChestMuscle */
+    {"Chest Muscle", "Muscles torse", "Brustmuskeln", "Muscoli torace", "Músculo tórax", "Músculo tórax", "Mięśnie klatki", "Мышцы груди", "흉부 근육", "胸筋", "胸肌", "胸肌"},
+    /* MorphHipHeight */
+    {"Hip Height", "Hauteur hanches", "Hüfthöhe", "Altezza fianchi", "Altura caderas", "Altura quadril", "Wysokość bioder", "Высота бёдер", "골반 높이", "腰の高さ", "胯高", "胯高"},
+    /* MorphHipFat */
+    {"Hip Fat", "Graisse hanches", "Hüftfett", "Grasso fianchi", "Grasa caderas", "Gordura quadril", "Tłuszcz bioder", "Жир таза / бёдер", "골반 지방", "腰の脂肪", "胯部脂肪", "胯部脂肪"},
+    /* MorphHipMuscle */
+    {"Hip Muscle", "Muscles hanches", "Hüftmuskeln", "Muscoli fianchi", "Músculo caderas", "Músculo quadril", "Mięśnie bioder", "Мышцы таза", "골반 근육", "腰の筋肉", "胯部肌肉", "胯部肌肉"},
+    /* MorphButtFat */
+    {"Butt Fat", "Graisse fesses", "Po-Fett", "Grasso glutei", "Grasa glúteos", "Gordura glúteos", "Tłuszcz pośladków", "Жир ягодиц", "엉덩이 지방", "お尻の脂肪", "臀部脂肪", "臀部脂肪"},
+    /* MorphButtMuscle */
+    {"Butt Muscle", "Muscles fesses", "Po-Muskeln", "Muscoli glutei", "Músculo glúteos", "Músculo glúteos", "Mięśnie pośladków", "Мышцы ягодиц", "엉덩이 근육", "お尻の筋肉", "臀部肌肉", "臀部肌肉"},
+    /* MorphBellyRoundness */
+    {"Belly Roundness", "Rondeur ventre", "Bauchrundung", "Rotondità pancia", "Redondez vientre", "Redondez barriga", "Okrągłość brzucha", "Округлость живота", "복부 둥글기", "腹の丸み", "腹部圆度", "腹部圓度"},
+    /* MorphBellyMuscle */
+    {"Belly Muscle", "Abdominaux", "Bauchmuskeln", "Addominali", "Abdominales", "Abdominais", "Mięśnie brzucha", "Пресс (мышцы живота)", "복근", "腹筋", "腹肌", "腹肌"},
+    /* MorphLoveHandlesMuscle */
+    {"Love Handles Muscle", "Muscles obliques", "Seitl. Bauchm.", "Muscoli fianchi", "Músculos oblicuos", "Músculos oblíquos", "Mięśnie boków", "Мышцы боков", "옆구리 근육", "腹斜筋", "腰侧肌肉", "腰側肌肉"},
+    /* MorphThighFat */
+    {"Thigh Fat", "Graisse cuisses", "Oberschenkelfett", "Grasso cosce", "Grasa muslos", "Gordura coxas", "Tłuszcz ud", "Жир бёдер (ног)", "허벅지 지방", "太もも脂肪", "大腿脂肪", "大腿脂肪"},
+    /* MorphThighMuscle */
+    {"Thigh Muscle", "Muscles cuisses", "Oberschenkelm.", "Muscoli cosce", "Músculo muslos", "Músculo coxas", "Mięśnie ud", "Мышцы бёдер (ног)", "허벅지 근육", "太もも筋肉", "大腿肌肉", "大腿肌肉"},
+    /* MorphCalfFat */
+    {"Calf Fat", "Graisse mollets", "Wadenfett", "Grasso polpacci", "Grasa pantorr.", "Gordura panturr.", "Tłuszcz łydek", "Жир икр", "종아리 지방", "ふくらはぎ脂肪", "小腿脂肪", "小腿脂肪"},
+    /* MorphCalfMuscle */
+    {"Calf Muscle", "Muscles mollets", "Wadenmuskeln", "Muscoli polpacci", "Músculo pantorr.", "Músculo panturr.", "Mięśnie łydek", "Мышцы икр", "종아리 근육", "ふくらはぎ筋肉", "小腿肌肉", "小腿肌肉"},
+    /* MorphShoulderFat */
+    {"Shoulder Fat", "Graisse épaules", "Schulterfett", "Grasso spalle", "Grasa hombros", "Gordura ombros", "Tłuszcz barków", "Жир плеч", "어깨 지방", "肩の脂肪", "肩部脂肪", "肩部脂肪"},
+    /* MorphShoulderMuscle */
+    {"Shoulder Muscle", "Muscles épaules", "Schultermuskeln", "Muscoli spalle", "Músculo hombros", "Músculo ombros", "Mięśnie barków", "Мышцы плеч", "어깨 근육", "肩の筋肉", "肩部肌肉", "肩部肌肉"},
+    /* MorphUpperArmFat */
+    {"Upper Arm Fat", "Graisse bras sup.", "Oberarmfett", "Grasso braccia", "Grasa brazo sup.", "Gordura braço", "Tłuszcz ramion", "Жир верха рук", "상완 지방", "上腕の脂肪", "上臂脂肪", "上臂脂肪"},
+    /* MorphUpperArmMuscle */
+    {"Upper Arm Muscle", "Muscles bras sup.", "Oberarmmuskeln", "Muscoli braccia", "Músculo brazo", "Músculo braço", "Mięśnie ramion", "Мышцы верха рук", "상완 근육", "上腕の筋肉", "上臂肌肉", "上臂肌肉"},
+    /* MorphBiceps */
+    {"Biceps", "Biceps", "Bizeps", "Bicipiti", "Bíceps", "Bíceps", "Biceps", "Бицепс", "이두근", "上腕二頭筋", "二头肌", "二頭肌"},
+    /* MorphTriceps */
+    {"Triceps", "Triceps", "Trizeps", "Tricipiti", "Tríceps", "Tríceps", "Triceps", "Трицепс", "삼두근", "上腕三頭筋", "三头肌", "三頭肌"},
+    /* MorphForearmFat */
+    {"Forearm Fat", "Graisse avant-bras", "Unterarmfett", "Grasso avambr.", "Grasa antebrazo", "Gordura antebr.", "Tłuszcz przedram.", "Жир предплечий", "전완 지방", "前腕の脂肪", "前臂脂肪", "前臂脂肪"},
+    /* MorphForearmMuscle */
+    {"Forearm Muscle", "Muscles avant-bras", "Unterarmmuskeln", "Muscoli avambr.", "Músculo antebr.", "Músculo antebr.", "Mięśnie przedram.", "Мышцы предплечий", "전완 근육", "前腕の筋肉", "前臂肌肉", "前臂肌肉"},
+    /* MorphBackFat */
+    {"Back Fat", "Graisse dos", "Rückenfett", "Grasso schiena", "Grasa espalda", "Gordura costas", "Tłuszcz pleców", "Жир спины", "등 지방", "背中の脂肪", "背部脂肪", "背部脂肪"},
+    /* MorphBackMuscle */
+    {"Back Muscle", "Muscles dos", "Rückenmuskeln", "Muscoli schiena", "Músculo espalda", "Músculo costas", "Mięśnie pleców", "Мышцы спины", "등 근육", "背筋", "背肌", "背肌"},
+    /* MorphNeckFat */
+    {"Neck Fat", "Graisse cou", "Nackenfett", "Grasso collo", "Grasa cuello", "Gordura pescoço", "Tłuszcz szyi", "Жир шеи", "목 지방", "首の脂肪", "颈部脂肪", "頸部脂肪"},
+    /* MorphNeckMuscle */
+    {"Neck Muscle", "Muscles cou", "Nackenmuskeln", "Muscoli collo", "Músculo cuello", "Músculo pescoço", "Mięśnie szyi", "Мышцы шеи", "목 근육", "首の筋肉", "颈部肌肉", "頸部肌肉"},
+
+    /* ActorsTabInScene */
+    {"In Scene", "En scène", "In Szene", "In scena", "En escena", "Em cena", "W scenie", "В сцене", "장면 중", "シーン中", "当前场景", "當前場景"},
+    /* ActorsTabSaved */
+    {"Saved", "Sauvegardés", "Gespeichert", "Salvati", "Guardados", "Salvos", "Zapisani", "Сохранённые", "저장됨", "保存済み", "已保存", "已儲存"},
+    /* ActorsTabCasts */
+    {"Casts", "Castings", "Besetzungen", "Cast", "Elencos", "Elencos", "Obsady", "Составы", "캐스트", "キャスト", "阵容", "陣容"},
+    /* ActorsCastPreset */
+    {"Cast Preset", "Préréglage casting", "Besetzungs-Preset", "Preset cast", "Preajuste elenco", "Predef. elenco", "Preset obsady", "Пресет состава", "캐스트 프리셋", "キャストプリセット", "阵容预设", "陣容預設"},
+    /* ActorsLoadCast */
+    {"Load Cast into Scene", "Charger le casting", "Besetzung laden", "Carica cast in scena", "Cargar elenco", "Carregar elenco", "Wczytaj obsadę", "Загрузить состав", "장면에 캐스트 불러오기", "シーンに読込", "加载阵容到场景", "載入陣容到場景"},
+    /* ActorsStartCast */
+    {"Start Scene with Cast", "Lancer avec casting", "Szene mit Besetzung", "Avvia con cast", "Iniciar con elenco", "Iniciar com elenco", "Start z obsadą", "Запустить состав", "캐스트로 장면 시작", "このキャストで開始", "用此阵容开始场景", "用此陣容開始場景"},
+    /* ActorsSaveCast */
+    {"Save Current Cast", "Sauv. casting actuel", "Besetzung speichern", "Salva cast attuale", "Guardar elenco actual", "Salvar elenco atual", "Zapisz bieżącą obsadę", "Сохранить текущий состав", "현재 캐스트 저장", "現在のキャスト保存", "保存当前阵容", "儲存當前陣容"},
+    /* ActorsRenameCast */
+    {"Rename Cast Preset", "Renommer casting", "Preset umbenennen", "Rinomina preset", "Renombrar preajuste", "Renomear predef.", "Zmień nazwę presetu", "Переименовать пресет", "프리셋 이름 변경", "プリセット名変更", "重命名阵容预设", "重新命名陣容預設"},
+    /* ActorsDeleteCast */
+    {"Delete Cast Preset", "Supprimer casting", "Preset löschen", "Elimina preset", "Eliminar preajuste", "Excluir predef.", "Usuń preset", "Удалить пресет", "프리셋 삭제", "プリセット削除", "删除阵容预设", "刪除陣容預設"},
+    /* ActorsGenderRow */
+    {"Character Gender", "Genre personnage", "Geschlecht", "Genere personaggio", "Género personaje", "Gênero personagem", "Płeć postaci", "Пол персонажа", "캐릭터 성별", "キャラの性別", "角色性别", "角色性別"},
+    /* ActorsReplaceTargetFmt */
+    {"Replace: %s", "Remplacer : %s", "Ersetzen: %s", "Sostituisci: %s", "Reemplazar: %s", "Substituir: %s", "Zastąp: %s", "Заменить: %s", "교체: %s", "置換: %s", "替换: %s", "替換: %s"},
+    /* ActorsEmptyCastsHint */
+    {"No cast presets yet. Start a scene and save its cast here.",
+     "Aucun préréglage. Lancez une scène et sauvegardez son casting ici.",
+     "Noch keine Presets. Starte eine Szene und speichere die Besetzung hier.",
+     "Nessun preset cast. Avvia una scena e salva il cast qui.",
+     "Sin preajustes de elenco. Inicia una escena y guárdalo aquí.",
+     "Sem predefinições. Inicie uma cena e salve o elenco aqui.",
+     "Brak presetów. Uruchom scenę i zapisz jej obsadę tutaj.",
+     "Пресетов состава пока нет. Запустите сцену и сохраните состав здесь.",
+     "캐스트 프리셋이 없습니다. 장면을 시작하고 여기서 저장하세요.",
+     "キャストプリセットがありません。シーン中にここから保存できます。",
+     "暂无阵容预设。开始场景后可在此保存当前阵容。",
+     "尚無陣容預設。開始場景後可在此儲存當前陣容。"},
+    /* ActorsEmptySavedHint */
+    {"No saved characters yet. Save an actor 1:1 from a scene or player.",
+     "Aucun personnage sauvé. Sauvegardez un acteur 1:1 ou le joueur.",
+     "Noch keine Charaktere. Speichere einen Akteur 1:1 oder den Spieler.",
+     "Nessun personaggio salvato. Salva un attore 1:1 o il giocatore.",
+     "Sin personajes guardados. Guarda un actor 1:1 o al jugador.",
+     "Nenhum personagem salvo. Salve um ator 1:1 ou o jogador.",
+     "Brak zapisanych postaci. Zapisz aktora 1:1 lub gracza.",
+     "Сохранённых персонажей пока нет. Сохраните актёра 1:1 или игрока.",
+     "저장된 캐릭터가 없습니다. 배우나 플레이어를 1:1로 저장하세요.",
+     "保存済みキャラがいません。アクターかプレイヤーを1:1保存してください。",
+     "暂无已保存角色。可在场景中保存角色或保存玩家 1:1 外观。",
+     "尚無已儲存角色。可在場景中儲存角色或儲存玩家 1:1 外觀。"},
+    /* ActorsVoiceDefaultFmt */
+    {"◄ Default (%d%%) ►", "◄ Défaut (%d%%) ►", "◄ Standard (%d%%) ►", "◄ Predef. (%d%%) ►", "◄ Predet. (%d%%) ►", "◄ Padrão (%d%%) ►", "◄ Domyślne (%d%%) ►", "◄ По умолч. (%d%%) ►", "◄ 기본값 (%d%%) ►", "◄ 標準 (%d%%) ►", "◄ 默认 (%d%%) ►", "◄ 預設 (%d%%) ►"},
+    /* ActorsVoiceMuted */
+    {"◄ Muted ►", "◄ Muet ►", "◄ Stumm ►", "◄ Muto ►", "◄ Silencio ►", "◄ Mudo ►", "◄ Wyciszony ►", "◄ Выкл ►", "◄ 음소거 ►", "◄ ミュート ►", "◄ 静音 ►", "◄ 靜音 ►"},
+    /* ActorsVoiceCustomFmt */
+    {"◄ %d%% (custom) ►", "◄ %d%% (perso) ►", "◄ %d%% (manuell) ►", "◄ %d%% (pers.) ►", "◄ %d%% (manual) ►", "◄ %d%% (manual) ►", "◄ %d%% (własne) ►", "◄ %d%% (вручную) ►", "◄ %d%% (수동) ►", "◄ %d%% (手動) ►", "◄ %d%% (手动) ►", "◄ %d%% (手動) ►"},
+    /* ActorsErectAuto */
+    {"◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Авто (PPA) ►", "◄ 자동 (PPA) ►", "◄ 自動 (PPA) ►", "◄ 自动 (PPA) ►", "◄ 自動 (PPA) ►"},
+    /* ActorsErectOn */
+    {"◄ Erect (forced) ►", "◄ Érigé (forcé) ►", "◄ Erigiert (fest) ►", "◄ Eretto (forz.) ►", "◄ Erecto (forz.) ►", "◄ Ereto (forç.) ►", "◄ Erekcja (wym.) ►", "◄ Вкл (принуд.) ►", "◄ 발기 (강제) ►", "◄ 勃起 (強制) ►", "◄ 勃起 (强制) ►", "◄ 勃起 (強制) ►"},
+    /* ActorsErectOff */
+    {"◄ Flaccid (forced) ►", "◄ Flasque (forcé) ►", "◄ Schlaff (fest) ►", "◄ Flaccido (forz.) ►", "◄ Flácido (forz.) ►", "◄ Flácido (forç.) ►", "◄ Brak (wym.) ►", "◄ Выкл (принуд.) ►", "◄ 이완 (강제) ►", "◄ 弛緩 (強制) ►", "◄ 软态 (强制) ►", "◄ 軟態 (強制) ►"},
+    /* ActorsDescCastPreset */
+    {"◄/► select cast preset • Enter load/start", "◄/► choisir casting • Entrée charger", "◄/► Preset wählen • Enter laden", "◄/► scegli cast • Invio carica", "◄/► elegir elenco • Enter cargar", "◄/► escolher elenco • Enter carregar", "◄/► wybierz obsadę • Enter wczytaj", "◄/► выбор пресета • Enter загрузить/запустить", "◄/► 프리셋 선택 • Enter 불러오기", "◄/► プリセット選択 • Enter 読込", "◄/► 选择阵容预设 • Enter 加载/开始", "◄/► 選擇陣容預設 • Enter 載入/開始"},
+    /* ActorsDescLoadCast */
+    {"Replace current scene actors with the selected cast preset", "Remplacer les acteurs actuels par ce casting", "Aktuelle Akteure durch dieses Preset ersetzen", "Sostituisci gli attori attuali con questo cast", "Reemplazar actores actuales por este elenco", "Substituir atores atuais por este elenco", "Zastąp bieżących aktorów wybraną obsadą", "Заменить участников сцены на состав из пресета", "현재 장면 배우를 선택한 캐스트로 교체", "現在のアクターをこのキャストに置換", "将当前场景角色替换为所选阵容预设", "將當前場景角色替換為所選陣容預設"},
+    /* ActorsDescStartCast */
+    {"Start a new scene immediately using this saved cast", "Lancer immédiatement une scène avec ce casting", "Sofort eine Szene mit dieser Besetzung starten", "Avvia subito una scena con questo cast", "Iniciar una escena al instante con este elenco", "Iniciar uma cena imediatamente com este elenco", "Rozpocznij scenę od razu z tą obsadą", "Сразу запустить сцену с актёрами из этого пресета", "저장된 캐스트로 즉시 장면 시작", "保存済みキャストで即座にシーン開始", "立即使用此已保存阵容开始新场景", "立即使用此已儲存陣容開始新場景"},
+    /* ActorsDescSaveCast */
+    {"Save all current scene actors 1:1 as a reusable cast preset", "Sauvegarder tous les acteurs actuels 1:1 en préréglage", "Alle aktuellen Akteure 1:1 als Besetzungs-Preset speichern", "Salva tutti gli attori attuali 1:1 come preset cast", "Guardar todos los actores actuales 1:1 como elenco", "Salvar todos os atores atuais 1:1 como elenco", "Zapisz wszystkich aktorów sceny 1:1 jako preset obsady", "Запомнить всех участников сцены 1:1 как пресет состава", "현재 장면의 모든 배우를 1:1 캐스트 프리셋으로 저장", "現在の全アクターを1:1キャストとして保存", "将当前场景全部角色 1:1 保存为阵容预设", "將當前場景全部角色 1:1 儲存為陣容預設"},
+    /* ActorsDescRenameCast */
+    {"Rename the selected cast preset", "Renommer le préréglage de casting", "Ausgewähltes Besetzungs-Preset umbenennen", "Rinomina il preset cast selezionato", "Renombrar el preajuste de elenco", "Renomear a predefinição de elenco", "Zmień nazwę wybranego presetu obsady", "Переименовать выбранный пресет состава", "선택한 캐스트 프리셋 이름 변경", "選択したキャストプリセット名を変更", "重命名所选阵容预设", "重新命名所選陣容預設"},
+    /* ActorsDescDeleteCast */
+    {"Delete the selected cast preset (requires confirmation)", "Supprimer ce casting (confirmation requise)", "Besetzungs-Preset löschen (mit Bestätigung)", "Elimina il preset cast (richiede conferma)", "Eliminar preajuste de elenco (con confirmación)", "Excluir predefinição de elenco (com confirmação)", "Usuń preset obsady (wymaga potwierdzenia)", "Удалить пресет состава (с подтверждением)", "선택한 캐스트 프리셋 삭제 (확인 필요)", "キャストプリセットを削除 (確認あり)", "删除所选阵容预设 (需二次确认)", "刪除所選陣容預設 (需二次確認)"},
+    /* ActorsDescVoiceVol */
+    {"◄/► per-actor voice volume • Enter reset to Default", "◄/► volume voix acteur • Entrée défaut", "◄/► Stimmlautstärke Akteur • Enter Standard", "◄/► volume voce attore • Invio predef.", "◄/► volumen voz actor • Enter predet.", "◄/► volume voz ator • Enter padrão", "◄/► głośność głosu aktora • Enter domyślna", "◄/► громкость этого актёра • Enter — по умолчанию", "◄/► 배우별 음성 볼륨 • Enter 기본값", "◄/► 個別ボイス音量 • Enter 標準に戻す", "◄/► 单角色语音音量 • Enter 恢复默认", "◄/► 單角色語音音量 • Enter 恢復預設"},
+    /* ActorsDescErection */
+    {"◄/► manual erection override (Auto PPA / Erect / Flaccid)", "◄/► contrôle manuel d'érection (Auto / Érigé / Flasque)", "◄/► manuelle Erektion (Auto / Erigiert / Schlaff)", "◄/► erezione manuale (Auto / Eretto / Flaccido)", "◄/► erección manual (Auto / Erecto / Flácido)", "◄/► ereção manual (Auto / Ereto / Flácido)", "◄/► ręczna erekcja (Auto / Wł. / Wył.)", "◄/► ручная эрекция актёра (Авто PPA / Вкл / Выкл)", "◄/► 수동 발기 제어 (자동 PPA / 발기 / 이완)", "◄/► 手動勃起切替 (自動 / 勃起 / 弛緩)", "◄/► 手动勃起覆盖 (自动 PPA / 勃起 / 软态)", "◄/► 手動勃起覆蓋 (自動 PPA / 勃起 / 軟態)"},
+    /* ActorsDescGender */
+    {"Toggle saved character gender (M/F) and save", "Inverser le genre (H/F) et sauvegarder", "Geschlecht (M/W) umschalten und speichern", "Cambia genere (M/F) e salva", "Cambiar género (H/M) y guardar", "Alternar gênero (M/F) e salvar", "Zmień płeć (M/K) i zapisz", "Переключить пол персонажа (М/Ж) и сохранить", "저장된 캐릭터 성별(남/여) 전환 및 저장", "保存キャラの性別(男/女)を切替・保存", "切换已保存角色性别 (男/女) 并保存", "切換已儲存角色性別 (男/女) 並儲存"},
+
+    /* SearchQueueTitleDraft */
+    {"Queue Builder: Pick Scenes", "File d'attente : Choisir", "Warteschlange: Szenen wählen", "Coda: Scegli scene", "Cola: Elegir escenas", "Fila: Escolher cenas", "Kolejka: Wybierz sceny", "Конструктор очереди", "대기열: 장면 선택", "キュー作成: シーン選択", "队列构建: 选择场景", "佇列建構: 選擇場景"},
+    /* SearchQueueTitleEdit */
+    {"Add Steps to Sequence", "Ajouter des étapes", "Schritte hinzufügen", "Aggiungi passi", "Añadir pasos", "Adicionar etapas", "Dodaj kroki", "Добавить шаги", "시퀀스에 단계 추가", "ステップを追加", "添加步骤到队列", "新增步驟到佇列"},
+    /* SearchQueueSubFmt */
+    {"Queue: %d st. (%dP · ~%s)  Last: %s",
+     "File : %d ét. (%dP · ~%s)  Dern. : %s",
+     "Liste: %d Schr. (%dP · ~%s)  Letzte: %s",
+     "Coda: %d pas. (%dP · ~%s)  Ult.: %s",
+     "Cola: %d pas. (%dP · ~%s)  Últ.: %s",
+     "Fila: %d et. (%dP · ~%s)  Últ.: %s",
+     "Kolejka: %d kr. (%dP · ~%s)  Ost.: %s",
+     "Очередь: %d шаг. (%dP · ~%s)  Посл.: %s",
+     "대기열: %d단계 (%dP · ~%s)  최근: %s",
+     "キュー: %d件 (%dP · ~%s)  最後: %s",
+     "队列: %d步 (%dP · ~%s)  末项: %s",
+     "佇列: %d步 (%dP · ~%s)  末項: %s"},
+    /* SearchQueueEmptySub */
+    {"Queue empty — press Enter to add animations",
+     "File vide — Entrée pour ajouter des scènes",
+     "Liste leer — Enter fügt Animationen hinzu",
+     "Coda vuota — Invio per aggiungere animazioni",
+     "Cola vacía — Enter para añadir animaciones",
+     "Fila vazia — Enter para adicionar animações",
+     "Kolejka pusta — Enter dodaje animacje",
+     "Очередь пуста — Enter добавляет анимации",
+     "대기열 비어 있음 — Enter로 애니메이션 추가",
+     "キュー空 — Enterでアニメーションを追加",
+     "队列为空 — 按 Enter 添加动画",
+     "佇列為空 — 按 Enter 新增動畫"},
+    /* SearchQueueFooterFmt */
+    {"Enter +Add  Shift+Enter Chain  Z Undo  P Preview  Bksp Done  %d/%d",
+     "Entrée +Ajout  Shift+Entrée Chaîne  Z Annul.  P Aperçu  Retour  %d/%d",
+     "Enter +Hinzu  Shift+Enter Kette  Z Rückg.  P Vorschau  Zurück  %d/%d",
+     "Invio +Agg.  Shift+Invio Catena  Z Annul.  P Antepr.  Indietro  %d/%d",
+     "Enter +Añad.  Shift+Enter Cadena  Z Desh.  P Vista  Atrás  %d/%d",
+     "Enter +Adic.  Shift+Enter Cadeia  Z Desf.  P Prévia  Voltar  %d/%d",
+     "Enter +Dodaj  Shift+Enter Ciąg  Z Cofnij  P Podgl.  Wstecz  %d/%d",
+     "Enter +Шаг  Shift+Enter Цепочка  Z Отмена  P Предпр.  Bksp Готово  %d/%d",
+     "Enter +추가  Shift+Enter 체인  Z 취소  P 미리보기  Bksp 완료  %d/%d",
+     "Enter +追加  Shift+Enter 連続  Z 戻す  P 試聴  Bksp 完了  %d/%d",
+     "Enter +添加  Shift+Enter 整链  Z 撤销  P 预览  Bksp 完成  %d/%d",
+     "Enter +新增  Shift+Enter 整鏈  Z 復原  P 預覽  Bksp 完成  %d/%d"},
+    /* SearchModeAllCasts */
+    {"All casts (1P–5P)", "Tous castings (1P–5P)", "Alle Besetzungen (1P–5P)", "Tutti i cast (1P–5P)", "Todos los elencos (1P–5P)", "Todos os elencos (1P–5P)", "Wszystkie obsady (1P–5P)", "Все составы (1P–5P)", "모든 구성 (1P–5P)", "全人数 (1P–5P)", "所有人数 (1P–5P)", "所有人數 (1P–5P)"},
+    /* SearchModeLockedFmt */
+    {"Active scene • %dP", "Scène active • %dP", "Aktive Szene • %dP", "Scena attiva • %dP", "Escena activa • %dP", "Cena ativa • %dP", "Aktywna scena • %dP", "Активная сцена • %dP", "진행 중 장면 • %dP", "再生中シーン • %dP", "当前场景 • %dP", "當前場景 • %dP"},
+    /* SearchFilterPackPrefix */
+    {"Pack [Q/E]:", "Pack [Q/E] :", "Pack [Q/E]:", "Pack [Q/E]:", "Pack [Q/E]:", "Pacote [Q/E]:", "Pak [Q/E]:", "Пак [Q/E]:", "팩 [Q/E]:", "パック[Q/E]:", "包 [Q/E]:", "包 [Q/E]:"},
+    /* SearchFilterStagePrefix */
+    {"Stage [R]:", "Étape [R] :", "Stufe [R]:", "Fase [R]:", "Etapa [R]:", "Fase [R]:", "Etap [R]:", "Этап [R]:", "단계 [R]:", "段階[R]:", "阶段 [R]:", "階段 [R]:"},
+
+    /* AlignBreadcrumb */
+    {"Scene › Camera › Position", "Scène › Caméra › Position", "Szene › Kamera › Position", "Scena › Camera › Posizione", "Escena › Cámara › Posición", "Cena › Câmera › Posição", "Scena › Kamera › Pozycja", "Сцена › Камера › Позиция", "장면 › 카메라 › 위치", "シーン › カメラ › 位置", "场景 › 镜头 › 位置", "場景 › 鏡頭 › 位置"},
+    /* AlignFooterQE */
+    {"Q/E Target   ◄/► Adjust (Shift ×5)   Enter Action   Bksp Back",
+     "Q/E Cible   ◄/► Ajuster (Shift ×5)   Entrée Action   Retour",
+     "Q/E Ziel   ◄/► Anpassen (Shift ×5)   Enter Aktion   Zurück",
+     "Q/E Bers.   ◄/► Regola (Shift ×5)   Invio Azione   Indietro",
+     "Q/E Obj.   ◄/► Ajustar (Shift ×5)   Enter Acción   Atrás",
+     "Q/E Alvo   ◄/► Ajustar (Shift ×5)   Enter Ação   Voltar",
+     "Q/E Cel   ◄/► Zmień (Shift ×5)   Enter Akcja   Wstecz",
+     "Q/E Цель   ◄/► Изм. (Shift ×5)   Enter Действие   Bksp Назад",
+     "Q/E 대상   ◄/► 조정 (Shift ×5)   Enter 실행   Bksp 뒤로",
+     "Q/E 対象   ◄/► 調整 (Shift ×5)   Enter 実行   Bksp 戻る",
+     "Q/E 目标   ◄/► 调整 (Shift ×5)   Enter 执行   Bksp 返回",
+     "Q/E 目標   ◄/► 調整 (Shift ×5)   Enter 執行   Bksp 返回"},
+
+    /* PhotoTitle */
+    {"PhotoMode & Studio", "Mode Photo & Studio", "Fotomodus & Studio", "Foto & Studio", "Modo Foto y Estudio", "Foto e Estúdio", "Tryb Foto i Studio", "Фото и Студия", "포토 & 스튜디오", "フォト＆スタジオ", "拍照与影棚", "拍照與影棚"},
+    /* PhotoTabPhoto */
+    {"Photo / DoF / Facial", "Photo / DoF / Visage", "Foto / DoF / Mimik", "Foto / DoF / Volto", "Foto / DoF / Rostro", "Foto / DoF / Rosto", "Foto / DoF / Mimika", "Фото / DoF / Мимика", "포토 / DoF / 표정", "フォト / DoF / 表情", "拍照 / 景深 / 表情", "拍照 / 景深 / 表情"},
+    /* PhotoTabLight */
+    {"Lighting & Lights", "Éclairage & Lampes", "Licht & Lampen", "Luci & Faretti", "Luz y Focos", "Luz e Lâmpadas", "Światło i Lampy", "Свет и Лампы", "조명 및 램프", "照明とライト", "灯光与补光灯", "燈光與補光燈"},
+    /* PhotoSubLive */
+    {"Live", "Direct", "Live", "Live", "En vivo", "Ao vivo", "Na żywo", "Живая сцена", "실시간", "ライブ", "实时", "即時"},
+    /* PhotoSubFrozen */
+    {"FROZEN", "ARRÊT", "STOPP", "FERMO", "PAUSA", "CONGEL.", "PAUZA", "СТОП-КАДР", "정지됨", "静止", "已定格", "已定格"},
+    /* PhotoSubPhotoFmt */
+    {"%s  •  Roll %.0f°  •  Focus %.2fm",
+     "%s  •  Incl. %.0f°  •  Focus %.2fm",
+     "%s  •  Neig. %.0f°  •  Fokus %.2fm",
+     "%s  •  Roll %.0f°  •  Fuoco %.2fm",
+     "%s  •  Giro %.0f°  •  Foco %.2fm",
+     "%s  •  Giro %.0f°  •  Foco %.2fm",
+     "%s  •  Kąt %.0f°  •  Ostrość %.2fm",
+     "%s  •  Крен %.0f°  •  Фокус %.2fм",
+     "%s  •  기울기 %.0f°  •  초점 %.2fm",
+     "%s  •  傾き %.0f°  •  焦点 %.2fm",
+     "%s  •  倾角 %.0f°  •  对焦 %.2fm",
+     "%s  •  傾角 %.0f°  •  對焦 %.2fm"},
+    /* PhotoSubLightFmt */
+    {"Lights: %d  •  %02d:00 (%s)",
+     "Lampes : %d  •  %02d:00 (%s)",
+     "Lichter: %d  •  %02d:00 (%s)",
+     "Luci: %d  •  %02d:00 (%s)",
+     "Luces: %d  •  %02d:00 (%s)",
+     "Luzes: %d  •  %02d:00 (%s)",
+     "Lampy: %d  •  %02d:00 (%s)",
+     "Ламп: %d  •  %02d:00 (%s)",
+     "조명: %d  •  %02d:00 (%s)",
+     "ライト: %d  •  %02d:00 (%s)",
+     "灯光: %d  •  %02d:00 (%s)",
+     "燈光: %d  •  %02d:00 (%s)"},
+    /* PhotoOutdoor */
+    {"Outdoor", "Extérieur", "Außen", "Esterno", "Exterior", "Exterior", "Zewnątrz", "Улица", "실외", "屋外", "室外", "室外"},
+    /* PhotoInterior */
+    {"Interior", "Intérieur", "Innen", "Interno", "Interior", "Interior", "Wnętrze", "Интерьер", "실내", "屋内", "室内", "室內"},
+    /* PhotoFreeze */
+    {"Freeze-Frame PhotoMode", "Arrêt sur image", "Standbild (Fotomodus)", "Fermo immagine", "Congelar fotograma", "Congelar quadro", "Stop-klatka", "Стоп-кадр", "정지 화면", "静止フレーム", "画面定格", "畫面定格"},
+    /* PhotoFrameStep */
+    {"Frame Step (±0.05s)", "Pas image (±0.05s)", "Bildschritt (±0.05s)", "Passo frame (±0.05s)", "Paso cuadro (±0.05s)", "Passo quadro (±0.05s)", "Krok klatki (±0.05s)", "Шаг кадра (±0.05с)", "프레임 이동 (±0.05초)", "コマ送り (±0.05秒)", "逐帧步进 (±0.05秒)", "逐幀步進 (±0.05秒)"},
+    /* PhotoFreezeFirst */
+    {"(Freeze first)", "(Figer d'abord)", "(Erst anhalten)", "(Ferma prima)", "(Congela primero)", "(Congele antes)", "(Najpierw zatrzymaj)", "(Вкл. стоп-кадр)", "(먼저 정지)", "(先に静止)", "(请先定格)", "(請先定格)"},
+    /* PhotoRoll */
+    {"Camera Roll (Dutch Angle)", "Inclinaison caméra", "Kamera-Neigung", "Rollio camera", "Giro de cámara", "Inclinação câmera", "Przechył kamery", "Крен камеры", "카메라 기울기", "カメラ傾き", "镜头倾角", "鏡頭傾角"},
+    /* PhotoDof */
+    {"Depth of Field (DoF)", "Profondeur de champ", "Tiefenschärfe (DoF)", "Profondità di campo", "Profundidad de campo", "Profundidade de campo", "Głębia ostrości (DoF)", "Глубина резкости (DoF)", "피사계 심도 (DoF)", "被写界深度 (DoF)", "景深 (DoF)", "景深 (DoF)"},
+    /* PhotoDofAuto */
+    {"DoF Auto-Focus", "Autofocus DoF", "DoF-Autofokus", "Autofocus DoF", "Autoenfoque DoF", "Autofoco DoF", "Autofokus DoF", "Автофокус DoF", "DoF 자동 초점", "DoF オートフォーカス", "景深自动对焦", "景深自動對焦"},
+    /* PhotoFocusDist */
+    {"Focus Distance", "Distance focus", "Fokusdistanz", "Distanza fuoco", "Distancia enfoque", "Distância foco", "Dystans ostrości", "Дистанция фокуса", "초점 거리", "焦点距離", "对焦距离", "對焦距離"},
+    /* PhotoAutoPrefix */
+    {"Auto:", "Auto :", "Auto:", "Auto:", "Auto:", "Auto:", "Auto:", "Авто:", "자동:", "自動:", "自动:", "自動:"},
+    /* PhotoDofBlur */
+    {"DoF Blur Strength", "Force du flou", "Unschärfe-Stärke", "Forza sfocatura", "Fuerza desenfoque", "Força desfoque", "Siła rozmycia", "Сила размытия", "흐림 강도", "ボケ強度", "模糊强度", "模糊強度"},
+    /* PhotoDofCine */
+    {"DoF in Cinematic / POV", "DoF en Cinéma / POV", "DoF in Kino / POV", "DoF in Regia / POV", "DoF en Cine / POV", "DoF em Cine / POV", "DoF w Kino / POV", "DoF в Кино / POV", "시네마/POV DoF", "シネマ/POV DoF", "电影/POV 景深", "電影/POV 景深"},
+    /* PhotoActorFacial */
+    {"Actor (Facial)", "Acteur (Visage)", "Akteur (Mimik)", "Attore (Volto)", "Actor (Rostro)", "Ator (Rosto)", "Aktor (Mimika)", "Актёр (мимика)", "배우 (표정)", "アクター (表情)", "角色 (表情)", "角色 (表情)"},
+    /* PhotoFacialExpr */
+    {"Facial Expression", "Expression faciale", "Gesichtsausdruck", "Espressione volto", "Expresión facial", "Expressão facial", "Wyraz twarzy", "Выражение лица", "얼굴 표정", "表情プリセット", "面部表情", "面部表情"},
+    /* PhotoResetRollFacial */
+    {"Reset Roll & Facial", "Réinit. incl. & visage", "Neig. & Mimik zurücks.", "Ripristina roll & volto", "Restablecer giro y cara", "Redefinir giro e rosto", "Reset przechyłu i mimiki", "Сбросить крен и мимику", "기울기 및 표정 초기화", "傾きと表情をリセット", "重置倾角与表情", "重設傾角與表情"},
+    /* LightModeOff */
+    {"Off", "Désactivé", "Aus", "Spento", "Apagado", "Desligado", "Wył.", "Выкл", "끄기", "オフ", "关", "關"},
+    /* LightModeAuto */
+    {"Auto (Night/Int.)", "Auto (Nuit/Int.)", "Auto (Nacht/Innen)", "Auto (Notte/Int.)", "Auto (Noche/Int.)", "Auto (Noite/Int.)", "Auto (Noc/Wnętrze)", "Авто (Ночь/Интерьер)", "자동 (야간/실내)", "自動 (夜・屋内)", "自动 (夜间/室内)", "自動 (夜間/室內)"},
+    /* LightModeOn */
+    {"Always On", "Toujours actif", "Immer an", "Sempre acceso", "Siempre activo", "Sempre ligado", "Zawsze wł.", "Всегда Вкл", "항상 켜짐", "常時オン", "常开", "常開"},
+    /* LightPresetNeutral */
+    {"Neutral (5600K)", "Neutre (5600K)", "Neutral (5600K)", "Neutro (5600K)", "Neutro (5600K)", "Neutro (5600K)", "Neutralny (5600K)", "Нейтральный (5600K)", "중립 (5600K)", "標準 (5600K)", "中性 (5600K)", "中性 (5600K)"},
+    /* LightPresetSunset */
+    {"Warm Sunset (3200K)", "Coucher chaud (3200K)", "Sonnenunterg. (3200K)", "Tramonto caldo (3200K)", "Atardecer (3200K)", "Pôr do sol (3200K)", "Ciepły zachód (3200K)", "Тёплый закат (3200K)", "따뜻한 석양 (3200K)", "夕焼け (3200K)", "暖日落 (3200K)", "暖日落 (3200K)"},
+    /* LightPresetNeon */
+    {"Vice Neon", "Néon Vice", "Vice Neon", "Neon Vice", "Neón Vice", "Neon Vice", "Vice Neon", "Vice Неон", "바이스 네온", "バイスネオン", "霓虹粉青", "霓虹粉青"},
+    /* LightPresetMoon */
+    {"Moonlight (7200K)", "Clair de lune (7200K)", "Mondlicht (7200K)", "Luce lunare (7200K)", "Luz lunar (7200K)", "Luar (7200K)", "Blask księżyca (7200K)", "Лунный свет (7200K)", "달빛 (7200K)", "月明かり (7200K)", "冷月光 (7200K)", "冷月光 (7200K)"},
+    /* LightPresetCandle */
+    {"Candle (2400K)", "Bougie (2400K)", "Kerze (2400K)", "Candela (2400K)", "Vela (2400K)", "Vela (2400K)", "Świeca (2400K)", "Свеча (2400K)", "촛불 (2400K)", "キャンドル (2400K)", "烛光 (2400K)", "燭光 (2400K)"},
+    /* LightCustomSlot */
+    {"Custom Light Slot", "Slot lampe perso", "Eigene Lampe", "Slot luce perso", "Foco manual", "Lâmpada manual", "Slot lampy ręcznej", "Слот ручной лампы", "수동 조명 슬롯", "カスタムライト枠", "自定义灯位", "自訂燈位"},
+    /* LightPlaceCam */
+    {"Place Light at Camera", "Placer à la caméra", "An Kamera platzieren", "Posiziona su camera", "Colocar en cámara", "Colocar na câmera", "Ustaw przy kamerze", "Поставить в камеру", "카메라 위치에 배치", "カメラ位置に配置", "放置于镜头处", "放置於鏡頭處"},
+    /* LightSnapFaceCenter */
+    {"Snap to Face / Center", "Coller visage / centre", "An Gesicht / Mitte", "Aggancia volto / centro", "Fijar a rostro / centro", "Fixar rosto / centro", "Przypnij twarz / środek", "Привязать к лицу / центру", "얼굴 / 중앙에 맞춤", "顔 / 中央にスナップ", "吸附面部 / 中心", "吸附面部 / 中心"},
+    /* LightSnapVal */
+    {"◄ Face | Center ►", "◄ Visage | Centre ►", "◄ Gesicht | Mitte ►", "◄ Volto | Centro ►", "◄ Rostro | Centro ►", "◄ Rosto | Centro ►", "◄ Twarz | Środek ►", "◄ Лицо | Центр ►", "◄ 얼굴 | 중앙 ►", "◄ 顔 | 中央 ►", "◄ 面部 | 中心 ►", "◄ 面部 | 中心 ►"},
+    /* LightSlotColor */
+    {"Slot Color Preset", "Teinte du slot", "Farbe der Lampe", "Colore slot", "Color del foco", "Cor da lâmpada", "Barwa lampy", "Цвет ручной лампы", "슬롯 색상", "ライト色", "灯位颜色", "燈位顏色"},
+    /* LightBrightRange */
+    {"Brightness / Range (Shift)", "Luminosité / Portée (Shift)", "Helligk. / Reichw. (Shift)", "Lumin. / Portata (Shift)", "Brillo / Alcance (Shift)", "Brilho / Alcance (Shift)", "Jasność / Zasięg (Shift)", "Яркость / Радиус (Shift)", "밝기 / 범위 (Shift)", "明るさ / 範囲 (Shift)", "亮度 / 范围 (Shift)", "亮度 / 範圍 (Shift)"},
+    /* LightResetCustom */
+    {"Turn Off All Custom Lights", "Éteindre lampes perso", "Alle Lampen aus", "Spegni luci perso", "Apagar focos manuales", "Desligar lâmpadas", "Wyłącz ręczne lampy", "Выкл. все ручные лампы", "수동 조명 모두 끄기", "カスタムライト全消灯", "关闭全部自定义灯", "關閉全部自訂燈"},
+    /* FacialAuto */
+    {"Auto (Scene)", "Auto (Scène)", "Auto (Szene)", "Auto (Scena)", "Auto (Escena)", "Auto (Cena)", "Auto (Scena)", "Авто (сцена)", "자동 (장면)", "自動 (シーン)", "自动 (场景)", "自動 (場景)"},
+    /* FacialNeutral */
+    {"Neutral", "Neutre", "Neutral", "Neutro", "Neutral", "Neutro", "Neutralny", "Нейтральное", "무표정", "ニュートラル", "中性", "中性"},
+    /* FacialPleasure */
+    {"Pleasure", "Plaisir", "Lust", "Piacere", "Placer", "Prazer", "Rozkosz", "Удовольствие", "쾌감", "快感", "愉悦", "愉悅"},
+    /* FacialIntense */
+    {"Intense", "Intense", "Intensiv", "Intenso", "Intenso", "Intenso", "Intensywne", "Интенсивное", "격렬함", "激しい", "强烈", "強烈"},
+    /* FacialClimax */
+    {"Climax", "Orgasme", "Höhepunkt", "Climax", "Clímax", "Clímax", "Szczyt", "Кульминация", "절정", "絶頂", "高潮", "高潮"},
+    /* FacialAhegao */
+    {"Ahegao", "Ahegao", "Ahegao", "Ahegao", "Ahegao", "Ahegao", "Ahegao", "Ахегао", "아헤가오", "アヘ顔", "阿黑颜", "阿黑顏"},
+    /* FacialAfterglow */
+    {"Afterglow", "Rémanence", "Nachglühen", "Afterglow", "Resplandor", "Pós-clímax", "Błogostan", "Послевкусие", "여운", "余韻", "余韵", "餘韻"},
+    /* FacialKiss */
+    {"Kiss", "Baiser", "Kuss", "Bacio", "Beso", "Beijo", "Pocałunek", "Поцелуй", "키스", "キス", "亲吻", "親吻"},
+    /* FacialOpenMouth */
+    {"Open Mouth", "Bouche ouverte", "Offener Mund", "Bocca aperta", "Boca abierta", "Boca aberta", "Otwarte usta", "Открытый рот", "입 벌림", "開口", "张嘴", "張嘴"},
+    /* FacialShy */
+    {"Shy", "Timide", "Schüchtern", "Timido", "Tímido", "Tímido", "Nieśmiały", "Смущение", "수줍음", "照れ", "害羞", "害羞"},
+    /* FacialSmile */
+    {"Smile", "Sourire", "Lächeln", "Sorriso", "Sonrisa", "Sorriso", "Uśmiech", "Улыбка", "미소", "笑顔", "微笑", "微笑"},
+    /* PhotoFooter */
+    {"Q/E Tab   ◄/► Adjust   Enter Action   Bksp Back",
+     "Q/E Onglet   ◄/► Ajuster   Entrée Action   Retour",
+     "Q/E Tab   ◄/► Ändern   Enter Aktion   Zurück",
+     "Q/E Scheda   ◄/► Regola   Invio Azione   Indietro",
+     "Q/E Pestaña   ◄/► Ajustar   Enter Acción   Atrás",
+     "Q/E Aba   ◄/► Ajustar   Enter Ação   Voltar",
+     "Q/E Karta   ◄/► Zmień   Enter Akcja   Wstecz",
+     "Q/E Вкладка   ◄/► Значение   Enter Действие   Bksp Назад",
+     "Q/E 탭   ◄/► 조정   Enter 실행   Bksp 뒤로",
+     "Q/E タブ   ◄/► 調整   Enter 実行   Bksp 戻る",
+     "Q/E 切换   ◄/► 调整   Enter 执行   Bksp 返回",
+     "Q/E 切換   ◄/► 調整   Enter 執行   Bksp 返回"},
+
+    /* SeqTitle */
+    {"Sequences", "Séquences", "Sequenzen", "Sequenze", "Secuencias", "Sequências", "Sekwencje", "Последовательности", "시퀀스", "シーケンス", "动画序列", "動畫序列"},
+    /* SeqSubIdle */
+    {"Recording, queue builder & playlists", "Enregistrement, file et playlists", "Aufnahme, Warteschlange & Playlists", "Registrazione, coda e playlist", "Grabación, cola y listas", "Gravação, fila e playlists", "Nagrywanie, kolejka i playlisty", "Запись, конструктор очереди и плейлисты", "녹화, 대기열 및 재생목록", "録画・キュー作成・再生リスト", "录制、队列构建与播放列表", "錄製、佇列建構與播放清單"},
+    /* SeqSubPlayingFmt */
+    {"Playing: %s  %d/%d", "Lecture : %s  %d/%d", "Läuft: %s  %d/%d", "In corso: %s  %d/%d", "Reprod.: %s  %d/%d", "Tocando: %s  %d/%d", "Odtwarza: %s  %d/%d", "Играет: %s  %d/%d", "재생 중: %s  %d/%d", "再生中: %s  %d/%d", "播放中: %s  %d/%d", "播放中: %s  %d/%d"},
+    /* SeqSubPausedFmt */
+    {"Paused: %s  %d/%d", "Pause : %s  %d/%d", "Pausiert: %s  %d/%d", "Pausa: %s  %d/%d", "Pausa: %s  %d/%d", "Pausado: %s  %d/%d", "Pauza: %s  %d/%d", "Пауза: %s  %d/%d", "일시정지: %s  %d/%d", "一時停止: %s  %d/%d", "已暂停: %s  %d/%d", "已暫停: %s  %d/%d"},
+    /* SeqRecordStop */
+    {"Stop & Save Recording", "Arrêter et sauvegarder", "Aufnahme stoppen & speich.", "Ferma e salva registraz.", "Detener y guardar", "Parar e salvar gravação", "Zatrzymaj i zapisz", "Остановить и сохранить запись", "녹화 중지 및 저장", "録画停止・保存", "停止并保存录制", "停止並儲存錄製"},
+    /* SeqRecordStart */
+    {"Record New Sequence", "Enregistrer séquence", "Neue Sequenz aufnehmen", "Registra nuova sequenza", "Grabar nueva secuencia", "Gravar nova sequência", "Nagraj nową sekwencję", "Записать новую (авто-обрезка)", "새 시퀀스 녹화", "新規シーケンス録画", "录制新序列", "錄製新序列"},
+    /* SeqNeedScene */
+    {"need scene", "scène requise", "Szene nötig", "serve scena", "falta escena", "precisa cena", "wymaga sceny", "нужна сцена", "장면 필요", "シーン必要", "需在场景中", "需在場景中"},
+    /* SeqRecArmed */
+    {"● ARMED", "● PRÊT", "● BEREIT", "● PRONTO", "● LISTO", "● PRONTO", "● GOTOWE", "● ОЖИДАНИЕ", "● 대기", "● 待機", "● 待命", "● 待命"},
+    /* SeqDraftRow */
+    {"Queue Builder (Draft)", "Constructeur (Brouillon)", "Warteschlange (Entwurf)", "Costruttore coda (Bozza)", "Constructor cola (Borr.)", "Construtor fila (Rasc.)", "Kreator kolejki (Szkic)", "Конструктор очереди (черновик)", "대기열 작성기 (초안)", "キュー作成 (下書き)", "队列构建器 (草稿)", "佇列建構器 (草稿)"},
+    /* SeqBuildQueue */
+    {"Build Queue from Catalog", "Créer file du catalogue", "Liste aus Katalog bauen", "Crea coda dal catalogo", "Crear cola del catálogo", "Criar fila do catálogo", "Zbuduj kolejkę z katalogu", "Собрать очередь из каталога", "카탈로그에서 대기열 생성", "カタログからキュー作成", "从目录构建队列", "從目錄建構佇列"},
+    /* SeqPickBadge */
+    {"[+ Pick] ▸", "[+ Choisir] ▸", "[+ Wählen] ▸", "[+ Scegli] ▸", "[+ Elegir] ▸", "[+ Escolher] ▸", "[+ Wybierz] ▸", "[+ Выбор] ▸", "[+ 선택] ▸", "[+ 選択] ▸", "[+ 选择] ▸", "[+ 選擇] ▸"},
+    /* SeqPause */
+    {"Pause", "Pause", "Pause", "Pausa", "Pausa", "Pausar", "Pauza", "Пауза", "일시정지", "一時停止", "暂停", "暫停"},
+    /* SeqResume */
+    {"Resume", "Reprendre", "Fortsetzen", "Riprendi", "Reanudar", "Retomar", "Wznów", "Продолжить", "재개", "再開", "继续", "繼續"},
+    /* SeqStepRow */
+    {"Previous / Next Step", "Étape préc. / suiv.", "Vorh. / Nächst. Schritt", "Passo prec. / succ.", "Paso ant. / sig.", "Etapa ant. / próx.", "Poprz. / Nast. krok", "Предыдущий / следующий шаг", "이전 / 다음 단계", "前 / 次のステップ", "上一步 / 下一步", "上一步 / 下一步"},
+    /* SeqDurScale */
+    {"Duration Scale", "Échelle de durée", "Dauer-Faktor", "Scala durata", "Escala de duración", "Escala de duração", "Skala czasu", "Множитель длительности", "지속 시간 배율", "再生時間倍率", "时长倍率", "時長倍率"},
+    /* SeqRepeat */
+    {"Repeat", "Répéter", "Wiederholen", "Ripeti", "Repetir", "Repetir", "Powtarzaj", "Повторять", "반복", "リピート", "循环播放", "循環播放"},
+    /* SeqStopKeepScene */
+    {"Stop Sequence", "Arrêter la séquence", "Sequenz stoppen", "Ferma sequenza", "Detener secuencia", "Parar sequência", "Zatrzymaj sekwencję", "Остановить очередь", "시퀀스 중지", "シーケンス停止", "停止序列", "停止序列"},
+    /* SeqReloadFiles */
+    {"Reload Files", "Recharger fichiers", "Dateien neu laden", "Ricarica file", "Recargar archivos", "Recarregar arquivos", "Przeładuj pliki", "Перечитать файлы", "파일 새로고침", "ファイル再読込", "重新加载文件", "重新載入檔案"},
+    /* SeqStepsShort */
+    {"st.", "ét.", "Schr.", "pas.", "pas.", "et.", "kr.", "шаг.", "단계", "件", "步", "步"},
+    /* SeqEventsShort */
+    {"ev", "év.", "Er.", "ev.", "ev.", "ev.", "zd.", "соб.", "이벤", "イベ", "事件", "事件"},
+    /* SeqMissingScenes */
+    {"scenes missing", "scènes manquantes", "Szenen fehlen", "scene mancanti", "faltan escenas", "cenas ausentes", "brak scen", "сцены не найдены", "장면 없음", "シーン不足", "缺少场景", "缺少場景"},
+    /* SeqEmptyList */
+    {"Nothing here yet. Record one in a scene or build a queue.",
+     "Vide pour l'instant. Enregistrez en scène ou créez une file.",
+     "Noch leer. In einer Szene aufnehmen oder Liste bauen.",
+     "Ancora vuoto. Registra in scena o crea una coda.",
+     "Vacío aún. Graba en escena o crea una cola.",
+     "Ainda vazio. Grave em cena ou monte uma fila.",
+     "Pusto. Nagraj w scenie lub zbuduj kolejkę.",
+     "Пока пусто. Запишите в сцене или соберите очередь.",
+     "비어 있습니다. 장면에서 녹화하거나 대기열을 만드세요.",
+     "まだありません。シーンで録画するかキューを作成してください。",
+     "暂无序列。可在场景中录制或从目录构建队列。",
+     "尚無序列。可在場景中錄製或從目錄建構佇列。"},
+    /* SeqFooterMain */
+    {"Enter Play   → Steps   Del Delete   Bksp Back",
+     "Entrée Lire   → Étapes   Suppr   Retour",
+     "Enter Start   → Schritte   Entf   Zurück",
+     "Invio Avvia   → Passi   Canc   Indietro",
+     "Enter Repr.   → Pasos   Supr   Atrás",
+     "Enter Tocar   → Etapas   Del   Voltar",
+     "Enter Odtw.   → Kroki   Del Usuń   Wstecz",
+     "Enter Пуск   → Шаги   Del Удал.   Bksp Назад",
+     "Enter 재생   → 단계   Del 삭제   Bksp 뒤로",
+     "Enter 再生   → ステップ   Del 削除   Bksp 戻る",
+     "Enter 播放   → 步骤   Del 删除   Bksp 返回",
+     "Enter 播放   → 步驟   Del 刪除   Bksp 返回"},
+    /* SeqBuilderTitle */
+    {"Sequence Queue Builder", "Constructeur de file", "Warteschlangen-Editor", "Costruttore coda", "Constructor de cola", "Construtor de fila", "Kreator kolejki", "Конструктор очереди", "시퀀스 대기열 작성기", "シーケンスキュー作成", "序列队列构建器", "序列佇列建構器"},
+    /* SeqStepsTitleFmt */
+    {"Steps: %s", "Étapes : %s", "Schritte: %s", "Passi: %s", "Pasos: %s", "Etapas: %s", "Kroki: %s", "Шаги: %s", "단계: %s", "ステップ: %s", "步骤: %s", "步驟: %s"},
+    /* SeqReadOnly */
+    {" (read-only)", " (lecture seule)", " (schreibgeschützt)", " (sola lettura)", " (solo lectura)", " (somente leitura)", " (tylko odczyt)", " (только чтение)", " (읽기 전용)", " (読取専用)", " (只读)", " (唯讀)"},
+    /* SeqAddFromCatalog */
+    {"+ Add Scenes from Catalog", "+ Ajouter du catalogue", "+ Aus Katalog hinzufügen", "+ Aggiungi dal catalogo", "+ Añadir del catálogo", "+ Adicionar do catálogo", "+ Dodaj z katalogu", "+ Добавить из каталога", "+ 카탈로그에서 추가", "+ カタログから追加", "+ 从目录添加场景", "+ 從目錄新增場景"},
+    /* SeqSaveAndPlay */
+    {"Save & Play", "Sauvegarder et lire", "Speichern & Starten", "Salva e avvia", "Guardar y reproducir", "Salvar e tocar", "Zapisz i uruchom", "Сохранить и запустить", "저장 및 재생", "保存して再生", "保存并播放", "儲存並播放"},
+    /* SeqSaveQueue */
+    {"Save Queue (Del: clear)", "Sauver file (Suppr: vider)", "Speichern (Entf: leeren)", "Salva coda (Canc: svuota)", "Guardar cola (Supr: vaciar)", "Salvar fila (Del: limpar)", "Zapisz (Del: wyczyść)", "Сохранить (Del: очистить)", "저장 (Del: 비우기)", "保存 (Del: クリア)", "保存队列 (Del: 清空)", "儲存佇列 (Del: 清空)"},
+    /* SeqLoopQueue */
+    {"Loop Queue", "Boucler la file", "Schleife", "Ripeti coda", "Repetir cola", "Repetir fila", "Zapętl kolejkę", "Повторять очередь", "대기열 반복", "キューをループ", "循环队列", "循環佇列"},
+    /* SeqPlaySeq */
+    {"Play Sequence", "Lire la séquence", "Sequenz abspielen", "Avvia sequenza", "Reproducir secuencia", "Tocar sequência", "Odtwórz sekwencję", "Запустить последовательность", "시퀀스 재생", "シーケンスを再生", "播放序列", "播放序列"},
+    /* SeqLoopSaved */
+    {"Loop (saved to file)", "Boucler (sauvé)", "Schleife (gespeichert)", "Ripeti (salvato)", "Repetir (guardado)", "Repetir (salvo)", "Zapętl (zapisane)", "Повторять (в файл)", "반복 (파일 저장)", "ループ (保存)", "循环 (写入文件)", "循環 (寫入檔案)"},
+    /* SeqScaleAll */
+    {"Scale All Durations", "Échelle des durées", "Alle Zeiten skalieren", "Scala tutte le durate", "Escalar duraciones", "Escalar durações", "Skaluj wszystkie czasy", "Длительность всех шагов", "모든 시간 배율 조정", "全ステップ時間調整", "缩放全部时长", "縮放全部時長"},
+    /* SeqOnePass */
+    {"1 pass", "1 cycle", "1 Durchl.", "1 ciclo", "1 ciclo", "1 ciclo", "1 cykl", "1 цикл", "1회", "1周", "1遍", "1遍"},
+    /* SeqEmptyQueue */
+    {"Queue is empty — select '+ Add Scenes from Catalog'.",
+     "File vide — cliquez sur « + Ajouter du catalogue ».",
+     "Liste leer — wähle '+ Aus Katalog hinzufügen'.",
+     "Coda vuota — scegli '+ Aggiungi dal catalogo'.",
+     "Cola vacía — elige '+ Añadir del catálogo'.",
+     "Fila vazia — escolha '+ Adicionar do catálogo'.",
+     "Kolejka pusta — wybierz '+ Dodaj z katalogu'.",
+     "Очередь пуста — нажмите «+ Добавить из каталога».",
+     "대기열이 비어 있습니다 — '+ 카탈로그에서 추가'를 선택하세요.",
+     "キューが空です — '+ カタログから追加' を選択してください。",
+     "队列为空 — 请选择「+ 从目录添加场景」。",
+     "佇列為空 — 請選擇「+ 從目錄新增場景」。"},
+    /* SeqFooterEdit */
+    {"◄/► Dur.  Q/E Order  Enter Climax  Del Remove  Bksp Back",
+     "◄/► Dur.  Q/E Ordre  Entrée Pic  Suppr  Retour",
+     "◄/► Dauer  Q/E Reihenf.  Enter Höhep.  Entf  Zurück",
+     "◄/► Dur.  Q/E Ordine  Invio Climax  Canc  Indietro",
+     "◄/► Dur.  Q/E Orden  Enter Clímax  Supr  Atrás",
+     "◄/► Dur.  Q/E Ordem  Enter Clímax  Del  Voltar",
+     "◄/► Czas  Q/E Kolejn.  Enter Szczyt  Del  Wstecz",
+     "◄/► Длит.  Q/E Порядок  Enter Пик  Del Удал.  Bksp Назад",
+     "◄/► 시간  Q/E 순서  Enter 절정  Del 제거  Bksp 뒤로",
+     "◄/► 時間  Q/E 順序  Enter 絶頂  Del 削除  Bksp 戻る",
+     "◄/► 时长  Q/E 顺序  Enter 高潮  Del 移除  Bksp 返回",
+     "◄/► 時長  Q/E 順序  Enter 高潮  Del 移除  Bksp 返回"},
+
+    /* WardrobeTitle */
+    {"Wardrobe & Presets", "Garde-robe & Prérégl.", "Garderobe & Presets", "Guardaroba & Preset", "Armario y Preajustes", "Guarda-roupa & Pred.", "Garderoba i Presety", "Гардероб и пресеты", "의상실 및 프리셋", "衣装とプリセット", "衣橱与预设", "衣櫥與預設"},
+    /* WardrobeBreadcrumb */
+    {"Scene › Actors › Wardrobe", "Scène › Acteurs › Garde-robe", "Szene › Akteure › Garderobe", "Scena › Attori › Guardaroba", "Escena › Actores › Armario", "Cena › Atores › Guarda-roupa", "Scena › Aktorzy › Garderoba", "Сцена › Актёры › Гардероб", "장면 › 배우 › 의상실", "シーン › アクター › 衣装", "场景 › 角色 › 衣橱", "場景 › 角色 › 衣櫥"},
+    /* WardrobeTabSlots */
+    {"Slots (1 by 1)", "Slots (1 par 1)", "Slots (einzeln)", "Slot (1 a 1)", "Ranuras (1 a 1)", "Slots (1 por 1)", "Sloty (po 1)", "Слоты (по 1)", "슬롯 (개별)", "部位別", "单件部位", "單件部位"},
+    /* WardrobeTabPresets */
+    {"Undress Presets", "Préréglages tenue", "Auszieh-Presets", "Preset spogliarello", "Preajustes ropa", "Predef. roupas", "Presety ubioru", "Пресеты снятия", "탈의 프리셋", "脱衣プリセット", "脱衣预设", "脫衣預設"},
+    /* WardrobeWornStrip */
+    {"[Worn] → Strip", "[Porté] → Retirer", "[An] → Ausziehen", "[Indoss.] → Togli", "[Puesto] → Quitar", "[Vestido] → Tirar", "[Założ.] → Zdejmij", "[Надето] → Снять", "[착용] → 벗기기", "[着用] → 脱がす", "[已穿] → 脱下", "[已穿] → 脫下"},
+    /* WardrobeStrippedWear */
+    {"[Stripped] → Wear", "[Retiré] → Remettre", "[Aus] → Anziehen", "[Tolto] → Indossa", "[Quitado] → Poner", "[Tirado] → Vestir", "[Zdjęte] → Załóż", "[Снято] → Надеть", "[탈의] → 입히기", "[脱衣] → 着せる", "[已脱] → 穿上", "[已脫] → 穿上"},
+    /* WardrobeNotWorn */
+    {"Not worn", "Non porté", "Nicht getragen", "Non indossato", "No llevado", "Não vestido", "Brak na postaci", "Нет на персонаже", "미착용", "未装着", "未穿戴", "未穿戴"},
+    /* WardrobeSavePreset */
+    {"+ Save Current as Preset", "+ Sauver état en préréglage", "+ Aktuell als Preset speich.", "+ Salva stato come preset", "+ Guardar como preajuste", "+ Salvar como predefinição", "+ Zapisz jako preset", "+ Сохранить как пресет", "+ 현재 상태 프리셋 저장", "+ 現在をプリセット保存", "+ 保存当前状态为预设", "+ 儲存當前狀態為預設"},
+    /* WardrobeSlotsCountFmt */
+    {"[%d sl.] Enter", "[%d sl.] Entrée", "[%d Sl.] Enter", "[%d sl.] Invio", "[%d ran.] Enter", "[%d sl.] Enter", "[%d sl.] Enter", "[%d сл.] Enter", "[%d칸] Enter", "[%d部位] Enter", "[%d部位] Enter", "[%d部位] Enter"},
+    /* WardrobeSlotsDelFmt */
+    {"[%d sl.] Enter / Del", "[%d sl.] Entrée / Suppr", "[%d Sl.] Enter / Entf", "[%d sl.] Invio / Canc", "[%d ran.] Enter / Supr", "[%d sl.] Enter / Del", "[%d sl.] Enter / Del", "[%d сл.] Enter / Del", "[%d칸] Enter / Del", "[%d部位] Enter / Del", "[%d部位] Enter / Del", "[%d部位] Enter / Del"},
+    /* WardrobeFooter */
+    {"Q/E Tab   Enter Toggle/Apply   Del Delete   Bksp Back",
+     "Q/E Onglet   Entrée Basc.   Suppr   Retour",
+     "Q/E Tab   Enter Umsch.   Entf   Zurück",
+     "Q/E Scheda   Invio Appl.   Canc   Indietro",
+     "Q/E Pestaña   Enter Aplic.   Supr   Atrás",
+     "Q/E Aba   Enter Aplic.   Del   Voltar",
+     "Q/E Karta   Enter Zast.   Del   Wstecz",
+     "Q/E Вкладка   Enter Прим.   Del Удал.   Bksp Назад",
+     "Q/E 탭   Enter 적용   Del 삭제   Bksp 뒤로",
+     "Q/E タブ   Enter 適用   Del 削除   Bksp 戻る",
+     "Q/E 切换   Enter 应用   Del 删除   Bksp 返回",
+     "Q/E 切換   Enter 套用   Del 刪除   Bksp 返回"},
+
+    /* FluidsTitle */
+    {"Fluids (Manual OCum)", "Fluides (OCum manuel)", "Flüssigkeiten (OCum)", "Fluidi (OCum manuale)", "Fluidos (OCum manual)", "Fluidos (OCum manual)", "Płyny (OCum ręcznie)", "OCum: нанести вручную", "체액 (OCum 수동)", "体液 (OCum 手動)", "OCum: 手动涂抹", "OCum: 手動塗抹"},
+    /* FluidsBreadcrumb */
+    {"Scene › Actors › Fluids", "Scène › Acteurs › Fluides", "Szene › Akteure › Flüssig.", "Scena › Attori › Fluidi", "Escena › Actores › Fluidos", "Cena › Atores › Fluidos", "Scena › Aktorzy › Płyny", "Сцена › Актёры › Жидкости", "장면 › 배우 › 체액", "シーン › アクター › 体液", "场景 › 角色 › 液体", "場景 › 角色 › 液體"},
+    /* FluidsAmount */
+    {"Amount", "Quantité", "Menge", "Quantità", "Cantidad", "Quantidade", "Ilość", "Количество", "양", "量", "用量", "用量"},
+    /* FluidsAmtLight */
+    {"◄ Light ►", "◄ Léger ►", "◄ Wenig ►", "◄ Poco ►", "◄ Poco ►", "◄ Pouco ►", "◄ Mało ►", "◄ Мало ►", "◄ 적음 ►", "◄ 少なめ ►", "◄ 少量 ►", "◄ 少量 ►"},
+    /* FluidsAmtMedium */
+    {"◄ Medium ►", "◄ Moyen ►", "◄ Mittel ►", "◄ Medio ►", "◄ Medio ►", "◄ Médio ►", "◄ Średnio ►", "◄ Средне ►", "◄ 보통 ►", "◄ 普通 ►", "◄ 中等 ►", "◄ 中等 ►"},
+    /* FluidsAmtHeavy */
+    {"◄ Heavy ►", "◄ Fort ►", "◄ Viel ►", "◄ Molto ►", "◄ Mucho ►", "◄ Muito ►", "◄ Dużo ►", "◄ Много ►", "◄ 많음 ►", "◄ 多め ►", "◄ 大量 ►", "◄ 大量 ►"},
+    /* FluidsClearActor */
+    {"Clear this actor", "Nettoyer cet acteur", "Diesen Akteur reinigen", "Pulisci questo attore", "Limpiar este actor", "Limpar este ator", "Wyczyść tego aktora", "Очистить этого актёра", "이 배우 씻기기", "このアクターを清掃", "清理此角色", "清理此角色"},
+    /* FluidsClearAll */
+    {"Clear everyone & floor", "Tout nettoyer (et sol)", "Alle & Boden reinigen", "Pulisci tutti e suolo", "Limpiar todos y suelo", "Limpar todos e chão", "Wyczyść wszystkich i pod.", "Очистить всех и пол", "모두 및 바닥 청소", "全員と床を清掃", "清理全部与地面", "清理全部與地面"},
+    /* FluidsRowHint */
+    {"Enter + / Del −", "Entrée + / Suppr −", "Enter + / Entf −", "Invio + / Canc −", "Enter + / Supr −", "Enter + / Del −", "Enter + / Del −", "Enter + / Del −", "Enter + / Del −", "Enter + / Del −", "Enter + / Del −", "Enter + / Del −"},
+    /* FluidsFooter */
+    {"Q/E Actor   Enter/→ Add   Del/← Clear   Bksp Back",
+     "Q/E Acteur   Entrée/→ Ajout   Suppr/← Eff.   Retour",
+     "Q/E Akteur   Enter/→ Auftr.   Entf/← Entf.   Zurück",
+     "Q/E Attore   Invio/→ Agg.   Canc/← Pul.   Indietro",
+     "Q/E Actor   Enter/→ Añad.   Supr/← Limp.   Atrás",
+     "Q/E Ator   Enter/→ Aplic.   Del/← Limp.   Voltar",
+     "Q/E Aktor   Enter/→ Nałóż   Del/← Usuń   Wstecz",
+     "Q/E Актёр   Enter/→ Нанести   Del/← Убрать   Bksp Назад",
+     "Q/E 배우   Enter/→ 적용   Del/← 제거   Bksp 뒤로",
+     "Q/E アクター   Enter/→ 追加   Del/← 消去   Bksp 戻る",
+     "Q/E 角色   Enter/→ 涂抹   Del/← 清除   Bksp 返回",
+     "Q/E 角色   Enter/→ 塗抹   Del/← 清除   Bksp 返回"},
+    /* FluidFace */
+    {"Face", "Visage", "Gesicht", "Viso", "Rostro", "Rosto", "Twarz", "Лицо", "얼굴", "顔", "面部", "面部"},
+    /* FluidHair */
+    {"Hair", "Cheveux", "Haare", "Capelli", "Cabello", "Cabelo", "Włosy", "Волосы", "머리카락", "髪", "头发", "頭髮"},
+    /* FluidNeck */
+    {"Neck", "Cou", "Hals", "Collo", "Cuello", "Pescoço", "Szyja", "Шея", "목", "首", "颈部", "頸部"},
+    /* FluidChest */
+    {"Chest", "Poitrine", "Brust", "Petto", "Pecho", "Peito", "Klatka", "Грудь", "가슴", "胸", "胸部", "胸部"},
+    /* FluidBelly */
+    {"Belly", "Ventre", "Bauch", "Pancia", "Vientre", "Barriga", "Brzuch", "Живот", "배", "腹", "腹部", "腹部"},
+    /* FluidLowerBelly */
+    {"Lower belly", "Bas-ventre", "Unterbauch", "Basso ventre", "Bajo vientre", "Baixo ventre", "Podbrzusze", "Низ живота", "아랫배", "下腹部", "小腹", "小腹"},
+    /* FluidBack */
+    {"Back", "Dos", "Rücken", "Schiena", "Espalda", "Costas", "Plecy", "Спина", "등", "背中", "背部", "背部"},
+    /* FluidButtocks */
+    {"Buttocks", "Fesses", "Gesäß", "Glutei", "Glúteos", "Nádegas", "Pośladki", "Ягодицы", "엉덩이", "お尻", "臀部", "臀部"},
+    /* FluidLeftShoulder */
+    {"Left shoulder", "Épaule gauche", "Linke Schulter", "Spalla sinistra", "Hombro izquierdo", "Ombro esquerdo", "Lewe ramię", "Левое плечо", "왼쪽 어깨", "左肩", "左肩", "左肩"},
+    /* FluidRightShoulder */
+    {"Right shoulder", "Épaule droite", "Rechte Schulter", "Spalla destra", "Hombro derecho", "Ombro direito", "Prawe ramię", "Правое плечо", "오른쪽 어깨", "右肩", "右肩", "右肩"},
+    /* FluidLeftArm */
+    {"Left arm", "Bras gauche", "Linker Arm", "Braccio sinistro", "Brazo izquierdo", "Braço esquerdo", "Lewa ręka", "Левая рука", "왼팔", "左腕", "左臂", "左臂"},
+    /* FluidRightArm */
+    {"Right arm", "Bras droit", "Rechter Arm", "Braccio destro", "Brazo derecho", "Braço direito", "Prawa ręka", "Правая рука", "오른팔", "右腕", "右臂", "右臂"},
+    /* FluidLeftThigh */
+    {"Left thigh", "Cuisse gauche", "Linker Obersch.", "Coscia sinistra", "Muslo izquierdo", "Coxa esquerda", "Lewe udo", "Левое бедро", "왼쪽 허벅지", "左太もも", "左大腿", "左大腿"},
+    /* FluidRightThigh */
+    {"Right thigh", "Cuisse droite", "Rechter Obersch.", "Coscia destra", "Muslo derecho", "Coxa direita", "Prawe udo", "Правое бедро", "오른쪽 허벅지", "右太もも", "右大腿", "右大腿"},
+    /* FluidLeftCalf */
+    {"Left calf", "Mollet gauche", "Linke Wade", "Polpaccio sin.", "Pantorrilla izq.", "Panturrilha esq.", "Lewa łydka", "Левая голень", "왼쪽 종아리", "左ふくらはぎ", "左小腿", "左小腿"},
+    /* FluidRightCalf */
+    {"Right calf", "Mollet droit", "Rechte Wade", "Polpaccio des.", "Pantorrilla der.", "Panturrilha dir.", "Prawa łydka", "Правая голень", "오른쪽 종아리", "右ふくらはぎ", "右小腿", "右小腿"},
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == kStrCount, "kTable row count mismatch");
@@ -4380,6 +5719,132 @@ inline const char* settingDesc(Str id) {
         case Str::SetGamepadBindInstantInvite:
             return ru ? "Кнопка геймпада для быстрого приглашения NPC в спутники и сохранения в телефон OStim."
                       : "Controller button to Instant Invite a focused adult NPC as companion and save to OStim Phone.";
+        case Str::SetLanguage:
+            return ru ? "Язык интерфейса OStimGTA (Авто подстраивается под язык GTA VI)."
+                      : "OStimGTA interface language (Auto matches GTA VI's language).";
+        case Str::SetResetPosOnEnd:
+            return ru ? "Возвращает актёров в исходные координаты мира после завершения сцены."
+                      : "Returns actors to their original world positions when a scene ends.";
+        case Str::SetBodyPhysStrength:
+            return ru ? "Множитель амплитуды колебаний и гравитации мягких тканей тела (1.0x = норма)."
+                      : "Multiplier for soft-tissue spring bounce and gravity sag (1.0x = normal).";
+        case Str::SetNpcSearchRadius:
+            return ru ? "Радиус поиска ближайших взрослых NPC при запуске 2P/3P сцен."
+                      : "Search radius in meters for nearby adult NPCs when starting 2P/3P scenes.";
+        case Str::SetFurnSearchRadius:
+            return ru ? "Радиус сканирования подходящей мебели (кровати, диваны, стулья, стены)."
+                      : "Search radius in meters when scanning for nearby beds, benches, chairs, and walls.";
+        case Str::SetAutoUseFurniture:
+            return ru ? "Автоматически привязывать новую сцену к ближайшей подходящей мебели."
+                      : "Automatically snap newly started scenes onto the nearest compatible furniture.";
+        case Str::SetAutoUndress:
+            return ru ? "Автоматически снимает одежду актёров при переходе в интимные позы."
+                      : "Automatically undresses actors when transitioning into intimate poses.";
+        case Str::SetUndressAtStart:
+            return ru ? "Раздевать участников сразу в момент запуска сцены."
+                      : "Undress all participating actors immediately when a scene begins.";
+        case Str::SetRedressOnEnd:
+            return ru ? "Автоматически возвращает снятую одежду актёрам после завершения сцены."
+                      : "Automatically restores removed clothing to actors when the scene ends.";
+        case Str::SetNoDirt:
+            return ru ? "Смывает уличную грязь и кровь с актёров в сцене (тату, макияж и пот сохраняются)."
+                      : "Keeps actors clear of street dirt and blood during scenes (tattoos, makeup & sweat preserved).";
+        case Str::SetMaleExcMult:
+            return ru ? "Скорость набора возбуждения у мужских персонажей (0 = выкл, 1.0x = норма)."
+                      : "Excitement buildup rate multiplier for male actors (0 = disabled, 1.0x = normal).";
+        case Str::SetFemaleExcMult:
+            return ru ? "Скорость набора возбуждения у женских персонажей (0 = выкл, 1.0x = норма)."
+                      : "Excitement buildup rate multiplier for female actors (0 = disabled, 1.0x = normal).";
+        case Str::SetClimaxDuration:
+            return ru ? "Длительность фазы кульминации/оргазма в секундах."
+                      : "Duration of the climax / orgasm peak phase in seconds.";
+        case Str::SetEndOnPlayerOrgasm:
+            return ru ? "Автоматически завершать сцену после оргазма игрока."
+                      : "Automatically end the scene once the player reaches orgasm.";
+        case Str::SetEndOnAllOrgasm:
+            return ru ? "Автоматически завершать сцену, когда оргазма достигнут все участники."
+                      : "Automatically end the scene after every actor has reached orgasm.";
+        case Str::SetAutoModeDefault:
+            return ru ? "Включать Авто-режим сразу при старте каждой новой сцены."
+                      : "Start every new scene with Auto-Mode enabled by default.";
+        case Str::SetAutoAnimDur:
+            return ru ? "Средняя длительность одной анимации перед сменой позы в Авто-режиме."
+                      : "Average duration in seconds before Auto-Mode switches to another pose.";
+        case Str::SetAutoForeplayDur:
+            return ru ? "Минимальная длительность этапа прелюдии в Авто-режиме."
+                      : "Minimum duration of the foreplay phase in Auto-Mode.";
+        case Str::SetEnableAudio:
+            return ru ? "Включает голосовые стоны и звуки контакта OStim во время сцен."
+                      : "Enables OStim vocal moans and contact sound effects during scenes.";
+        case Str::SetAudioVolume:
+            return ru ? "Общая мастер-громкость всех звуков OStimGTA."
+                      : "Master volume multiplier for all OStimGTA audio.";
+        case Str::SetMoanVolume:
+            return ru ? "Громкость голосовых стонов и вздохов относительно мастер-громкости."
+                      : "Volume level of vocal moans and breaths relative to master volume.";
+        case Str::SetSfxVolume:
+            return ru ? "Громкость звуковых эффектов контакта (шлепки, ритм, фоли)."
+                      : "Volume level of contact sound effects and rhythm foley.";
+        case Str::SetMoanInterval:
+            return ru ? "Множитель паузы между стонами (меньше = чаще, больше = реже)."
+                      : "Delay multiplier between vocal moans (lower = more frequent, higher = sparser).";
+        case Str::SetEnableFacial:
+            return ru ? "Включает живую процедурную мимику лица актёров в сценах."
+                      : "Enables dynamic procedural facial expressions during scenes.";
+        case Str::SetFacialIntensity:
+            return ru ? "Общая выразительность мимики лица (100% = норма)."
+                      : "Overall strength of facial expressions (100% = default).";
+        case Str::SetFreeCamAutoStart:
+            return ru ? "Автоматически включать свободную камеру при запуске сцены."
+                      : "Automatically activate FreeCam whenever a scene starts.";
+        case Str::SetFreeCamSpeed:
+            return ru ? "Скорость полёта свободной камеры (м/с)."
+                      : "Movement speed of FreeCam in meters per second.";
+        case Str::SetFreeCamFov:
+            return ru ? "Базовый угол обзора (FOV) свободной камеры в градусах."
+                      : "Default Field of View (FOV) for FreeCam in degrees.";
+        case Str::SetShowExcBars:
+            return ru ? "Показывать карточку с полосами возбуждения актёров в правом верхнем углу."
+                      : "Show the top-right actor excitement card during scenes.";
+        case Str::SetMatchBarColor:
+            return ru ? "Окрашивать полосы возбуждения по полу (розовый/синий) вместо цвета слота."
+                      : "Color excitement bars by gender (pink/blue) instead of per-slot accent colors.";
+        case Str::SetShowKeyHints:
+            return ru ? "Режим нижней полосы подсказок (Выкл / Компакт — 1 строка / Полный — 2 строки; скрывается при открытом меню)."
+                      : "Bottom hotkey bar mode (Off / Compact 1-line / Full 2-line; auto-hides whenever a menu is open).";
+        case Str::SetAutoLightMode:
+            return ru ? "Студийное освещение сцены: Выкл, Авто (ночь и интерьеры) или Всегда Вкл."
+                      : "Scene studio lighting mode: Off, Auto (night & interiors), or Always On.";
+        case Str::SetAutoLightPreset:
+            return ru ? "Цветовая температура и стиль освещения AutoLight по умолчанию."
+                      : "Default color temperature and aesthetic preset for AutoLight.";
+        case Str::SetAutoLightIntensity:
+            return ru ? "Базовая яркость лицевого света FaceLight."
+                      : "Default brightness multiplier for the FaceLight rig.";
+        case Str::SetAutoLightRange:
+            return ru ? "Базовый радиус действия студийного освещения в метрах."
+                      : "Default lighting falloff range in meters.";
+        case Str::SetAutoLightRim:
+            return ru ? "Сила контрового света (подсветка контура волос и плеч)."
+                      : "Intensity of rear RimLight separating hair and shoulders from the background.";
+        case Str::SetAutoLightFill:
+            return ru ? "Мягкая заполняющая подсветка центра сцены."
+                      : "Soft midpoint fill light illuminating the center of the scene.";
+        case Str::SetDofEnabled:
+            return ru ? "Включает эффект размытия фона (глубину резкости) в Фоторежиме и FreeCam."
+                      : "Enables background blur (Depth of Field) in PhotoMode and FreeCam.";
+        case Str::SetDofAutoFocus:
+            return ru ? "Автоматически фокусирует DoF на лице активного актёра."
+                      : "Automatically tracks and focuses Depth of Field onto the active actor's face.";
+        case Str::SetDofStrength:
+            return ru ? "Интенсивность размытия фона (сила апертуры DoF)."
+                      : "Background blur intensity (aperture strength) for Depth of Field.";
+        case Str::SetDofDirector:
+            return ru ? "Применять глубину резкости также в режимах Кино (Director) и POV."
+                      : "Also apply Depth of Field while Cinematic Director or POV camera is active.";
+        case Str::SetPhotoRollStep:
+            return ru ? "Угол поворота крена камеры за одно нажатие [N/M] в градусах."
+                      : "Camera roll (Dutch angle) increment in degrees per [N/M] key tap.";
         default:
             return nullptr;
     }

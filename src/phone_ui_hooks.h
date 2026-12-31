@@ -1497,10 +1497,9 @@ private:
             setArenaText(ui_proto::kTxtDetailSub,
                          tr(sel->isActiveCompanion ? Str::PhoneStatusActive : Str::PhoneStatusSaved));
             char body[156];
-            std::snprintf(body, sizeof(body), "%s | %s (%d)",
+            std::snprintf(body, sizeof(body), "%s | %s",
                           tr(sel->isFemale ? Str::GenderFemale : Str::GenderMale),
-                          tr(sel->isActiveCompanion ? Str::PhoneStatusActive : Str::PhoneStatusSaved),
-                          sel->pieces);
+                          tr(sel->isActiveCompanion ? Str::PhoneStatusActive : Str::PhoneStatusSaved));
             setArenaText(ui_proto::kTxtDetailBody, body);
             setArenaText(ui_proto::kTxtDetailDivider, tr(Str::PhoneAppTitle));
         } else {
@@ -1529,7 +1528,7 @@ private:
 
         d.listSuggested.count  = hasComp ? 1 : 0;
         d.listMessages.count   = static_cast<int32_t>(count == 0 ? 1 : count);
-        d.threadMessages.count = hasComp ? 5 : 4;
+        d.threadMessages.count = 4;  // Contextual Summon/Dismiss + Delete + Info + Divider
 
         // Quick-dismiss row (Suggested section when companion active; match active companion's gender)
         uint64_t compAvatar = ui_proto::kTexAvatarFemale;
@@ -1850,11 +1849,14 @@ private:
             PhoneAppScreen sc = PhoneAppScreen::Closed;
             size_t contactCount = 0;
             bool hasComp = false;
+            bool selIsActiveComp = false;
             {
                 std::lock_guard<std::mutex> lk(self.mtx_);
                 sc           = self.sm_.screen();
                 contactCount = std::min(self.sm_.contacts().size(), phone_const::kMaxPhoneContacts);
                 hasComp      = (self.sm_.activeCompanionId() != 0);
+                const PhoneContactItem* sel = self.sm_.selectedContact();
+                selIsActiveComp = (sel != nullptr && sel->isActiveCompanion);
             }
 
             const bool isSuggested = (r1 == ui_proto::kListSuggested || r1 == ui_proto::kFldListSuggested);
@@ -1903,12 +1905,12 @@ private:
                     if (container) {
                         self.clearContainer(creator, container);
                         int idx = 0;
-                        const uint32_t pSummon[2] = {ui_proto::kOStimPhoneRoot, ui_proto::kFldActSummon};
-                        self.insertChildItem(creator, container, pSummon, 2, ui_proto::kTplResponse, idx++, false);
-
-                        if (hasComp) {
+                        if (selIsActiveComp) {
                             const uint32_t pDismiss[2] = {ui_proto::kOStimPhoneRoot, ui_proto::kFldActDismiss};
                             self.insertChildItem(creator, container, pDismiss, 2, ui_proto::kTplResponse, idx++, false);
+                        } else {
+                            const uint32_t pSummon[2] = {ui_proto::kOStimPhoneRoot, ui_proto::kFldActSummon};
+                            self.insertChildItem(creator, container, pSummon, 2, ui_proto::kTplResponse, idx++, false);
                         }
 
                         const uint32_t pDelete[2] = {ui_proto::kOStimPhoneRoot, ui_proto::kFldActDelete};

@@ -188,7 +188,7 @@ struct OStimConfig {
     // ---- HUD ----
     bool  showExcitementBars    = true;
     bool  matchBarColorToGender = false;
-    bool  showKeyHints          = true;
+    int   showKeyHints          = 1;     // 0=Off, 1=Compact (single context strip), 2=Full (2-bar strip)
     bool  showInstantInvitePrompt   = true;  // native GTA VI HUD::_UI_PROMPT_* Instant Invite prompt in RMB/LT NPC focus menu
     int   instantInvitePromptAction = 0;     // preset index into native_prompt::kPresets (0=DPAD_RIGHT/E .. 4=DPAD_DOWN)
 
@@ -871,7 +871,13 @@ struct OStimConfig {
             } else if (section == "HUD") {
                 if      (key == "SHOWEXCITEMENTBARS")    showExcitementBars    = parseBool(val, showExcitementBars);
                 else if (key == "MATCHBARCOLORTOGENDER") matchBarColorToGender = parseBool(val, matchBarColorToGender);
-                else if (key == "SHOWKEYHINTS")          showKeyHints          = parseBool(val, showKeyHints);
+                else if (key == "SHOWKEYHINTS") {
+                    std::string low = val;
+                    for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    if (low == "off" || low == "false" || low == "0" || low == "no")       showKeyHints = 0;
+                    else if (low == "full" || low == "2")                                  showKeyHints = 2;
+                    else if (low == "compact" || low == "true" || low == "1" || low == "yes") showKeyHints = 1;
+                }
                 // Legacy showNpcFocusPrompt ignored gracefully (custom 2D focus badge removed)
                 else if (key == "SHOWINSTANTINVITEPROMPT")   showInstantInvitePrompt   = parseBool(val, showInstantInvitePrompt);
                 else if (key == "INSTANTINVITEPROMPTACTION") instantInvitePromptAction = native_prompt::parsePresetIniToken(val, instantInvitePromptAction);
@@ -1135,7 +1141,8 @@ struct OStimConfig {
         f << "[HUD]\n";
         f << "showExcitementBars="    << bstr(showExcitementBars)    << "\n";
         f << "matchBarColorToGender=" << bstr(matchBarColorToGender) << "\n";
-        f << "showKeyHints="          << bstr(showKeyHints)          << "\n";
+        const char* hintsTok = (showKeyHints <= 0) ? "off" : (showKeyHints >= 2 ? "full" : "compact");
+        f << "showKeyHints="          << hintsTok                    << " ; off | compact | full\n";
         f << "showInstantInvitePrompt="   << bstr(showInstantInvitePrompt) << "\n";
         f << "instantInvitePromptAction=" << native_prompt::presetIniToken(instantInvitePromptAction)
           << " ; DPAD_RIGHT | Y | RB | DPAD_LEFT | DPAD_DOWN\n\n";
