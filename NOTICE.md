@@ -108,7 +108,17 @@ Thank you to the authors who released their animation packs under open licenses 
 | **OARE (Open Animations Romance & Erotica)** | `acepleiades`, Frolique | `acepleiades/OARE-for-OStim-SA` | Open license (explicitly allows porting to other games) |
 | **Sole Purpose for OStim Standalone** | `CallMeMoon` | Nexus Mods (`mods/109637`) | Open permission (porting to other games allowed with author credit) |
 
-Additional optional third-party animation packs are **not bundled** and are imported locally by users on their own machine. Preview videos and screenshots feature animations from **NCK30** (OStim Standalone port by `tetherball88`), **FlufyFox**, **Mitos**, and **Mike24** (OStim Standalone ports by `Foamimi`) — full credit to all original authors and porters.
+---
+
+## 6. Animation Packs Explicitly Permitted by Authors (Not Bundled)
+
+Thank you to the authors who explicitly granted permission for their animations to be used and ported in OStimGTA:
+
+| Pack | Original Author(s) / Porter | Source | Permission |
+|---|---|---|---|
+| **NCK30's Animations (Adapted)** | `NCK30` (OStim Standalone port by `tetherball88`) | `tetherball88/NCK30-s-Animations-for-Ostim-Standalone` | Explicit permission granted by the authors for OStimGTA |
+
+Additional optional third-party animation packs are **not bundled** and are imported locally by users on their own machine. Preview videos and screenshots also feature animations from **FlufyFox**, **Mitos**, and **Mike24** (OStim Standalone ports by `Foamimi`) — full credit to all original authors and porters.
 
 ---
 

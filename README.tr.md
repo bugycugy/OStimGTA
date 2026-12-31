@@ -163,4 +163,6 @@ OStimGTA, üçüncü taraf GTA VI modları (**VISF**, **Intimacy**, **Adult Ente
 OStimGTA, **GNU Genel Kamu Lisansı v3.0** ([LICENSE](LICENSE)) ile yayımlanır.  
 Üçüncü taraf lisansları ve emeği geçenler için [NOTICE.md](NOTICE.md) dosyasına bakın:
 - **ViceHook** (Ethan Aldrich), **GTA VI NativeDB** (`modpapi/scripthook-vi`), **Kerosene** (ACDevkit)
-- Açık lisanslı animasyon paketleri: **OStim Standalone / OStimNG** (VersuchDrei, Sairion350, Qudix, Ace, Moon, Gus Crow, Keed) ve **OARE** (`acepleiades`, Frolique).
+- Açık lisanslı animasyon paketleri: **OStim Standalone / OStimNG** (VersuchDrei, Sairion350, Qudix, Ace, Moon, Gus Crow, Keed), **OARE** (`acepleiades`, Frolique) ve **Sole Purpose** (`CallMeMoon`).
+- Yazarlar tarafından açıkça izin verilenler (pakete dahil değildir, isteğe bağlı yerel içe aktarma): **NCK30** (`tetherball88` uyarlaması).
+- Önizleme/tanıtım animasyonları (pakete dahil değildir, isteğe bağlı yerel içe aktarma): **FlufyFox**, **Mitos** ve **Mike24** (`Foamimi` uyarlamaları).

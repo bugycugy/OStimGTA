@@ -91,7 +91,7 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 APP_TITLE = "OStimGTA Installer"
-APP_VERSION = "6.0.0"
+APP_VERSION = "6.0.0.1"
 VICEHOOK_RELEASES_URL = "https://github.com/0x000NULL/vicehook/releases"
 OSTIMGTA_RELEASES_API = "https://api.github.com/repos/charleskleinman/OStimGTA/releases/latest"
 SUPPORT_FUNDING_YML_URL = "https://raw.githubusercontent.com/charleskleinman/OStimGTA/main/.github/FUNDING.yml"
@@ -179,7 +179,7 @@ class ReferencePack:
     display_ru: str
     scenes: int
     anims: int
-    tier: int                              # 1 open licence, 2 no licence, 3 Skyrim-only, 4 porting forbidden
+    tier: int                              # 1 open licence, 5 explicitly permitted, 2 no licence, 3 Skyrim-only, 4 porting forbidden
     repos: Tuple[str, ...] = ()            # GitHub owner/name links copied by the row button
     page_url: str = ""                     # External mod page URL (e.g. Nexus Mods) when not on GitHub
     note_ru: str = ""
@@ -331,8 +331,10 @@ REFERENCE_PACKS: List[ReferencePack] = [
         display_ru="NCK30's Animations (Adapted)",
         scenes=172,
         anims=322,
-        tier=2,
+        tier=5,
         repos=("tetherball88/NCK30-s-Animations-for-Ostim-Standalone",),
+        note_ru="Анимации NCK30 (порт tetherball88) — авторы явно разрешили перенос и использование в OStimGTA",
+        note_en="NCK30's animations (tetherball88 port) — explicitly permitted by the authors for OStimGTA",
     ),
     ReferencePack(
         pack_id="OSex",
@@ -3073,7 +3075,7 @@ class OStimLauncherApp:
     # Pack list (grouped by licence tier)
     # -----------------------------------------------------------------------
 
-    TIER_COLORS = {1: COLOR_GREEN, 2: COLOR_AMBER, 3: "#F08A4B", 4: COLOR_RED, 0: COLOR_PURPLE}
+    TIER_COLORS = {1: COLOR_GREEN, 5: "#2FD4B5", 2: COLOR_AMBER, 3: "#F08A4B", 4: COLOR_RED, 0: COLOR_PURPLE}
 
     def _widget_is_descendant(self, widget: Optional[tk.Widget], ancestor: tk.Widget) -> bool:
         cur = widget
@@ -3565,6 +3567,7 @@ class OStimLauncherApp:
                     [p for p in PACK_CATALOG if not p.generic and p.tier == 1]
                     + [r for r in REFERENCE_PACKS if r.tier == 1]
                 )),
+                (5, "tier_permitted", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 5])),
                 (2, "tier2", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 2])),
                 (3, "tier3", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 3])),
                 (4, "tier4", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 4])),
@@ -3840,7 +3843,7 @@ class OStimLauncherApp:
         btn_zip = None  # local archives go through the importer at the top
         # no status column: the list only shows what is there
 
-        install_link = tier == 1 or (tier == 0 and getattr(pk, "tier", 2) == 1)
+        install_link = tier in (1, 5) or (tier == 0 and getattr(pk, "tier", 2) in (1, 5))
         if not url:  # imported from a local archive: nothing to copy, keep the column width
             spacer = self._make_btn(row, "", lambda: None, small=True)
             spacer.configure(width=26, state="disabled", bg=row_bg, relief="flat", cursor="arrow")

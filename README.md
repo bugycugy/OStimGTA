@@ -139,6 +139,11 @@ Menu navigation: Arrow keys, `Enter` — confirm, `Backspace` / `Esc` — back /
 
 > Only changes from the latest minor version (`6.0.x`) are listed below. For the full changelog across all versions, see [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases) (or the [**GitGud Releases mirror**](https://gitgud.io/charleskleinman/OStimGTA/-/releases)).
 
+### v6.0.0.1
+- **Windows Defender Packaging Fix (`Trojan:Script/Wacatac.B!ml` False Positive):** Fixed release `.zip` entry ordering in `tools/build_portable_installer.py` so root documentation & binaries (`LICENSE`, `NOTICE.md`, `OStimGTA.asi`, `OStimGTA_Installer.exe`, `README*.md`) are packed before `_installer/` runtime and `.py` scripts. Previously, case-insensitive Windows path sorting placed `_installer/*.py` at byte offset 0 of the archive, triggering Windows Defender Cloud's script-archive ML false positive (`Trojan:Script/Wacatac.B!ml`) on `OStimGTA_v6.0.0.zip`. Verified clean (0 threats) in a stock Windows 11 Hyper-V VM with live MAPS cloud across `Default`, `HighPlus`, and `ZeroTolerance`.
+- **Installer Pack Directory — Explicitly Permitted by Authors (`NCK30`):** Added a dedicated **"Explicitly permitted by the authors"** section right after Open Licences in `OStimGTA_Installer` (localized across all 13 languages, with direct install-link copy button) and `NOTICE.md`, featuring **NCK30's Animations (Adapted)** (port by `tetherball88`).
+- **Note:** `OStimGTA_Installer.exe` is unchanged from v5.7.0 (same WDSI-whitelisted native stub, `SHA-256: 7E3B4E10E6F166A946B612CFBE3CC42DD68B36032CB1E77A4D454C2F5D88BF79`).
+
 ### v6.0.0
 - **Native GTA VI Smartphone App, Contacts, Companion AI & Instant Invite Prompt:** Added a native in-game GTA VI smartphone app with a custom runtime branded icon (RDS5 hook), persistent contacts (`OStimGTA/contacts.ini`), contextual Summon/Dismiss companion actions, Companion AI that follows you to a scene location, and a native `HUD::_UI_PROMPT_*` Instant Invite prompt in the RMB/LT NPC focus menu (`showInstantInvitePrompt`, `instantInvitePromptAction`).
 - **2D Overlay UI/UX Overhaul & Branded Logo:** Reorganized the in-game overlay into tabbed panels (Settings, Appearance, Actors, Wardrobe, Fluids, Align, Sequences) with unified design metrics, 3-state key hints (`showKeyHints`: Off / Compact / Full), live active-fluid zone badges, native notification fallback when overlay is closed, new OStimGTA logo across overlay & installer, and `NtUserGetAsyncKeyState` fix so menu hold-to-scroll and modifiers work reliably in FreeCam.
@@ -179,4 +184,5 @@ OStimGTA is released under the **GNU General Public License v3.0** ([LICENSE](LI
 See [NOTICE.md](NOTICE.md) for full third-party licenses and credits:
 - **ViceHook** (Ethan Aldrich), **GTA VI NativeDB** (`modpapi/scripthook-vi`), **Kerosene** (ACDevkit)
 - Open-license animation packs: **OStim Standalone / OStimNG** (VersuchDrei, Sairion350, Qudix, Ace, Moon, Gus Crow, Keed), **OARE** (`acepleiades`, Frolique), and **Sole Purpose** (`CallMeMoon`).
-- Preview/showcase animations (not bundled, optional local import): **NCK30** (port by `tetherball88`), **FlufyFox**, **Mitos**, and **Mike24** (ports by `Foamimi`).
+- Explicitly permitted by authors (not bundled, optional local import): **NCK30** (OStim Standalone port by `tetherball88`).
+- Preview/showcase animations (not bundled, optional local import): **FlufyFox**, **Mitos**, and **Mike24** (ports by `Foamimi`).

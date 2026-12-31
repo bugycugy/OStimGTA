@@ -19,7 +19,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSION = "6.0.0"
+VERSION = "6.0.0.1"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / "tools"
 PREBUILT_STUB_EXE = TOOLS_DIR / "prebuilt" / "OStimGTA_Installer.exe"
@@ -305,10 +305,21 @@ def package_release_zip(stage_dir: Path, out_zip: Path) -> None:
     print(f"[Zip] Creating {out_zip}...")
     if out_zip.exists():
         out_zip.unlink()
+
+    # Order archive entries with root docs & binaries first, PSF-signed runtime second,
+    # and Python scripts last. On Windows, plain sorted(rglob("*")) puts `_installer/*.py`
+    # at offset 0 ('_' < 'a'..'z' case-insensitively), which triggers Windows Defender's
+    # script-first archive Lowfi heuristic (0x000082E7F0901A0A -> Trojan:Script/Wacatac.B!ml).
+    def _zip_sort_key(p: Path) -> tuple[int, int, str]:
+        rel = p.relative_to(stage_dir)
+        rel_posix = rel.as_posix()
+        is_installer = 1 if rel.parts[0] == "_installer" else 0
+        is_script = 1 if p.suffix.lower() in (".py", ".pyw", ".bat", ".ps1", ".sh") else 0
+        return (is_installer, is_script, rel_posix.lower())
+
     with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        for p in sorted(stage_dir.rglob("*")):
-            if p.is_file():
-                zf.write(p, p.relative_to(stage_dir).as_posix())
+        for p in sorted((p for p in stage_dir.rglob("*") if p.is_file()), key=_zip_sort_key):
+            zf.write(p, p.relative_to(stage_dir).as_posix())
     print(f"[Zip] Done: {out_zip} ({out_zip.stat().st_size / 1024 / 1024:.2f} MB)")
 
     # Write top-level release SHA256SUMS.txt for GitHub release assets
