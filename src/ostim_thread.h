@@ -27,7 +27,7 @@
 
 namespace ostim {
 
-// Publishes __OSTIMGTA_SCENE_ACTIVE ("1"/"0") for sibling ViceHook mods (e.g. BodyDetails)
+// Publishes __OSTIMGTA_SCENE_ACTIVE ("1"/"0") for sibling ViceHook mods
 // strictly on state transition (zero OS calls while idle).
 inline void setSceneActiveEnv(bool active) {
     static std::atomic<int> s_sceneEnvState{-1};

@@ -5,7 +5,7 @@
 //     MetaPed undress/redress, FacialEngine, FreeCam, FurnitureScanner, and UiCommand dispatch.
 //   - Fiber 2 (uiScriptMain): Pure 2D ViceHook overlay rendering via UiOverlay (ZERO native calls).
 //   - Lazy Pose Hook (0x04DA5740): Installed only on first scene start or skeleton dump via
-//     process-persistent chainable VirtualAlloc trampoline (reload-safe, coexists with Kerosene & BodyDetails).
+//     process-persistent chainable VirtualAlloc trampoline (reload-safe, coexists with sibling mods like Kerosene).
 //   - Persistent IAT Keyboard Filter: Blocks menu/FreeCam keys from reaching vodka.exe / SDL3.dll.
 //
 // 65% Keyboard Right-Hand Defaults (configurable in OStimGTA.ini):
@@ -447,7 +447,7 @@ static void syncKbFilterMode() {
     }
     hooks::kb_filter::setWheelCapture(wantWheel);
 
-    // Publish __OSTIMGTA_MENU_OPEN for sibling ViceHook mods (e.g. BodyDetails) with a 150ms
+    // Publish __OSTIMGTA_MENU_OPEN for sibling ViceHook mods with a 150ms
     // close grace window so the Enter/Esc keystroke closing OStim's menu never bleeds through.
     const ULONGLONG nowMs = GetTickCount64();
     bool envOpen = menuOpen;

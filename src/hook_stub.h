@@ -7,7 +7,7 @@
 //   - Both register valid x64 RUNTIME_FUNCTION + UNWIND_INFO via RtlAddFunctionTable.
 //   - On DLL unload, activeHook is atomically nulled and we spin-wait until inFlight == 0;
 //     the persistent stub immediately falls through to the original/chained routine so
-//     unloading OStimGTA.asi NEVER crashes even if Kerosene.asi or BodyDetails.asi chained on top.
+//     unloading OStimGTA.asi NEVER crashes even if Kerosene.asi or other sibling .asi mods chained on top.
 //   - PoseHookStub detects existing FF 25 00 00 00 00 <addr> or E9 <rel32> detours at 0x04DA5740
 //     and chains cleanly to them instead of failing or clobbering them.
 #pragma once
@@ -193,7 +193,7 @@ inline TargetDetourMode inspectTargetDetour(uintptr_t target,
         return TargetDetourMode::CleanPrologue;
     }
 
-    // Case 1: 14-byte FF 25 00 00 00 00 <abs64> (Kerosene / BodyDetails / previous OStimGTA)
+    // Case 1: 14-byte FF 25 00 00 00 00 <abs64> (Kerosene / sibling mod / previous OStimGTA)
     if (curBytes[0] == 0xFF && curBytes[1] == 0x25 &&
         curBytes[2] == 0x00 && curBytes[3] == 0x00 &&
         curBytes[4] == 0x00 && curBytes[5] == 0x00) {

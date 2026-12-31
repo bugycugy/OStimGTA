@@ -51,8 +51,8 @@ body:
     id: other_mods
     attributes:
       label: Other Installed Mods
-      description: List any other active plugins/mods (e.g. Kerosene.asi, BodyDetails.asi, VISF, BBC Mods).
-      placeholder: "e.g. Kerosene.asi, BodyDetails.asi (or None)"
+      description: List any other active plugins/mods (e.g. Kerosene.asi, VISF, BBC Mods).
+      placeholder: "e.g. Kerosene.asi, VISF (or None)"
     validations:
       required: false
 

@@ -10,8 +10,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/charleskleinman/OStimGTA?label=Release)](https://github.com/charleskleinman/OStimGTA/releases/latest)
 [![Official Mirror](https://img.shields.io/badge/Mirror-GitGud.io-purple.svg)](https://gitgud.io/charleskleinman/OStimGTA)
 [![Platform](https://img.shields.io/badge/GTA%20VI-1.0.2.1%20%7C%20ViceHook%20%7C%20VISE%20%7C%20PengVIn-informational)](#requirements)
-[![Support via Tribute (EN)](https://img.shields.io/badge/%E2%99%A5_Support-Tribute_(EN)-E93F8F.svg)](https://web.tribute.tg/d/XCl)
-[![Support via Tribute (RU)](https://img.shields.io/badge/%E2%99%A5_%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D1%82%D1%8C-Tribute_(RU)-E93F8F.svg)](https://web.tribute.tg/d/XCn)
+[![Support via Tribute](https://img.shields.io/badge/%E2%99%A5_Support-Tribute-E93F8F.svg)](https://github.com/charleskleinman/OStimGTA/blob/main/.github/FUNDING.yml)
 
 </div>
 
@@ -33,11 +32,11 @@
 - **PPA (Procedural Penis Animations) & 3D Body Physics:** Real-time 3D spring-damper inertia and relative gravity for breasts, glutes, belly, scrotum, and 6-segment shaft spline flex — with arousal-driven erection, afterglow softening, live thrust-impact coupling into partner soft tissue, procedural breathing, and orgasm body tremors.
 - **Expressive Faces, Orgasm Overhaul & Auto-Eye Contact:** 3-phase climax expression arcs (onset surge → spasm peak with optional eye-roll → release & `Afterglow`), organic facial asymmetry, stamina-driven breathing, automatic partner eye-contact tracking, edging (`96%`), phase-preserving climax slow-motion, and directional 3D audio.
 - **PhotoMode (`J`) & Studio Lighting (`U` / `Shift+U`):** Instant Freeze-Frame, frame-by-frame stepping, camera Dutch-angle roll, Depth of Field (DoF), live facial expression override, automatic scene-aware AutoLight, and custom movable studio lights.
-- **Appearance, 37-Channel Body Morphs & Saved Characters (1:1):** Built-in undressing/redressing, 36 native body morphs + direct bone-level Breast Lift (`±200%`), "Don't get dirty" auto-cleaning (**no `BodyDetails.asi` required**), full **VicePeds (`F3`)** compatibility, and 1:1 NPC saving/spawning.
+- **Appearance, 37-Channel Body Morphs & Saved Characters (1:1):** Built-in undressing/redressing, 36 native body morphs + direct bone-level Breast Lift (`±200%`), "Don't get dirty" auto-cleaning (**fully standalone**), full **VicePeds (`F3`)** compatibility, and 1:1 NPC saving/spawning.
 - **Cinematic Camera Director, First-Person POV & FreeCam (`C` / `'`):** 6 scene-aware shot archetypes with automatic Orgasm Hero Close-Up cuts, wall-collision pullback, handheld sway, eye-attached First-Person POV with horizon stabilization, FreeFly/Orbit FreeCam, mouse-wheel zoom, and AFK idle camera suppression.
 - **Smart Scene Search (`K`) & Blind Hide-UI Navigation (`H`):** Multi-word search in any order, stage/pack/category filters (`R`), inline sequence expansion (`X`), Cast Presets, Compact UI mode, and full UI hiding (`H`) with blind `↑/↓` + `Enter` scene transitions.
 - **12 UI Languages & In-Game Keybind Remapping:** English, Russian, French, German, Italian, Spanish, Portuguese, Polish, Korean, Japanese, Simplified Chinese, and Traditional Chinese — auto-detected from GTA VI or selectable in-game, with 6 settings tabs saved to `OStimGTA.ini`.
-- **Multi-Loader & Mod Compatibility:** Works on **ViceHook** (`mods\`), **VISE** (`plugins\`, including `.vise-hot` shadow-copy hot-reload), and **Linux PengVIn** (`libostimgta.so`), alongside `Kerosene.asi`, `BodyDetails.asi`, `VISF`, `VicePeds`, and `BBC Mods`.
+- **Multi-Loader & Mod Compatibility:** Works on **ViceHook** (`mods\`), **VISE** (`plugins\`, including `.vise-hot` shadow-copy hot-reload), and **Linux PengVIn** (`libostimgta.so`), alongside `Kerosene.asi`, `VISF`, `VicePeds`, and `BBC Mods`.
 
 ---
 
@@ -48,7 +47,7 @@
   - **VISE** or **ViceHook** (`>= 0.3.2`) — either one works (VISE already includes ViceHook).
   - **VISE (VI Script Extender)** ([letilav0/VISE](https://github.com/letilav0/VISE/releases)) — install `OStimGTA.asi` and the `OStimGTA\` folder into VISE's `plugins\` directory and ensure `enable_overlay = true` is set in `vise.ini` (default on fresh VISE installs).
   - **PengVIn (Linux)** — build `libostimgta.so` via `./build_pengvin.sh` and copy `dist/pengvin/ostimgta/` + your `OStimGTA/` assets folder into PengVIn's `mods/` directory.
-- **Standalone:** `BodyDetails.asi` and `Kerosene.asi` are not required (and 100% compatible if installed).
+- **Standalone:** No external anatomy or trainer mods (such as `Kerosene.asi`) are required (and `Kerosene.asi` is 100% compatible if installed).
 
 ---
 
@@ -138,30 +137,33 @@ Menu navigation: Arrow keys, `Enter` — confirm, `Backspace` / `Esc` — back /
 
 ## Changelog
 
-### Latest Updates (`main` / post-v5.0.0)
-- **Block 1 — Physiology Engine & VSU Staged Undressing:** Added `OCum` (verified GTA VI 1.0.2.1 PTFX hashes, looped climax bursts & persistent skin drips), `OSweat`, `OBlush`, `OInflation`, water-wash cleanup, and underwear-aware VSU staged undressing with layered redressing & anatomy cleanup.
-- **Block 2 — PhotoMode & Studio Lighting:** Added Freeze-Frame (`J`), frame stepping, camera roll, Depth of Field (DoF), live facial override, AutoLight (`U`), and Custom Studio Lights (`Shift+U`).
-- **VISE & Linux PengVIn Support:** Added full **VISE** support (`plugins\` detection, `.vise-hot` shadow-copy normalization, installer auto-detection) and fixed native Linux **PengVIn** (`libostimgta.so`) build.
-- **Whole-Scene Move & Position (`/`), POV & Erection Fixes:** Added All-Actors whole-scene shifting, fixed POV input lag with IAT-resilient mouse/wheel fallback, fixed `-0.000 m / -0.0 deg` display noise, fixed erection gate for externally undressed male peds, and fixed manual/AutoMode pullout climax triggering.
-- **Installer v5.0.0.1:** Rebuilt `OStimGTA_Installer.exe` without PyInstaller/UPX (native stub + signed PSF Python) for cleaner antivirus compatibility.
+> Only changes from the latest minor version (`5.8.x`) are listed below. For the full changelog across all versions, see [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases) (or the [**GitGud Releases mirror**](https://gitgud.io/charleskleinman/OStimGTA/-/releases)).
 
-### v5.0.0
-- **Facial & Orgasm Overhaul + Auto-Eye Contact:** 3-phase climax expressions, pre-climax edge tension (`78–100%`), `Afterglow` (`7.5s`), organic L/R facial asymmetry, stamina breathing, and automatic partner eye-contact tracking.
-- **PPA (Procedural Penis Animations) & Procedural Breathing/Tremors:** 6-segment 3D spring-damper shaft solver with arousal-driven erection, live thrust coupling into partner soft tissue, chest/belly breathing, and climax body tremors.
-- **Edging, Climax Slow-Motion & Stamina Pacing:** Optional 96% edging hold, phase-preserving climax slow-motion (`0.56×`), `AFTERGLOW`, and stamina pacing.
-- **Cinematic Camera Director & First-Person POV (`C`):** 6 shot archetypes, Orgasm Hero Close-Up cuts, wall-collision pullback, handheld sway, and eye-attached First-Person POV.
-- **UI Overhaul, 37-Channel Body Morphs & VicePeds Compatibility:** Aspect-correct panels, Compact UI, Hide All UI (`H`), Cast Presets, 36 native morphs + direct Breast Lift (`±200%`), and full VicePeds (`F3`) support.
+### v5.8.0.3
+- **Mouse-Look / Camera Rotation Compatibility Fix (truekeys, larp-more-better, suspect):** Completely removed the DirectInput8 (dinput8.dll) mouse-wheel poller introduced in v5.8.0.2, whose Acquire() call on GUID_SysMouse internally invoked RegisterRawInputDevices (DIEmWin), hijacking process-wide Raw Input mouse delivery and breaking mouse camera rotation alongside truekeys, larp-more-better, and suspect. Replaced with a reload-safe game-window WndProc trampoline reusing StubPage/StubSlot (WM_MOUSEWHEEL + read-only WM_INPUT peek, zero overhead outside active wheel zoom, Loader-Lock-safe Insert hot-reload teardown). Keeps zero Windows Defender / antivirus false-positive imports (SetWindowsHookExW, CallNextHookEx, UnhookWindowsHookEx, dinput8, RegisterRawInputDevices all absent from OStimGTA.asi).
+- **External Integration API — Scene Anchors (OSTIM_CAP_SCENE_ANCHOR) & Public Spec (refs #15):** Added OSTIM_CAP_SCENE_ANCHOR (1ull << 12, 100% ABI-compatible with External API v1) so companion gameplay mods like ViSF and Adult Enterprise can launch OStimGTA scenes directly aligned to specific furniture, walls, and vehicles (anchor with furniture, x/y/z, heading/headingDeg, surfaceHeight/surfaceZ, entity, overrideAutoDetect). Preserves external anchor & surfaceZ across compatible stage transitions, emits full anchor metadata in snapshots/events, reports actual plugin version (5.8.0.3) instead of stale 5.0.0, and publishes docs/EXTERNAL_API.md.
+- **Note:** OStimGTA_Installer.exe is unchanged from v5.7.0 (same WDSI-whitelisted native stub, SHA-256: 7E3B4E10E6F166A946B612CFBE3CC42DD68B36032CB1E77A4D454C2F5D88BF79).
 
-<details>
-<summary>Older versions (v2.1.5 — v1.5.0)</summary>
+### v5.8.0.2
+- **Antivirus / Windows Defender False-Positive Fix (DirectInput8 Mouse Wheel Fallback):** Replaced the global SetWindowsHookExW(WH_MOUSE_LL) hook and background message thread (added after v5.0.0.1 for mouse-wheel compatibility alongside input mods) with a process-local, hot-reload-safe DirectInput8 (dinput8.dll) mouse poller, removing SetWindowsHookExW / CallNextHookEx / UnhookWindowsHookEx imports from the unsigned OStimGTA.asi DLL.
+- **Map/Pause Suppression, Duplicate ASI Guard & Hot-Reload Fix:** Suppressed GTA map/pause actions in OStim menus and FreeCam (fixing M camera roll opening the map), added a hot-reload-safe single-instance semaphore guard so duplicate OStimGTA.asi copies in sibling folders cannot load twice, and fixed an Insert hot-reload unload crash during background OCumD3D12 shader compilation.
+- **Verified Redress & Manual Wardrobe Slot Hold:** Hardened post-scene and manual redress verification and kept manually toggled 1-by-1 Wardrobe slots held during active scenes without enforcement re-stripping them.
+- **Smooth Stage Crossfade & Auto-Next Navigation (Issue #12):** Added automatic Next stage progression and smoothstep crossfade blending between poses/stages.
+- **Scene Sequences Upgrades:** Added armed auto-trim recording, direct queue builder, clip progress HUD, and in-menu tooltips.
+- **Incremental Pack Installer & UX (Issue #14):** Added true incremental pack installs (direct Sims 4 WW / VaM reads without re-downloading OStimNG, incremental OCTK contact merge), installed pack badges, zero-jump anchored scroll, automatic sibling duplicate ASI cleanup, and kept imported packs intact when switching mods folders.
 
-- **v2.1.5:** Strand-hair head-tilt baldness fix (`enableHairBaldFix`) while keeping GPU `smh_sim` active.
-- **v2.1.0:** Real-time 3D soft-tissue body physics for breasts, glutes, belly, and scrotum.
-- **v2.0.0:** Redesigned Installer & Universal Pack Importer, baked contact maps, planted feet, oral/handjob/penetration overhaul, 8-actor facial expressions, smart Scene Search (`K`), and "Don't Get Dirty".
-- **v1.5.1:** Inline-hook compatibility with `VISF`, `BBC Mods`, and third-party plugins.
-- **v1.5.0:** Reworked facial emotions, oral/handjob targeting, unlocked FreeCam downward pitch, and ground-height auto-lift.
+### v5.8.0.1
+- **Gamepad Menu Selection (A / B / D-Pad) & DualSense Fix:** Switched polling priority to prefer ViceHook 0.3.3+'s getPadState() (never blocked by VH_BLOCK_PAD_NAV, merges XInput + SDL3/PlayStation pads under larp) ahead of direct XInputGetState(). Fixes Xbox controllers being able to open/scroll OStim menus while A/B/D-Pad were eaten by VH_BLOCK_PAD_NAV, and improves out-of-the-box DualSense support under larp.
+- **Male Genitals Clipping Fix on Manual Redress:** Updated applyPedUndressMask() to always strip kCatMaleGenitals when restoring lower garments on male actors (matching redressPed()), preventing Jason's penis from clipping through pants/shorts even after a scene with redressOnEnd disabled.
 
-</details>
+### v5.8.0
+- **Scene Sequences, Live Recorder & Inline Step Editor:** Load & play OStim JSON sequence packs (data/sequences/**/*.json) with Pause/Resume, Step Skip, Repeat, and a live Duration Scale (0.25x..3.00x). Live recording captures poses, speeds, per-actor excitement curves, and timed in-scene events (manual P & auto climaxes, role swaps, full/slot/preset undressing, manual OCum apply/clear/clean, and manual facial expressions). Press Right on any sequence to edit individual step durations, bulk-scale all steps, toggle until-climax, save loop to JSON, or delete recordings (double Del).
+- **Manual OCum Fluid Controls & 9 Live Appearance Sliders:** New "OCum: Apply Manually" menu to apply (Light/Medium/Heavy) or clear OCum across 16 body zones per actor (with gender-colored actor selector across Fluids, Wardrobe & PhotoStudio) or clear everyone & floor, plus 9 live OCum spray direction & appearance/viscosity sliders saved to OStimGTA.ini.
+- **Whole-Body Tilt / Roll & Copy Alignment to All Stages:** Per-actor Body Tilt Fwd/Back (±90°) and Body Roll Left/Right (±90°) around the hips with IK/contact support and alignment.json persistence, plus Copy to All Stages (5s confirm) and direct Save to alignment.json in Whole Scene mode (based on community patches by 3242342342342 on LoversLab, polished & extended).
+- **AMD RDNA2 D3D12 OCum Split HDR Shader:** Split the monolithic OCum HDR pixel shader into lightweight OCUM_PASS_DROP (22 temps) and OCUM_PASS_DECAL (28 temps, 0 indexableTemp, depth-1 loops only) to eliminate DXGI_ERROR_DEVICE_HUNG TDR crashes on AMD RDNA2 GPUs (RX 6700 XT / 6900 XT).
+- **Manual Per-Actor Erection Override & Gamepad Quick-Align:** Added per-actor Erection override (Auto PPA / Force Erect / Force Flaccid) in Scene Characters for male actors (MxM-friendly), and VISF-style Gamepad Quick-Align while the OSD menu is closed (Settings -> Gamepad: Toggle LB+R3 by default, Hold LB, or Off).
+- **Suppress Wanted Level, 4P Saved Character Fix, Kind-3 Undress & 0.0x Excitement:** Added optional "Suppress wanted level during scenes" toggle (Settings -> General, ON by default), fixed duplicate Saved Character spawns & cleanup in 3P/4P scenes, resolved Kind-3 undress enforcement tug-of-war, and allowed 0.0x excitement multiplier.
+- **Menu Input, Installer & Linux PengVIn Docs:** Restored non-conflicting WASD movement while OStim menus are open (still suppressing phone/radar/HUD/combat), fixed Down-arrow hold auto-repeat scrolling, added data/installed_packs.json manifest in launcher.py so 0-scene animation dependency packs remain tracked when switching mods folders, and clarified Linux/PengVIn OStimGTA/ assets setup.
 
 ---
 
@@ -180,4 +182,5 @@ Menu navigation: Arrow keys, `Enter` — confirm, `Backspace` / `Esc` — back /
 OStimGTA is released under the **GNU General Public License v3.0** ([LICENSE](LICENSE)).  
 See [NOTICE.md](NOTICE.md) for full third-party licenses and credits:
 - **ViceHook** (Ethan Aldrich), **GTA VI NativeDB** (`modpapi/scripthook-vi`), **Kerosene** (ACDevkit)
-- Open-license animation packs: **OStim Standalone / OStimNG** (VersuchDrei, Sairion350, Qudix, Ace, Moon, Gus Crow, Keed) and **OARE** (`acepleiades`, Frolique).
+- Open-license animation packs: **OStim Standalone / OStimNG** (VersuchDrei, Sairion350, Qudix, Ace, Moon, Gus Crow, Keed), **OARE** (`acepleiades`, Frolique), and **Sole Purpose** (`CallMeMoon`).
+- Preview/showcase animations (not bundled, optional local import): **NCK30** (port by `tetherball88`), **FlufyFox**, **Mitos**, and **Mike24** (ports by `Foamimi`).

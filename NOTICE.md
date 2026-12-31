@@ -106,6 +106,9 @@ Thank you to the authors who released their animation packs under open licenses 
 |---|---|---|---|
 | **OStimNG Base** | OStim Team (VersuchDrei, Sairion350, Qudix, Ace, Moon, Gus Crow, Keed) | `VersuchDrei/OStimNG` | GNU GPL v3.0 |
 | **OARE (Open Animations Romance & Erotica)** | `acepleiades`, Frolique | `acepleiades/OARE-for-OStim-SA` | Open license (explicitly allows porting to other games) |
+| **Sole Purpose for OStim Standalone** | `CallMeMoon` | Nexus Mods (`mods/109637`) | Open permission (porting to other games allowed with author credit) |
+
+Additional optional third-party animation packs are **not bundled** and are imported locally by users on their own machine. Preview videos and screenshots feature animations from **NCK30** (OStim Standalone port by `tetherball88`), **FlufyFox**, **Mitos**, and **Mike24** (OStim Standalone ports by `Foamimi`) — full credit to all original authors and porters.
 
 ---
 
