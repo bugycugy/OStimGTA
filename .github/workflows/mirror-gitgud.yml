@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout full history
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -32,10 +32,10 @@ jobs:
             echo "GITGUD_TOKEN secret is not set; skipping mirror."
             exit 1
           fi
-          git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags --prune
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' --prune --force
           git remote add gitgud "https://${GITGUD_USER}:${GITGUD_TOKEN}@gitgud.io/${GITGUD_USER}/OStimGTA.git"
           git push gitgud 'refs/remotes/origin/main:refs/heads/main' --force
           if git show-ref --verify --quiet refs/remotes/origin/dev/contact-ik-v5; then
             git push gitgud 'refs/remotes/origin/dev/contact-ik-v5:refs/heads/dev/contact-ik-v5' --force
           fi
-          git push gitgud --tags
+          git push gitgud --tags --force
