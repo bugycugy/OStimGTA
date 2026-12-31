@@ -5736,7 +5736,8 @@ private:
                         }
                         rightCol = col::kAccentBlue;
                         break;
-                    case SceneActionKind::UndressToggle:
+                    case SceneActionKind::UndressToggle: {
+                        const bool ru = (i18n::getLang() == i18n::Lang::RU);
                         label = tr(Str::SceneUndressToggle);
                         rightTxt = st.actorsUndressed
                                        ? tr(Str::StateUndressed)
@@ -5747,6 +5748,7 @@ private:
                                        ? col::kAccentPink
                                        : (st.actorsPartialUndressed ? col::kAccentAmber : col::kAccentTeal);
                         break;
+                    }
                     case SceneActionKind::Wardrobe:
                         label = tr(Str::SceneWardrobe);
                         rightTxt = "▸";

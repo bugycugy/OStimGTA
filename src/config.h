@@ -198,7 +198,7 @@ struct OStimConfig {
     // ---- Gamepad / Controller ----
     bool  gamepadEnabled          = true;   // Enable dynamic XInput / ViceHook controller support
     bool  gamepadBlockGameInMenu  = true;   // Suppress game controls (incl. LB/RB via GameInput) while menu is open
-    int   gamepadMenuChord        = 0;      // 0=LB+RB, 1=LB+D-Pad Down, 2=LB+View, 3=L3+R3
+    int   gamepadMenuChord        = 0;      // 0=LB+RB, 1=LB+D-Pad Down, 2=LB+View, 3=L3+R3, 4=Off
     float gamepadStickSensitivity = 1.0f;   // 0.25 .. 3.0 (FreeCam & POV right-stick sensitivity)
     float gamepadDeadzone         = 1.0f;   // 0.25 .. 2.0 (multiplier on XInput default stick deadzone)
     bool  gamepadInvertY          = false;  // Invert Right Stick Y axis for FreeCam / POV look
@@ -369,6 +369,7 @@ struct OStimConfig {
     std::string dataDir;            // Resolved asset root (animations, data, icons, sounds, translations)
     std::string configuredDataDir;  // Raw value from INI (may be empty for auto-detect)
     std::string iniPath;            // Full path to OStimGTA.ini
+    bool        iniLoadedFromDisk = false;
 
     static constexpr const char* kDevFallbackDataDir =
         "z:\\PycharmProjects\\GTA-mods\\mod_OStim_GTA\\dist\\OStimGTA";
@@ -704,12 +705,15 @@ struct OStimConfig {
 
         std::ifstream f(iniPath);
         if (!f.is_open()) {
+            iniLoadedFromDisk = false;
             resolveDataDir(dllDir, gameDir);
             saveToIni(iniPath);
             return true;
         }
+        iniLoadedFromDisk = true;
 
         std::string section;
+        bool seenUndressingSection = false;
         std::string line;
         while (std::getline(f, line)) {
             // Strip UTF-8 BOM if present on first line
@@ -723,6 +727,7 @@ struct OStimConfig {
 
             if (s.front() == '[' && s.back() == ']') {
                 section = toUpperAscii(trim(s.substr(1, s.size() - 2)));
+                if (section == "UNDRESSING") seenUndressingSection = true;
                 continue;
             }
 
@@ -731,12 +736,19 @@ struct OStimConfig {
             const std::string key = toUpperAscii(trim(s.substr(0, eq)));
             std::string val = trim(s.substr(eq + 1));
 
-            // Strip trailing comments (unless value is a path containing ';' or single char ';')
+            // Strip trailing inline comments (preserve ';' as a keybind token under [KEYS] and paths under [PATHS])
             if (section != "PATHS") {
-                const size_t sc = val.find(" ;");
-                if (sc != std::string::npos) val = trim(val.substr(0, sc));
-                const size_t hc = val.find(" #");
-                if (hc != std::string::npos) val = trim(val.substr(0, hc));
+                if (section == "KEYS") {
+                    const size_t sc = val.find(" ;");
+                    if (sc != std::string::npos) val = trim(val.substr(0, sc));
+                    const size_t hc = val.find(" #");
+                    if (hc != std::string::npos) val = trim(val.substr(0, hc));
+                } else {
+                    const size_t sc = val.find(';');
+                    if (sc != std::string::npos) val = trim(val.substr(0, sc));
+                    const size_t hc = val.find('#');
+                    if (hc != std::string::npos) val = trim(val.substr(0, hc));
+                }
             }
 
             if (section == "KEYS") {
@@ -781,10 +793,10 @@ struct OStimConfig {
                 else if (key == "SUPPRESSWANTEDINSCENE")    suppressWantedInScene    = parseBool(val, suppressWantedInScene);
                 else if (key == "ENABLEPENETRATIONAIM")     enablePenetrationAim     = parseBool(val, enablePenetrationAim);
                 else if (key == "MAXPARTNERSCALECHANGE")    maxPartnerScaleChange    = parseFloat(val, maxPartnerScaleChange, 0.0f, 0.25f);
-                // Backward-compatible legacy keys from older OStimGTA.ini
-                else if (key == "AUTOUNDRESS")           autoUndress           = parseBool(val, autoUndress);
-                else if (key == "APPLYANATOMY")          applyAnatomy          = parseBool(val, applyAnatomy);
-                else if (key == "REDRESSONEND")          redressOnEnd          = parseBool(val, redressOnEnd);
+                // Backward-compatible legacy keys from older OStimGTA.ini (never override an explicit [Undressing] section)
+                else if (key == "AUTOUNDRESS" && !seenUndressingSection)  autoUndress  = parseBool(val, autoUndress);
+                else if (key == "APPLYANATOMY" && !seenUndressingSection) applyAnatomy = parseBool(val, applyAnatomy);
+                else if (key == "REDRESSONEND" && !seenUndressingSection) redressOnEnd = parseBool(val, redressOnEnd);
                 else if (key == "ENABLEAUTOMODEDEFAULT") enableAutoModeDefault = parseBool(val, enableAutoModeDefault);
             } else if (section == "UNDRESSING") {
                 if      (key == "AUTOUNDRESS")       autoUndress       = parseBool(val, autoUndress);

@@ -34,6 +34,7 @@ import json
 import math
 import os
 import re
+import struct
 import sys
 import zipfile
 from dataclasses import dataclass, field
@@ -99,8 +100,43 @@ def _parse_f(val: Any, default: float = 0.0) -> float:
         return default
 
 
-def eval_timeline_curve(keyframes: Sequence[Dict[str, Any]], sample_times: np.ndarray, default_val: float = 0.0) -> np.ndarray:
-    """Evaluate a VamTimeline Bezier curve (`[{t, v, c, i, o}, ...]`) at `sample_times`."""
+def _decode_compact_timeline_kf(kf_str: str, last_v: float, last_c: int) -> Optional[Tuple[float, float, int, float, float]]:
+    """Decode AcidBubbles Timeline SerializeMode=2 compact hex keyframe string.
+
+    Format: <flagChar 'A'..'D'><8-hex LE float32 t>[<8-hex LE float32 v> if flags&1][<2-hex curveType> if flags&2]
+    """
+    if len(kf_str) < 9:
+        return None
+    flags = ord(kf_str[0]) - ord("A")
+    if flags < 0 or flags > 3:
+        return None
+    try:
+        t = float(struct.unpack("<f", bytes.fromhex(kf_str[1:9]))[0])
+        if not math.isfinite(t):
+            return None
+        pos = 9
+        if flags & 1:
+            if len(kf_str) < pos + 8:
+                return None
+            v = float(struct.unpack("<f", bytes.fromhex(kf_str[pos:pos + 8]))[0])
+            if not math.isfinite(v):
+                v = last_v
+            pos += 8
+        else:
+            v = last_v
+        if flags & 2:
+            if len(kf_str) < pos + 2:
+                return None
+            c = int(kf_str[pos:pos + 2], 16)
+        else:
+            c = last_c
+        return (t, v, c, v, v)
+    except (ValueError, struct.error):
+        return None
+
+
+def eval_timeline_curve(keyframes: Sequence[Any], sample_times: np.ndarray, default_val: float = 0.0) -> np.ndarray:
+    """Evaluate a VamTimeline Bezier curve (`[{t, v, c, i, o}, ...]` or SerializeMode=2 hex strings) at `sample_times`."""
     F = len(sample_times)
     if not keyframes:
         return np.full(F, default_val, dtype=np.float64)
@@ -110,6 +146,14 @@ def eval_timeline_curve(keyframes: Sequence[Dict[str, Any]], sample_times: np.nd
     last_v = default_val
     last_c = 3  # SmoothLocal
     for kf in keyframes:
+        if isinstance(kf, str):
+            dec = _decode_compact_timeline_kf(kf.strip(), last_v, last_c)
+            if dec is None:
+                continue
+            _, v, c, _, _ = dec
+            last_v, last_c = v, c
+            parsed.append(dec)
+            continue
         if not isinstance(kf, dict):
             continue
         t = _parse_f(kf.get("t"), 0.0)
@@ -1237,13 +1281,44 @@ def convert_bvh_to_ostim_eval(text: str, target_fps: float = ow.OANIM_TARGET_FPS
 # ---------------------------------------------------------------------------
 
 def _infer_vam_sex(person_atom: Dict[str, Any], default_idx: int) -> str:
+    # 1. Explicit VaM geometry.character preset name
+    geom_st: Optional[Dict[str, Any]] = None
     for st in person_atom.get("storables") or []:
-        if st.get("id") == "geometry":
+        if isinstance(st, dict) and st.get("id") == "geometry":
+            geom_st = st
             ch = str(st.get("character") or "").lower()
             if any(k in ch for k in ("male", "gianni", "michael", "futa", "man", "guy", "boy")) and "female" not in ch:
                 return "male"
             if any(k in ch for k in ("female", "woman", "girl", "maria", "victoria", "eva", "julie")):
                 return "female"
+
+    # 2. Person atom id (e.g. "FEMALE", "Male", "Girl1", "Guy")
+    aid = str(person_atom.get("id") or "").lower()
+    if aid:
+        tokens = [t for t in re.split(r"[^a-z]+", aid) if t]
+        if any(t in ("female", "woman", "girl", "lady", "she", "her", "wife", "gf") or t.startswith("female") for t in tokens):
+            return "female"
+        if any(t in ("male", "man", "guy", "boy", "he", "him", "bf", "futa") or (t.startswith("male") and not t.startswith("female")) for t in tokens):
+            return "male"
+
+    # 3. Clothing / hair / morph gender paths inside geometry storable (e.g. /Custom/Clothing/Female/...)
+    if geom_st is not None:
+        f_votes = 0
+        m_votes = 0
+        for key in ("clothing", "hair"):
+            for item in geom_st.get(key) or []:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("enabled") in ("false", False, "0", 0):
+                    continue
+                blob = f"{item.get('id', '')} {item.get('internalId', '')}".lower().replace("\\", "/")
+                if "/female/" in blob or "female" in blob or "genesis2female" in blob:
+                    f_votes += 2
+                elif "/male/" in blob or "genesis2male" in blob or re.search(r"(^|[^a-z])male([^a-z]|$)", blob):
+                    m_votes += 2
+        if f_votes != m_votes:
+            return "female" if f_votes > m_votes else "male"
+
     return "male" if default_idx == 0 else "female"
 
 

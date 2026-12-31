@@ -754,7 +754,23 @@ def run_tests() -> None:
             launcher.detect_default_mods_dir = orig_detect
             launcher.fetch_ostimgta_release = orig_fetch_rel
 
-        print("\nALL 12/12 INCREMENTAL & UX INSTALLER QA TESTS PASSED!")
+        # ------------------------------------------------------------------
+        # TEST 13: VISE vise.ini enable_overlay auto-enabler
+        # ------------------------------------------------------------------
+        vise_root = tmp_root / "vise_test"
+        vise_plugins = vise_root / "tequila-win64" / "native" / "plugins"
+        vise_plugins.mkdir(parents=True, exist_ok=True)
+        vise_ini = vise_root / "tequila-win64" / "native" / "vise.ini"
+        vise_ini.write_text("[vise]\nenable_overlay = false\nother_opt = 1\n", encoding="utf-8")
+        res_vise = launcher.ensure_vise_overlay_enabled(str(vise_plugins))
+        assert res_vise == str(vise_ini), f"Expected VISE overlay fix path {vise_ini}, got {res_vise}"
+        new_ini = vise_ini.read_text(encoding="utf-8")
+        assert "enable_overlay = true" in new_ini and "other_opt = 1" in new_ini, f"Unexpected vise.ini:\n{new_ini}"
+        # Second call is a no-op (returns None)
+        assert launcher.ensure_vise_overlay_enabled(str(vise_plugins)) is None
+        print("[PASS] Test 13: VISE vise.ini enable_overlay auto-enabler verified")
+
+        print("\nALL 13/13 INCREMENTAL & UX INSTALLER QA TESTS PASSED!")
     finally:
         launcher.PACK_CATALOG[:] = orig_catalog
         launcher.PACK_BY_ID.clear()

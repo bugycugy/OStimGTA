@@ -707,6 +707,52 @@ def disable_sibling_duplicate_asi(mods_dir: str) -> Optional[Tuple[str, str]]:
         return None
 
 
+def ensure_vise_overlay_enabled(mods_dir: str) -> Optional[str]:
+    """If installing into a VISE plugins\\ folder whose parent contains vise.ini with
+    enable_overlay = false (or missing), enable it so OStimGTA's 2D overlay is visible."""
+    if not mods_dir:
+        return None
+    norm = os.path.normpath(mods_dir)
+    parent = os.path.dirname(norm)
+    if not parent:
+        return None
+    vise_ini = os.path.join(parent, "vise.ini")
+    if not os.path.isfile(vise_ini):
+        return None
+    try:
+        raw = open(vise_ini, "r", encoding="utf-8", errors="replace").read()
+        lines = raw.splitlines(keepends=True)
+        changed = False
+        found = False
+        out_lines = []
+        for ln in lines:
+            m = re.match(r"^(\s*enable_overlay\s*=\s*)([^\r\n;#]*)(.*)$", ln, flags=re.IGNORECASE)
+            if m:
+                found = True
+                val = m.group(2).strip().lower()
+                if val in ("false", "0", "no", "off", ""):
+                    nl = "\r\n" if ln.endswith("\r\n") else ("\n" if ln.endswith("\n") else "")
+                    tail = m.group(3).rstrip("\r\n")
+                    out_lines.append(f"{m.group(1)}true{tail}{nl}")
+                    changed = True
+                else:
+                    out_lines.append(ln)
+            else:
+                out_lines.append(ln)
+        if not found:
+            if out_lines and not out_lines[-1].endswith(("\n", "\r")):
+                out_lines[-1] += "\n"
+            out_lines.append("enable_overlay = true\n")
+            changed = True
+        if changed:
+            with open(vise_ini, "w", encoding="utf-8", newline="") as f:
+                f.writelines(out_lines)
+            return vise_ini
+    except OSError:
+        return None
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Custom Voice Pack Discovery, Classification & Importer
 # ---------------------------------------------------------------------------
@@ -4879,6 +4925,12 @@ class OStimLauncherApp:
             asi_updated = False
             if install_asi:
                 asi_updated = self._install_or_update_asi(mods_dir)
+            vise_ini_fixed = ensure_vise_overlay_enabled(mods_dir)
+            if vise_ini_fixed:
+                self._emit(
+                    "log",
+                    f"[VISE] Enabled enable_overlay = true in {vise_ini_fixed} (required for OStimGTA overlay menu).",
+                )
 
             # 2. Inspect already-installed packs to decide between:
             #    (a) Smart-skip (ASI-only update — never blocked by previously imported local packs!)

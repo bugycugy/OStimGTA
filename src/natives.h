@@ -229,6 +229,10 @@ constexpr uint64_t GET_PED_WETNESS_AMOUNT_VI             = 0x4C68AA237855126Aull
 constexpr uint64_t GET_RAIN_LEVEL_VI                     = 0x3ECFDDB46CE4A0B3ull;  // float GET_RAIN_LEVEL()
 constexpr uint64_t IS_PED_USING_ANY_SCENARIO_VI          = 0x7F07AEBCA854B5CFull;  // BOOL IS_PED_USING_ANY_SCENARIO(Ped, BOOL)
 constexpr uint64_t GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING_VI = 0xAA78625DD2FA8E44ull; // int _GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING(Ped)
+constexpr uint64_t IS_ENTITY_PLAYING_ANIM_SCENE_VI       = 0x44F20B4EC549384Full;  // BOOL IS_ENTITY_PLAYING_ANIM_SCENE(Entity, int kinds, Entity scene)
+constexpr uint64_t ENTITY_IS_IN_ANY_SCRIPTED_SCENE_VI    = 0x81BB2A5FADF18311ull;  // BOOL _ENTITY_IS_IN_ANY_SCRIPTED_SCENE(Entity)
+constexpr uint64_t IS_IN_SCRIPTED_ACTION_VI              = 0x28F0B909D4C23165ull;  // BOOL _IS_IN_SCRIPTED_ACTION(Ped)
+constexpr uint64_t GET_PED_DAMAGE_CLEANLINESS_VI         = 0x0174F4B57710012Aull;  // int _GET_PED_DAMAGE_CLEANLINESS(Ped)
 constexpr uint64_t UI_PROMPT_GET_ACTIVE_PROMPT_TEXT_VI   = 0x3F87DCBC45A6BB22ull;  // const char* _UI_PROMPT_GET_ACTIVE_PROMPT_TEXT()
 constexpr uint64_t UI_PROMPT_REGISTER_BEGIN_VI           = 0xA5AE6BE6FB06821Bull;  // Prompt _UI_PROMPT_REGISTER_BEGIN()
 constexpr uint64_t UI_PROMPT_SET_CONTROL_ACTION_VI       = 0x6B5F7DA74ACAD48Bull;  // int _UI_PROMPT_SET_CONTROL_ACTION(Prompt, Hash)
@@ -1217,18 +1221,49 @@ inline float getRainLevel() {
     return (v >= 0.0f && v <= 5.0f) ? v : 0.0f;
 }
 
-inline bool isPedUsingAnyScenario(Ped ped) {
+inline bool isPedUsingAnyScenario(Ped ped, bool includePropScenarios = false) {
     if (!ped.valid()) return false;
     static const uint64_t h = phys_nat_detail::resolveOne(nid::IS_PED_USING_ANY_SCENARIO_VI);
     if (!h) return false;
-    return vh::invoke<BOOL>(h, ped, FALSE) != FALSE;
+    return vh::invoke<BOOL>(h, ped, includePropScenarios ? TRUE : FALSE) != FALSE;
 }
 
 inline uint32_t getPedScenarioTypeHash(Ped ped) {
     if (!ped.valid()) return 0u;
     static const uint64_t h = phys_nat_detail::resolveOne(nid::GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING_VI);
     if (!h) return 0u;
-    return static_cast<uint32_t>(vh::invoke<int>(h, ped));
+    const uint32_t v = static_cast<uint32_t>(vh::invoke<int>(h, ped));
+    return (v == 0x6C8555B7u) ? 0u : v;  // ignore INVALID sentinel hash
+}
+
+inline bool isEntityPlayingAnimScene(Entity e, int kinds = 31) {
+    if (!e.valid()) return false;
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::IS_ENTITY_PLAYING_ANIM_SCENE_VI);
+    if (!h) return false;
+    const Entity emptyScene{};
+    return vh::invoke<BOOL>(h, e, kinds, emptyScene) != FALSE;
+}
+
+inline bool isEntityInAnyScriptedScene(Entity e) {
+    if (!e.valid()) return false;
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::ENTITY_IS_IN_ANY_SCRIPTED_SCENE_VI);
+    if (!h) return false;
+    return vh::invoke<BOOL>(h, e) != FALSE;
+}
+
+inline bool isPedInScriptedAction(Ped ped) {
+    if (!ped.valid()) return false;
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::IS_IN_SCRIPTED_ACTION_VI);
+    if (!h) return false;
+    return vh::invoke<BOOL>(h, ped) != FALSE;
+}
+
+inline int getPedDamageCleanliness(Ped ped) {
+    if (!ped.valid()) return -1;
+    static const uint64_t h = phys_nat_detail::resolveOne(nid::GET_PED_DAMAGE_CLEANLINESS_VI);
+    if (!h) return -1;
+    const int v = vh::invoke<int>(h, ped);
+    return (v >= 0 && v <= 16) ? v : -1;
 }
 
 inline const char* safeInvokePromptTextSeh(uint64_t h) {

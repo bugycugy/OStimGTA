@@ -356,6 +356,123 @@ class TestConvertVaM(unittest.TestCase):
                     self.assertTrue(np.all(np.isfinite(arr["rootPos"])))
                     self.assertGreater(float(np.linalg.norm(np.ptp(arr["rootPos"], axis=0))), 0.1)
 
+    def test_7_compact_timeline_hex_keyframes_and_sex_inference(self):
+        # AcidBubbles Timeline SerializeMode=2 compact hex keyframe strings:
+        # tag 'A'..'D' (flags = ord(tag)-65: bit0=has_val, bit1=has_curveType), 8-hex LE float t, [8-hex LE float v], [2-hex ct]
+        def enc_kf(t: float, v: float, ct: int = 3) -> str:
+            tb = struct.pack("<f", t).hex().upper()
+            vb = struct.pack("<f", v).hex().upper()
+            return f"D{tb}{vb}{ct:02X}"
+
+        def enc_zero(t: float) -> str:
+            tb = struct.pack("<f", t).hex().upper()
+            return f"A{tb}"
+
+        curve = [enc_zero(0.0), enc_kf(0.5, 1.25, 3), enc_kf(1.0, 0.5, 3)]
+        ts = np.array([0.0, 0.5, 1.0], dtype=np.float64)
+        vals = cv.eval_timeline_curve(curve, ts)
+        np.testing.assert_allclose(vals, [0.0, 1.25, 0.5], atol=1e-5)
+
+        # Sex inference must detect female from atom id + clothing path even without geometry.character
+        atom_f = {
+            "id": "FEMALE",
+            "type": "Person",
+            "storables": [
+                {"id": "geometry", "clothing": [{"id": "Custom/Clothing/Female/Top.vam", "enabled": "true"}]},
+            ],
+        }
+        atom_m = {
+            "id": "MALE",
+            "type": "Person",
+            "storables": [
+                {"id": "geometry", "clothing": [{"id": "Custom/Clothing/Male/Pants.vam", "enabled": "true"}]},
+            ],
+        }
+        self.assertEqual(cv._infer_vam_sex(atom_m, 0), "male")
+        self.assertEqual(cv._infer_vam_sex(atom_f, 1), "female")
+
+        # Full end-to-end conversion of a compact-format FM scene
+        with tempfile.TemporaryDirectory() as td:
+            scene_path = os.path.join(td, "compact_fm.json")
+            out_dir = os.path.join(td, "out")
+            scene_data = {
+                "atoms": [
+                    {
+                        "id": "MALE",
+                        "type": "Person",
+                        "storables": [
+                            {"id": "geometry", "character": "Male"},
+                            {
+                                "id": "plugin#0_VamTimeline.AtomPlugin",
+                                "Animation": {
+                                    "Clips": [
+                                        {
+                                            "AnimationName": "CompactLoop",
+                                            "AnimationLength": "1.0",
+                                            "Loop": "1",
+                                            "Controllers": [
+                                                {
+                                                    "Controller": "hipControl",
+                                                    "ControlPosition": "1",
+                                                    "X": [enc_zero(0.0), enc_zero(1.0)],
+                                                    "Y": [enc_kf(0.0, 0.9), enc_kf(0.5, 1.15), enc_kf(1.0, 0.9)],
+                                                    "Z": [enc_zero(0.0), enc_zero(1.0)],
+                                                }
+                                            ],
+                                        }
+                                    ]
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        "id": "FEMALE",
+                        "type": "Person",
+                        "storables": [
+                            {"id": "geometry", "clothing": [{"id": "Female/Dress.vam", "enabled": "true"}]},
+                            {
+                                "id": "plugin#0_VamTimeline.AtomPlugin",
+                                "Animation": {
+                                    "Clips": [
+                                        {
+                                            "AnimationName": "CompactLoop",
+                                            "AnimationLength": "1.0",
+                                            "Loop": "1",
+                                            "Controllers": [
+                                                {
+                                                    "Controller": "hipControl",
+                                                    "ControlPosition": "1",
+                                                    "X": [enc_zero(0.0), enc_zero(1.0)],
+                                                    "Y": [enc_kf(0.0, 0.85), enc_kf(0.5, 1.05), enc_kf(1.0, 0.85)],
+                                                    "Z": [enc_kf(0.0, 0.4), enc_kf(1.0, 0.4)],
+                                                }
+                                            ],
+                                        }
+                                    ]
+                                },
+                            },
+                        ],
+                    },
+                ]
+            }
+            with open(scene_path, "w", encoding="utf-8") as fh:
+                json.dump(scene_data, fh)
+            res = cv.convert_vam_inputs([scene_path], out_dir, pack_name="TestCompact", link_to_hubs=False)
+            self.assertEqual(res["scenes_written"], 1)
+            self.assertEqual(res["clips_written"], 2)
+            scene_files = [
+                f for f in os.listdir(os.path.join(out_dir, "data", "scenes", "TestCompact")) if f.endswith(".json")
+            ]
+            self.assertEqual(len(scene_files), 1)
+            with open(os.path.join(out_dir, "data", "scenes", "TestCompact", scene_files[0]), "r", encoding="utf-8") as fh:
+                sc = json.load(fh)
+            sexes = [a["intendedSex"] for a in sc["actors"]]
+            self.assertEqual(sexes, ["male", "female"])
+            for fn in sorted(os.listdir(os.path.join(out_dir, "animations"))):
+                if fn.endswith(".oanim"):
+                    arr, _, _ = _read_oanim_frames(os.path.join(out_dir, "animations", fn))
+                    self.assertGreater(float(np.linalg.norm(np.ptp(arr["rootPos"], axis=0))), 0.15)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

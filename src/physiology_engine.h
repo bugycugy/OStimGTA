@@ -288,6 +288,44 @@ inline HygieneAction classifyHygienePrompt(const char* rawText) {
     return HygieneAction::None;
 }
 
+inline constexpr uint32_t physJoaatLower(const char* s) {
+    uint32_t h = 0u;
+    if (!s) return 0u;
+    for (; *s; ++s) {
+        unsigned char c = static_cast<unsigned char>(*s);
+        if (c >= 'A' && c <= 'Z') c = static_cast<unsigned char>(c + ('a' - 'A'));
+        h += c;
+        h += (h << 10);
+        h ^= (h >> 6);
+    }
+    h += (h << 3);
+    h ^= (h >> 11);
+    h += (h << 15);
+    return h;
+}
+
+inline bool isFreshenUpScenarioHash(uint32_t h) {
+    if (h == 0u || h == 0x6C8555B7u) return false;
+    static constexpr uint32_t kScenarioMirrorOversinkFemale = 0x1F808E07u;
+    if (h == kScenarioMirrorOversinkFemale) return true;
+    static constexpr uint32_t kExtraSinkHashes[] = {
+        physJoaatLower("PROP_HUMAN_MIRROR_OVERSINK"),
+        physJoaatLower("PROP_HUMAN_MIRROR_OVERSINK_MALE"),
+        physJoaatLower("PROP_HUMAN_MIRROR_OVERSINK_FEMALE"),
+        physJoaatLower("PROP_HUMAN_BATHROOM_MIRROR"),
+        physJoaatLower("PROP_HUMAN_BATHROOM_SINK"),
+        physJoaatLower("PROP_HUMAN_SINK"),
+        physJoaatLower("PROP_HUMAN_WASH_FACE"),
+        physJoaatLower("WORLD_HUMAN_WASH_FACE"),
+        physJoaatLower("WORLD_HUMAN_BATHROOM_SINK"),
+        physJoaatLower("WORLD_HUMAN_MIRROR"),
+    };
+    for (uint32_t kh : kExtraSinkHashes) {
+        if (h == kh) return true;
+    }
+    return false;
+}
+
 // Pure deterministic classifier for water/shower/freshen-up detection.
 // Distinguishes indoor/dry-weather showers & water immersion from mild sink freshen-ups
 // and ignores outdoor rain so rainstorms never falsely trigger a wash.
@@ -300,22 +338,38 @@ inline HygieneAction classifyHygieneWash(bool inWater,
                                          float curDirt,
                                          bool hasBaseline,
                                          uint32_t scenarioHash,
-                                         HygieneAction promptHint) {
-    static constexpr uint32_t kScenarioMirrorOversinkFemale = 0x1F808E07u;
+                                         HygieneAction promptHint,
+                                         int prevCleanliness = -1,
+                                         int curCleanliness = -1,
+                                         bool recentFreshenPrompt = false,
+                                         bool indoorAnimActionActive = false,
+                                         bool indoorAnimActionStarted = false) {
     if (inWater || promptHint == HygieneAction::Shower) {
         return HygieneAction::Shower;
     }
     if (curWet >= 0.30f && (isIndoors || rainLevel < 0.15f)) {
         return HygieneAction::Shower;
     }
-    if (scenarioHash == kScenarioMirrorOversinkFemale || promptHint == HygieneAction::FreshenUp) {
+    if (isFreshenUpScenarioHash(scenarioHash) || promptHint == HygieneAction::FreshenUp) {
+        return HygieneAction::FreshenUp;
+    }
+    if (isIndoors && recentFreshenPrompt && indoorAnimActionStarted) {
         return HygieneAction::FreshenUp;
     }
     if (isIndoors && hasBaseline) {
         if (prevWet < 0.03f && curWet >= 0.04f && curWet < 0.30f) {
             return HygieneAction::FreshenUp;
         }
+        if (indoorAnimActionActive && (curWet - prevWet) >= 0.015f && curWet < 0.30f) {
+            return HygieneAction::FreshenUp;
+        }
         if (prevDirt >= 0.05f && curDirt <= 0.01f) {
+            return HygieneAction::FreshenUp;
+        }
+        if (indoorAnimActionActive && prevDirt >= 0.02f && (prevDirt - curDirt) >= 0.02f) {
+            return HygieneAction::FreshenUp;
+        }
+        if (prevCleanliness >= 0 && curCleanliness > prevCleanliness && curCleanliness <= 3) {
             return HygieneAction::FreshenUp;
         }
     }
@@ -1004,10 +1058,24 @@ public:
         float                      waterCheckAccum    = 0.0f;
         float                      prevNativeWet      = 0.0f;
         float                      prevNativeDirt     = 0.0f;
+        int                        prevCleanliness    = -1;
+        float                      recentFreshenPromptSec = 0.0f;
+        float                      freshenBannerCooldownSec = 0.0f;
+        bool                       wasInIndoorAction  = false;
+        uint32_t                   lastLoggedIndoorScenario = 0u;
+        bool                       loggedIndoorAction = false;
         bool                       hasHygieneBaseline = false;
         float                      lastRoundDelta     = 0.0f;
         float                      lastFatDelta       = 0.0f;
     };
+
+    static bool hasActive3DGpuFluidRenderer() {
+#if defined(OSTIM_PENGVIN)
+        return false;
+#else
+        return ocum_gfx::D3D12FluidRenderer::instance().isInstalled();
+#endif
+    }
 
     uint32_t renderFluidSteps()    const { return renderFluidSteps_.load(std::memory_order_relaxed); }
     uint32_t renderDropSteps()     const { return renderDropSteps_.load(std::memory_order_relaxed); }
@@ -1111,9 +1179,17 @@ public:
         }
 
         const phys::CumContext ctx = phys::classifyCumContext(cin);
+        const bool use3DGpu = hasActive3DGpuFluidRenderer();
         std::vector<std::string> pendingLogs;
+        std::vector<PendingSkinDripTask> pendingSkinDrips;
+        float snapR = 1.0f, snapG = 1.0f, snapB = 1.0f, snapOp = 1.0f, snapDur = 180.0f;
         {
             std::lock_guard<std::mutex> lk(fluidMtx_);
+            snapR   = cfgCumColorRed_;
+            snapG   = cfgCumColorGreen_;
+            snapB   = cfgCumColorBlue_;
+            snapOp  = cfgCumOpacity_;
+            snapDur = cfgCumDurationSec_;
             if (ev.actorIdx >= 0 && ev.actorIdx < ppa::kMaxActors) {
                 spurts_[ev.actorIdx].start(ctx, ev.partnerIdx, ev.climaxDurSec, cumStr, cfgCumSpurtCount_);
                 spurtEmitterPed_[ev.actorIdx]  = ev.actorPed;
@@ -1145,7 +1221,7 @@ public:
                 }
                 recvRec.cum.addDeposit(isAnal ? phys::CumZone::Perineum : phys::CumZone::Vulva,
                                        0.72f * cumStr, cumDur);
-                collectDirtyCumLogsLocked(recvRec, pendingLogs);
+                collectDirtyCumLogsLocked(recvRec, pendingLogs, use3DGpu ? nullptr : &pendingSkinDrips);
             }
         }
 
@@ -1153,6 +1229,11 @@ public:
 
         if (enableEffects) {
             ensurePtfxAssetRequested();
+        }
+        if (!use3DGpu && enableDecals) {
+            for (const auto& dtTask : pendingSkinDrips) {
+                applyNativeSkinDripFallback(dtTask, snapR, snapG, snapB, snapOp, snapDur);
+            }
         }
 
         char logBuf[256];
@@ -1171,9 +1252,12 @@ public:
     bool tick(float dtSec, const std::vector<ActiveActorPhysInput>& activeActors,
               bool* outBellyMorphChanged = nullptr, int* outChangedActorSlot = nullptr,
               ZonePoseQueryFn zoneQuery = nullptr, double nowQpcSec = 0.0,
-              bool frozen = false, ActorSlotQueryFn slotQuery = nullptr) {
+              bool frozen = false, ActorSlotQueryFn slotQuery = nullptr,
+              bool* outPartialFreshenUp = nullptr, bool* outHasRemainingFluids = nullptr) {
         if (outBellyMorphChanged) *outBellyMorphChanged = false;
         if (outChangedActorSlot)  *outChangedActorSlot  = -1;
+        if (outPartialFreshenUp)  *outPartialFreshenUp  = false;
+        if (outHasRemainingFluids) *outHasRemainingFluids = false;
         logNativeSupportOnce();
         if (dtSec <= 0.0f) {
             if (nowQpcSec > 0.0) {
@@ -1259,10 +1343,13 @@ public:
         };
 
         // ---- Phase A0: Snapshot tracked peds & advance climax spurt trackers (short lock, ZERO natives) ----
+        const bool use3DGpu = hasActive3DGpuFluidRenderer();
         struct SpurtAction {
             bool                   firePtfx         = false;
+            bool                   applyBodyDecal   = false;
             bool                   applyWorldDecal  = false;
             bool                   triggerInflation = false;
+            phys::CumContext       context          = phys::CumContext::Ground;
             float                  burstScale       = 1.0f;
             float                  decayFactor      = 1.0f;
             int                    actorIdx         = -1;
@@ -1284,6 +1371,7 @@ public:
         };
 
         bool enableCumEffects = false, enableCumDecals = false, enableInflation = false;
+        float snapCumR = 1.0f, snapCumG = 1.0f, snapCumB = 1.0f, snapCumOp = 1.0f, snapCumDur = 180.0f;
         std::vector<SpurtAction> spurtActions;
         std::vector<TrackedSnap> trackedSnaps;
 
@@ -1298,17 +1386,24 @@ public:
             enableCumEffects = cfgEnableCumEffects_;
             enableCumDecals  = cfgEnableCumDecals_;
             enableInflation  = cfgEnableInflation_;
+            snapCumR         = cfgCumColorRed_;
+            snapCumG         = cfgCumColorGreen_;
+            snapCumB         = cfgCumColorBlue_;
+            snapCumOp        = cfgCumOpacity_;
+            snapCumDur       = cfgCumDurationSec_;
 
             for (int i = 0; i < ppa::kMaxActors; ++i) {
                 auto& sp = spurts_[i];
                 if (!sp.active) continue;
                 const auto res = sp.step(dt, hasTips[i] ? tips[i].climaxThrob : 0.0f, hasTips[i],
                                          hasTips[i] ? tips[i].depth01 : 0.0f, cfgCumStrength_);
-                if (res.firePtfx || res.applyWorldDecal || res.triggerInflation) {
+                if (res.firePtfx || res.applyBodyDecal || res.applyWorldDecal || res.triggerInflation) {
                     SpurtAction sa{};
                     sa.firePtfx         = res.firePtfx;
+                    sa.applyBodyDecal   = res.applyBodyDecal;
                     sa.applyWorldDecal  = res.applyWorldDecal;
                     sa.triggerInflation = res.triggerInflation;
+                    sa.context          = sp.context;
                     sa.burstScale       = res.burstScale;
                     sa.decayFactor      = res.decayFactor;
                     sa.actorIdx         = i;
@@ -1327,7 +1422,11 @@ public:
                 TrackedSnap ts{};
                 ts.key            = kv.first;
                 ts.ped            = rec.ped;
-                ts.needWaterCheck = (rec.waterCheckAccum + dt >= 0.50f);
+                const bool hasHygieneTarget = rec.cum.hasAny() || !rec.splats.empty() ||
+                                              rec.creampie.active || rec.analCreampie.active ||
+                                              rec.sb.sweat01 > 0.12f || rec.sb.blush01 > 0.12f;
+                const float hygieneInterval = (!rec.inSceneCached && hasHygieneTarget) ? 0.15f : 0.50f;
+                ts.needWaterCheck = (rec.waterCheckAccum + dt >= hygieneInterval);
                 ts.needVagGround  = rec.creampie.active &&
                                     (rec.creampie.hangGroundZ < -9000.0f ||
                                      (nowQpcSec - rec.creampie.lastGroundProbeQpc) >= 0.45);
@@ -1355,8 +1454,13 @@ public:
             int     spurtOrdinal  = 0;
             Ped     recvPed{};
         };
-        std::vector<PendingBurst> pendingBursts;
-        std::vector<Ped>          pendingInflations;
+        struct PendingFallbackDeposit {
+            Ped             recvPed{};
+            phys::CumZone   zone = phys::CumZone::Face;
+        };
+        std::vector<PendingBurst>           pendingBursts;
+        std::vector<PendingFallbackDeposit> pendingFallbackDeposits;
+        std::vector<Ped>                    pendingInflations;
 
         for (const auto& sa : spurtActions) {
             const bool emitterExists = sa.emitterPed.valid() && nat::doesEntityExist(sa.emitterPed);
@@ -1384,6 +1488,9 @@ public:
                     pb.pos.y += pb.dir[1] * 0.25f;
                     pb.pos.z += 0.10f;
                 }
+                if (!use3DGpu) {
+                    emitNativePtfxBurstFallback(pb.pos, pb.dir, pb.scale, snapCumR, snapCumG, snapCumB, snapCumOp);
+                }
                 // Probe live ground/floor plane along the jet landing zone so missed droplets form real 3D floor puddles!
                 Vector3 gProbe{pb.pos.x + pb.dir[0] * 0.45f, pb.pos.y + pb.dir[1] * 0.45f, pb.pos.z + 0.15f};
                 float gz = -9999.0f;
@@ -1399,6 +1506,11 @@ public:
                     pb.groundNorm[2] = gn.z;
                 }
                 pendingBursts.push_back(pb);
+            }
+
+            if (!use3DGpu && sa.applyBodyDecal && enableCumDecals && recvExists) {
+                pendingFallbackDeposits.push_back(PendingFallbackDeposit{
+                    sa.receiverPed, phys::primaryZoneForContext(sa.context)});
             }
 
             if (sa.applyWorldDecal && enableCumDecals && emitterExists) {
@@ -1448,8 +1560,13 @@ public:
             float               rainLevel         = 0.0f;
             float               curWet            = 0.0f;
             float               curDirt           = 0.0f;
+            int                 curCleanliness    = -1;
             uint32_t            scenarioHash      = 0u;
+            bool                inAnimScene       = false;
+            bool                inScriptedScene   = false;
+            bool                inScriptedAction  = false;
             phys::HygieneAction promptHint        = phys::HygieneAction::None;
+            std::string         promptTextRaw;
             Vector3             entPos{};
             float            hdgRad            = 0.0f;
             ZonePoseInfo     zones[static_cast<size_t>(phys::CumZone::COUNT)]{};
@@ -1491,12 +1608,22 @@ public:
                     pr.curWet    = (wAmt > wLvl) ? wAmt : wLvl;
                     pr.isIndoors = (nat::getInteriorFromEntity(pr.ped) != 0);
                     pr.rainLevel = nat::getRainLevel();
-                    pr.curDirt   = nat::getPedDirtLevel(pr.ped);
-                    if (nat::isPedUsingAnyScenario(pr.ped)) {
-                        pr.scenarioHash = nat::getPedScenarioTypeHash(pr.ped);
+                    pr.curDirt        = nat::getPedDirtLevel(pr.ped);
+                    pr.curCleanliness = nat::getPedDamageCleanliness(pr.ped);
+                    // Query scenario point hash directly (without gating solely on isPedUsingAnyScenario(ped, FALSE),
+                    // which misses prop/mirror/sink scenarios!)
+                    pr.scenarioHash = nat::getPedScenarioTypeHash(pr.ped);
+                    if (pr.isIndoors) {
+                        pr.inAnimScene      = nat::isEntityPlayingAnimScene(pr.ped, 31);
+                        pr.inScriptedScene  = nat::isEntityInAnyScriptedScene(pr.ped);
+                        pr.inScriptedAction = nat::isPedInScriptedAction(pr.ped);
                     }
                     if (pr.ped == nat::playerPedId()) {
-                        pr.promptHint = phys::classifyHygienePrompt(nat::getActiveUiPromptText());
+                        const char* ptxt = nat::getActiveUiPromptText();
+                        if (ptxt && *ptxt) {
+                            pr.promptTextRaw = ptxt;
+                            pr.promptHint    = phys::classifyHygienePrompt(ptxt);
+                        }
                     }
                 }
             }
@@ -1616,6 +1743,9 @@ public:
         struct SweatBlushNativeTask {
             Ped   ped{};
             bool  clearWetness  = false;
+            bool  setSweat      = false;
+            float sweatLevel01  = 0.0f;
+            bool  clearSweat    = false;
             bool  setBlushColor = false;
             bool  setBlush      = false;
             float blushAlpha    = 0.0f;
@@ -1628,8 +1758,11 @@ public:
             float fatDelta   = 0.0f;
         };
 
-        bool                              anyWaterWashed = false;
+        bool                              anyWaterWashed       = false;
+        bool                              anyPartialFreshenUp  = false;
+        bool                              anyRemainingFluids   = false;
         std::vector<Ped>                  pendingNativeCumClears;
+        std::vector<PendingSkinDripTask>  pendingSkinDrips;
         std::vector<SweatBlushNativeTask> pendingSweatBlushTasks;
         std::vector<MorphNativeTask>      pendingMorphTasks;
         std::vector<std::string>          pendingLogs;
@@ -1655,7 +1788,14 @@ public:
                 }
                 emitCumPtfxBurstLocked(pb.pos, pb.dir, pb.scale, pb.decayFactor,
                                        pb.groundZ, pb.groundNorm, pb.actorIdx, pb.spurtOrdinal,
-                                       pb.recvPed, recvFace, recvChest, recvBelly, recvBack, recvButtocks, pendingLogs);
+                                       pb.recvPed, recvFace, recvChest, recvBelly, recvBack, recvButtocks,
+                                       pendingLogs, use3DGpu);
+            }
+            for (const auto& fd : pendingFallbackDeposits) {
+                PedPhysRecord& rRec = getOrCreate(fd.recvPed);
+                rRec.ped             = fd.recvPed;
+                rRec.pedExistsCached = true;
+                rRec.cum.addDeposit(fd.zone, 0.65f * cfgCumStrength_, cfgCumDurationSec_);
             }
             for (const Ped rp : pendingInflations) {
                 PedPhysRecord& rec = getOrCreate(rp);
@@ -1731,26 +1871,70 @@ public:
                     }
                 }
 
-                // Water / Shower / Freshen-Up hygiene wash check (probed in Phase A every 0.50s)
+                // Water / Shower / Freshen-Up hygiene wash check (0.15s post-scene when dirty, else 0.50s)
                 rec.waterCheckAccum += dt;
+                if (rec.recentFreshenPromptSec > 0.0f) {
+                    rec.recentFreshenPromptSec = std::max(0.0f, rec.recentFreshenPromptSec - dt);
+                }
+                if (rec.freshenBannerCooldownSec > 0.0f) {
+                    rec.freshenBannerCooldownSec = std::max(0.0f, rec.freshenBannerCooldownSec - dt);
+                }
                 bool inWater = false;
                 if (pr.checkedWater) {
                     rec.waterCheckAccum = 0.0f;
                     inWater = pr.inWater;
                     const bool hasFluids = rec.cum.hasAny() || !rec.splats.empty() ||
                                            rec.creampie.active || rec.analCreampie.active;
+                    const bool hasSweatOrBlush = (rec.sb.sweat01 > 0.12f || rec.sb.blush01 > 0.12f);
+                    const bool indoorActionNow = pr.isIndoors &&
+                                                 (pr.inAnimScene || pr.inScriptedScene || pr.inScriptedAction ||
+                                                  pr.scenarioHash != 0u);
+                    const bool indoorActionStarted = indoorActionNow && !rec.wasInIndoorAction;
+                    if (!pr.inScene) {
+                        if (pr.promptHint == phys::HygieneAction::FreshenUp) {
+                            rec.recentFreshenPromptSec = 4.5f;
+                        }
+                    } else {
+                        rec.recentFreshenPromptSec = 0.0f;
+                    }
                     const phys::HygieneAction wash = pr.inScene
                         ? (inWater ? phys::HygieneAction::Shower : phys::HygieneAction::None)
                         : phys::classifyHygieneWash(inWater, pr.isIndoors, pr.rainLevel,
                                                     rec.prevNativeWet, pr.curWet,
                                                     rec.prevNativeDirt, pr.curDirt,
-                                                    rec.hasHygieneBaseline, pr.scenarioHash, pr.promptHint);
+                                                    rec.hasHygieneBaseline, pr.scenarioHash, pr.promptHint,
+                                                    rec.prevCleanliness, pr.curCleanliness,
+                                                    rec.recentFreshenPromptSec > 0.0f,
+                                                    indoorActionNow, indoorActionStarted);
+
+                    // Diagnostic telemetry once per unknown indoor scenario/action while fluids are active
+                    if (!pr.inScene && pr.isIndoors && hasFluids && wash == phys::HygieneAction::None) {
+                        const bool newScen = (pr.scenarioHash != 0u && pr.scenarioHash != rec.lastLoggedIndoorScenario);
+                        const bool newAct  = (indoorActionStarted && !rec.loggedIndoorAction);
+                        if (newScen || newAct) {
+                            if (newScen) rec.lastLoggedIndoorScenario = pr.scenarioHash;
+                            if (newAct)  rec.loggedIndoorAction       = true;
+                            char lbuf[256];
+                            std::snprintf(lbuf, sizeof(lbuf),
+                                          "[OStimGTA] Hygiene probe (indoor): scen=0x%08X anim=%d sScene=%d sAct=%d wet=%.2f->%.2f dirt=%.2f->%.2f clean=%d->%d prompt='%s'",
+                                          pr.scenarioHash, pr.inAnimScene ? 1 : 0, pr.inScriptedScene ? 1 : 0,
+                                          pr.inScriptedAction ? 1 : 0, rec.prevNativeWet, pr.curWet,
+                                          rec.prevNativeDirt, pr.curDirt, rec.prevCleanliness, pr.curCleanliness,
+                                          pr.promptTextRaw.empty() ? "" : pr.promptTextRaw.c_str());
+                            pendingLogs.emplace_back(lbuf);
+                        }
+                    } else if (!indoorActionNow) {
+                        rec.loggedIndoorAction = false;
+                    }
+
                     if (!pr.inScene) {
                         rec.prevNativeWet      = pr.curWet;
                         rec.prevNativeDirt     = pr.curDirt;
+                        rec.prevCleanliness    = pr.curCleanliness;
+                        rec.wasInIndoorAction  = indoorActionNow;
                         rec.hasHygieneBaseline = true;
                     }
-                    if (hasFluids) {
+                    if (hasFluids || hasSweatOrBlush) {
                         if (wash == phys::HygieneAction::Shower) {
                             clearPedCumMemoryLocked(rec);
                             rec.pendingNativeCumClear = true;
@@ -1763,17 +1947,26 @@ public:
                                           static_cast<unsigned long long>(rec.ped.a),
                                           pr.curWet, inWater ? 1 : 0, pr.isIndoors ? 1 : 0);
                             pendingLogs.emplace_back(lbuf);
-                        } else if (wash == phys::HygieneAction::FreshenUp) {
+                        } else if (wash == phys::HygieneAction::FreshenUp && rec.freshenBannerCooldownSec <= 0.0f) {
                             const int cleared = clearPedCumZonesLocked(rec, phys::kFreshenUpZoneMask);
-                            if (cleared > 0) {
-                                rec.sb.blush01 = 0.0f;
-                                anyWaterWashed = true;
-                                char lbuf[160];
-                                std::snprintf(lbuf, sizeof(lbuf),
-                                              "[OStimGTA] FreshenUp wash cleared Face/Neck/Hair (%d item(s)) on ped=%016llX",
-                                              cleared, static_cast<unsigned long long>(rec.ped.a));
-                                pendingLogs.emplace_back(lbuf);
+                            const bool stillHasBodyFluids = rec.cum.hasAny() || !rec.splats.empty() ||
+                                                            rec.creampie.active || rec.analCreampie.active;
+                            if (!stillHasBodyFluids) {
+                                rec.pendingNativeCumClear = true;
                             }
+                            rec.sb.sweat01 = 0.0f;
+                            rec.sb.blush01 = 0.0f;
+                            rec.freshenBannerCooldownSec = 6.0f;
+                            anyWaterWashed = true;
+                            anyPartialFreshenUp = true;
+                            if (stillHasBodyFluids) anyRemainingFluids = true;
+                            char lbuf[200];
+                            std::snprintf(lbuf, sizeof(lbuf),
+                                          "[OStimGTA] FreshenUp wash cleared Face/Neck/Hair/Sweat (%d item(s), remainingBody=%d) on ped=%016llX (scen=0x%08X anim=%d)",
+                                          cleared, stillHasBodyFluids ? 1 : 0,
+                                          static_cast<unsigned long long>(rec.ped.a),
+                                          pr.scenarioHash, indoorActionNow ? 1 : 0);
+                            pendingLogs.emplace_back(lbuf);
                         }
                     }
                 }
@@ -1802,14 +1995,34 @@ public:
                 }
                 phys::stepSweatBlush(rec.sb, sbi, dt);
 
-                // Queue native wetness-clear & facial blush overlay writes for Phase C
+                // Queue native sweat/wetness & facial blush overlay writes for Phase C
                 SweatBlushNativeTask sbTask{};
                 sbTask.ped = rec.ped;
-                if (!inWater && !rec.clearedNativeWet) {
-                    sbTask.clearWetness     = true;
-                    rec.clearedNativeWet    = true;
-                    rec.sb.appliedWetness   = false;
-                    rec.sb.lastAppliedSweat = 0.0f;
+                if (use3DGpu) {
+                    // D3D12 OSweat renders volumetric skin sheen/beads directly — keep native wetness cleared cleanly.
+                    if (!inWater && !rec.clearedNativeWet) {
+                        sbTask.clearWetness     = true;
+                        rec.clearedNativeWet    = true;
+                        rec.sb.appliedWetness   = false;
+                        rec.sb.lastAppliedSweat = 0.0f;
+                    }
+                } else {
+                    // Non-D3D12 fallback (PengVIn / Vulkan): drive GTA VI native SET_PED_SWEAT (0.0..1.0 range!)
+                    if (cfgEnableSweat_ && cfgSweatStrength_ > 0.01f && rec.sb.sweat01 > 0.02f) {
+                        const float nativeSweat = std::clamp(
+                            rec.sb.sweat01 * std::clamp(cfgSweatStrength_, 0.25f, 2.0f) * 0.55f, 0.0f, 1.0f);
+                        if (!rec.sb.appliedWetness || std::fabs(nativeSweat - rec.sb.lastAppliedSweat) > 0.03f) {
+                            sbTask.setSweat         = true;
+                            sbTask.sweatLevel01     = nativeSweat;
+                            rec.sb.appliedWetness   = true;
+                            rec.sb.lastAppliedSweat = nativeSweat;
+                        }
+                    } else if (rec.sb.appliedWetness || rec.sb.lastAppliedSweat > 0.0f) {
+                        sbTask.clearSweat       = true;
+                        sbTask.clearWetness     = !inWater;
+                        rec.sb.appliedWetness   = false;
+                        rec.sb.lastAppliedSweat = 0.0f;
+                    }
                 }
                 if (rec.sb.blush01 > 0.02f) {
                     if (std::fabs(rec.sb.blush01 - rec.sb.lastAppliedBlush) > 0.025f || !rec.sb.appliedBlush) {
@@ -1824,7 +2037,7 @@ public:
                     rec.sb.appliedBlush     = false;
                     rec.sb.lastAppliedBlush = 0.0f;
                 }
-                if (sbTask.clearWetness || sbTask.setBlush || sbTask.clearBlush) {
+                if (sbTask.clearWetness || sbTask.setSweat || sbTask.clearSweat || sbTask.setBlush || sbTask.clearBlush) {
                     pendingSweatBlushTasks.push_back(sbTask);
                 }
 
@@ -1891,7 +2104,7 @@ public:
             for (auto& kv : records_) {
                 PedPhysRecord& rec = kv.second;
                 if (!rec.pedExistsCached) continue;
-                collectDirtyCumLogsLocked(rec, pendingLogs);
+                collectDirtyCumLogsLocked(rec, pendingLogs, use3DGpu ? nullptr : &pendingSkinDrips);
                 if (rec.pendingNativeCumClear) {
                     rec.pendingNativeCumClear = false;
                     pendingNativeCumClears.push_back(rec.ped);
@@ -1915,10 +2128,20 @@ public:
         for (const Ped p : pendingNativeCumClears) {
             clearPedNativeCumOnly(p);
         }
+        if (!use3DGpu && enableCumDecals) {
+            for (const auto& dtTask : pendingSkinDrips) {
+                applyNativeSkinDripFallback(dtTask, snapCumR, snapCumG, snapCumB, snapCumOp, snapCumDur);
+            }
+        }
         for (const auto& st : pendingSweatBlushTasks) {
             if (!st.ped.valid() || !nat::doesEntityExist(st.ped)) continue;
-            if (st.clearWetness) {
+            if (st.setSweat) {
+                nat::setPedSweat(st.ped, st.sweatLevel01);
+            } else if (st.clearSweat) {
                 nat::clearPedSweat(st.ped);
+            }
+            if (st.clearWetness) {
+                if (!st.setSweat && !st.clearSweat) nat::clearPedSweat(st.ped);
                 nat::clearPedWetness(st.ped);
             }
             if (st.setBlushColor) {
@@ -1943,6 +2166,8 @@ public:
             logLine(s.c_str());
         }
 
+        if (outPartialFreshenUp)   *outPartialFreshenUp   = anyPartialFreshenUp;
+        if (outHasRemainingFluids) *outHasRemainingFluids = anyRemainingFluids;
         return anyWaterWashed;
     }
 
@@ -3211,13 +3436,27 @@ private:
         return (it != records_.end() && it->second.pedExistsCached);
     }
 
-    void collectDirtyCumLogsLocked(PedPhysRecord& rec, std::vector<std::string>& outLogs) {
+    struct PendingSkinDripTask {
+        Ped    ped{};
+        size_t zoneIdx   = 0;
+        int    layers    = 1;
+        float  intensity = 1.0f;
+    };
+
+    void collectDirtyCumLogsLocked(PedPhysRecord& rec, std::vector<std::string>& outLogs,
+                                   std::vector<PendingSkinDripTask>* outFallbackDrips = nullptr) {
+        const bool is3D = (outFallbackDrips == nullptr);
         for (size_t i = 0; i < static_cast<size_t>(phys::CumZone::COUNT); ++i) {
             if (!rec.cum.dirtyDecalApply[i]) continue;
             rec.cum.dirtyDecalApply[i] = false;
+            if (outFallbackDrips) {
+                outFallbackDrips->push_back(PendingSkinDripTask{
+                    rec.ped, i, rec.cum.zones[i].layers, rec.cum.zones[i].intensity});
+            }
             char buf[192];
             std::snprintf(buf, sizeof(buf),
-                          "[OStimGTA] OCum 3D skin fluid layer committed: ped=%016llX zone=%zu layers=%d intensity=%.2f",
+                          is3D ? "[OStimGTA] OCum 3D skin fluid layer committed: ped=%016llX zone=%zu layers=%d intensity=%.2f"
+                               : "[OStimGTA] OCum PTFX fallback skin layer committed: ped=%016llX zone=%zu layers=%d intensity=%.2f",
                           static_cast<unsigned long long>(rec.ped.a), i,
                           rec.cum.zones[i].layers, rec.cum.zones[i].intensity);
             outLogs.emplace_back(buf);
@@ -5570,9 +5809,11 @@ private:
         if (loggedNativeSupport_) return;
         loggedNativeSupport_ = true;
         const auto sup = nat::queryPhysiologyNativeSupport();
-        char buf[256];
+        const bool gpu3d = hasActive3DGpuFluidRenderer();
+        char buf[288];
         std::snprintf(buf, sizeof(buf),
-                      "[OStimGTA] Physiology natives: sweat=%d wetness=%d water=%d ptfx=%d pedDecal=%d worldDecal=%d blush=%d",
+                      "[OStimGTA] Physiology natives: renderer=%s sweat=%d wetness=%d water=%d ptfx=%d pedDecal=%d worldDecal=%d blush=%d",
+                      gpu3d ? "d3d12" : "ptfx-fallback",
                       sup.sweat ? 1 : 0, sup.wetness ? 1 : 0, sup.water ? 1 : 0,
                       sup.ptfx ? 1 : 0, sup.pedDecal ? 1 : 0, sup.worldDecal ? 1 : 0,
                       sup.blush ? 1 : 0);
@@ -5590,6 +5831,187 @@ private:
         nat::requestNamedPtfxAssetHash(kPtfxAssetCodeCore);
     }
 
+    // Verified GTA VI 1.0.2.1 looped PTFX burst fallback for non-D3D12 hosts (PengVIn / Vulkan).
+    // Never called when the D3D12 volumetric fluid renderer is active.
+    void emitNativePtfxBurstFallback(Vector3 pos, const float dir[3], float scale,
+                                     float colR, float colG, float colB, float opacity) {
+        ensurePtfxAssetRequested();
+        float rotDeg[3] = {};
+        phys::dirToEulerDeg(dir, rotDeg);
+        const Vector3 rot{rotDeg[0], rotDeg[1], rotDeg[2]};
+
+        const bool salivaReady    = nat::hasNamedPtfxAssetLoadedHash(kPtfxAssetSaliva);
+        const bool substanceReady = nat::hasNamedPtfxAssetLoadedHash(kPtfxAssetSubstance);
+        const char* usedFx        = "none";
+        int loopedHandle          = 0;
+        float usedScale           = 0.0f;
+
+        // Replace prior transient burst handles (preserve persistent ped skin-drip handles where pedKey != 0)
+        for (size_t i = 0; i < loopedPtfx_.size();) {
+            if (loopedPtfx_[i].pedKey == 0) {
+                nat::stopParticleFxLooped(loopedPtfx_[i].handle);
+                loopedPtfx_.erase(loopedPtfx_.begin() + static_cast<ptrdiff_t>(i));
+            } else {
+                ++i;
+            }
+        }
+
+        if (substanceReady) {
+            usedScale = std::clamp(scale * 0.95f, 0.55f, 1.35f);
+            nat::useParticleFxAssetHash(kPtfxAssetSubstance);
+            loopedHandle = nat::startParticleFxLoopedAtCoord(
+                "anm_csc_eco_monk_substance_throw_splash", pos, rot, usedScale, false, false, false);
+            if (loopedHandle > 0) usedFx = "looped:substance:throw_splash";
+        }
+        if (loopedHandle <= 0 && salivaReady) {
+            usedScale = std::clamp(scale * 1.85f, 1.15f, 2.40f);
+            nat::useParticleFxAssetHash(kPtfxAssetSaliva);
+            loopedHandle = nat::startParticleFxLoopedAtCoord(
+                "anm_css_rmbdp_saliva_spit", pos, rot, usedScale, false, false, false);
+            if (loopedHandle > 0) usedFx = "looped:saliva:spit";
+        }
+        if (loopedHandle > 0) {
+            nat::setParticleFxLoopedColour(loopedHandle,
+                                           std::clamp(colR, 0.0f, 1.0f),
+                                           std::clamp(colG, 0.0f, 1.0f),
+                                           std::clamp(colB, 0.0f, 1.0f));
+            nat::setParticleFxLoopedAlpha(loopedHandle, std::clamp(0.95f * opacity, 0.35f, 1.0f));
+            loopedPtfx_.push_back(LoopedPtfxEntry{loopedHandle, 0.42f, 0});
+        }
+
+        char buf[256];
+        std::snprintf(buf, sizeof(buf),
+                      "[OStimGTA] OCum PTFX fallback burst: sal=%d sub=%d h=%d fx='%s' pos=(%.2f,%.2f,%.2f) scale=%.2f",
+                      salivaReady ? 1 : 0, substanceReady ? 1 : 0,
+                      loopedHandle, usedFx, pos.x, pos.y, pos.z, usedScale);
+        logLine(buf);
+    }
+
+    // Verified GTA VI 1.0.2.1 bone-attached skin drip PTFX fallback for non-D3D12 hosts (PengVIn / Vulkan).
+    void applyNativeSkinDripFallback(const PendingSkinDripTask& task,
+                                     float colR, float colG, float colB, float opacity, float durSec) {
+        if (!task.ped.valid() || !nat::doesEntityExist(task.ped)) return;
+        ensurePtfxAssetRequested();
+
+        struct FallbackBoneZone {
+            const char* boneName;
+            int         boneId;
+            float       ox, oy, oz;
+            float       worldZOff;
+            float       dripScale;
+        };
+        const auto zoneToBone = [](size_t zIdx) -> FallbackBoneZone {
+            switch (static_cast<phys::CumZone>(zIdx)) {
+                case phys::CumZone::Face:
+                case phys::CumZone::Hair:
+                    return {"SKEL_Head", 31086, 0.0f, 0.07f, 0.01f, 0.62f, 0.52f};
+                case phys::CumZone::Neck:
+                    return {"SKEL_Neck_1", 39317, 0.0f, 0.05f, 0.0f, 0.48f, 0.50f};
+                case phys::CumZone::Chest:
+                case phys::CumZone::LeftShoulder:
+                case phys::CumZone::RightShoulder:
+                case phys::CumZone::LeftArm:
+                case phys::CumZone::RightArm:
+                    return {"SKEL_Spine3", 24818, 0.0f, 0.09f, 0.02f, 0.34f, 0.60f};
+                case phys::CumZone::Belly:
+                    return {"SKEL_Spine1", 24816, 0.0f, 0.09f, 0.0f, 0.14f, 0.58f};
+                case phys::CumZone::Back:
+                    return {"SKEL_Spine2", 24817, 0.0f, -0.09f, 0.0f, 0.24f, 0.58f};
+                case phys::CumZone::Thighs:
+                case phys::CumZone::LeftThighOuter:
+                case phys::CumZone::LeftCalf:
+                    return {"SKEL_L_Thigh", 58271, 0.0f, 0.06f, 0.0f, -0.22f, 0.56f};
+                case phys::CumZone::RightThigh:
+                case phys::CumZone::RightThighOuter:
+                case phys::CumZone::RightCalf:
+                    return {"SKEL_R_Thigh", 51826, 0.0f, 0.06f, 0.0f, -0.22f, 0.56f};
+                case phys::CumZone::Pelvis:
+                case phys::CumZone::Vulva:
+                case phys::CumZone::Perineum:
+                case phys::CumZone::Buttocks:
+                default:
+                    return {"SKEL_Pelvis", 11816, 0.0f, 0.06f, -0.04f, -0.04f, 0.58f};
+            }
+        };
+
+        const uint64_t pk = pedKey(task.ped);
+        const bool substanceReady = nat::hasNamedPtfxAssetLoadedHash(kPtfxAssetSubstance);
+        const bool codeCoreReady  = nat::hasNamedPtfxAssetLoadedHash(kPtfxAssetCodeCore);
+        const FallbackBoneZone bm = zoneToBone(task.zoneIdx);
+        const float layerMult     = std::clamp(0.85f + 0.15f * static_cast<float>(std::max(1, task.layers)), 0.85f, 1.35f);
+
+        // Cap persistent skin-drip handles per ped (keep at most 2 newest emitters)
+        size_t pedCount = 0;
+        for (const auto& lp : loopedPtfx_) {
+            if (lp.pedKey == pk) ++pedCount;
+        }
+        while (pedCount >= 2) {
+            bool erased = false;
+            for (size_t j = 0; j < loopedPtfx_.size(); ++j) {
+                if (loopedPtfx_[j].pedKey == pk) {
+                    nat::stopParticleFxLooped(loopedPtfx_[j].handle);
+                    loopedPtfx_.erase(loopedPtfx_.begin() + static_cast<ptrdiff_t>(j));
+                    --pedCount;
+                    erased = true;
+                    break;
+                }
+            }
+            if (!erased) break;
+        }
+
+        int boneIdx = nat::getEntityBoneIndexByName(task.ped, bm.boneName);
+        if (boneIdx < 0) boneIdx = nat::getPedBoneIndex(task.ped, bm.boneId);
+        const Vector3 off{bm.ox, bm.oy, bm.oz};
+        const Vector3 rot{0.0f, 0.0f, 0.0f};
+        const float scale = bm.dripScale * layerMult;
+
+        int dripH = 0;
+        const char* dripFx = "none";
+        if (boneIdx >= 0) {
+            if (substanceReady) {
+                nat::useParticleFxAssetHash(kPtfxAssetSubstance);
+                dripH = nat::startParticleFxLoopedOnEntityBone(
+                    "anm_csc_eco_monk_substance_drips", task.ped, boneIdx, off, rot, scale);
+                if (dripH > 0) dripFx = "bone:substance:drips";
+            }
+            if (dripH <= 0 && codeCoreReady) {
+                nat::useParticleFxAssetHash(kPtfxAssetCodeCore);
+                dripH = nat::startParticleFxLoopedOnEntityBone(
+                    "ped_blood_drips", task.ped, boneIdx, off, rot, scale);
+                if (dripH > 0) dripFx = "bone:code_core:ped_blood_drips";
+            }
+        } else {
+            Vector3 wp = nat::getEntityCoords(task.ped);
+            wp.z += bm.worldZOff;
+            if (substanceReady) {
+                nat::useParticleFxAssetHash(kPtfxAssetSubstance);
+                dripH = nat::startParticleFxLoopedAtCoord("anm_csc_eco_monk_substance_drips", wp, rot, scale);
+                if (dripH > 0) dripFx = "coord:substance:drips";
+            }
+            if (dripH <= 0 && codeCoreReady) {
+                nat::useParticleFxAssetHash(kPtfxAssetCodeCore);
+                dripH = nat::startParticleFxLoopedAtCoord("ped_blood_drips", wp, rot, scale);
+                if (dripH > 0) dripFx = "coord:code_core:ped_blood_drips";
+            }
+        }
+
+        if (dripH > 0) {
+            nat::setParticleFxLoopedColour(dripH,
+                                           std::clamp(colR, 0.0f, 1.0f),
+                                           std::clamp(colG, 0.0f, 1.0f),
+                                           std::clamp(colB, 0.0f, 1.0f));
+            nat::setParticleFxLoopedAlpha(dripH, std::clamp(0.96f * opacity, 0.35f, 1.0f));
+            const float persistSec = std::clamp(durSec, 15.0f, 60.0f);
+            loopedPtfx_.push_back(LoopedPtfxEntry{dripH, persistSec, pk});
+        }
+
+        char buf[224];
+        std::snprintf(buf, sizeof(buf),
+                      "[OStimGTA] OCum PTFX fallback skin drip: zone=%zu bone=%d h=%d fx='%s' scale=%.2f",
+                      task.zoneIdx, boneIdx, dripH, dripFx, scale);
+        logLine(buf);
+    }
+
     void emitCumPtfxBurstLocked(Vector3 pos, const float dir[3], float scale, float decayFactor,
                                 float groundZ, const float groundNorm[3],
                                 int emitterActorIdx, int spurtOrdinal, Ped targetPed,
@@ -5598,7 +6020,8 @@ private:
                                 const ZonePoseInfo* recvBelly,
                                 const ZonePoseInfo* recvBack,
                                 const ZonePoseInfo* recvButtocks,
-                                std::vector<std::string>& outLogs) {
+                                std::vector<std::string>& outLogs,
+                                bool use3DGpu = true) {
         // Launch along `dir` (live MH_C_PenisTip axis) with real gravity, plus gentle symmetric ballistic
         // aim-assist when already aimed toward partner's face/chest/belly so streams don't miss or skew left!
         float dx = dir[0], dy = dir[1], dz = dir[2];
@@ -5830,11 +6253,13 @@ private:
             droplets_.push_back(d);
         }
 
-        char buf[256];
-        std::snprintf(buf, sizeof(buf),
-                      "[OStimGTA] OCum 3D urethra stream: segs=%d sat=%d spd=%.2f jet=%.2f dir=(%.2f,%.2f,%.2f) aim=%s(%d,offR=%.3f,cos=%.2f,w=%.2f)",
-                      streamSegs, satCount, baseSpd, jetInt, dx, dy, dz, aimTag, aimIdx, aimOffR, aimCos, aimW);
-        outLogs.emplace_back(buf);
+        if (use3DGpu) {
+            char buf[256];
+            std::snprintf(buf, sizeof(buf),
+                          "[OStimGTA] OCum 3D urethra stream: segs=%d sat=%d spd=%.2f jet=%.2f dir=(%.2f,%.2f,%.2f) aim=%s(%d,offR=%.3f,cos=%.2f,w=%.2f)",
+                          streamSegs, satCount, baseSpd, jetInt, dx, dy, dz, aimTag, aimIdx, aimOffR, aimCos, aimW);
+            outLogs.emplace_back(buf);
+        }
     }
 
     static void normalizeManual3(float v[3], float fx, float fy, float fz) {

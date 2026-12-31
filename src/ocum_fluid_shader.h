@@ -1099,7 +1099,7 @@ float3 estimateAirborneHdrIrradiance(bool hasAlb) {
         }
         if (hitGeo) {
             float  al = max(dot(a, float3(0.2126, 0.7152, 0.0722)), 0.16);
-            ir = clamp(min((bl / al) * 0.74, bl * 2.45), 0.02, 4.5);
+            ir = clamp(min((bl / al) * 0.74, bl * 4.50), 0.02, 4.5);
             float3 ic = clamp((b / a) / max(bl / al, 1e-4), 0.78, 1.28);
             col = lerp(float3(ir, ir, ir), ir * ic, 0.38);
         } else {
@@ -1154,7 +1154,7 @@ float3 estimateLocalDropHdrIrradiance(float2 screenUV, float3 worldPos, float2 d
         }
         float  bl   = dot(bt, float3(0.2126, 0.7152, 0.0722));
         float  al   = max(dot(at, float3(0.2126, 0.7152, 0.0722)), 0.15);
-        float  irS  = clamp(min((bl / al) * 0.76, bl * 2.55), 0.01, 4.5);
+        float  irS  = clamp(min((bl / al) * 0.76, bl * 4.50), 0.01, 4.5);
         float3 irC  = (bt / max(at, float3(0.15, 0.15, 0.15))) * 0.76;
         float3 chrm = clamp(irC / max(irS, 1e-4), 0.78, 1.28);
         irrSum += lerp(float3(irS, irS, irS), irS * chrm, 0.45) * wNear;
@@ -1163,8 +1163,8 @@ float3 estimateLocalDropHdrIrradiance(float2 screenUV, float3 worldPos, float2 d
     float  localW    = saturate(wSum / 1.8);
     float3 localIrr  = (wSum > 1e-4) ? (irrSum / wSum) : globalIrr;
     float3 localSafe = max(localIrr, globalIrr * 0.36);
-    float3 bodyIrr   = lerp(globalIrr, localSafe, localW * (isCreampie ? 0.76 : 0.56));
-    bodyIrr          = max(bodyIrr, float3(0.068, 0.070, 0.074));
+    float3 bodyIrr   = lerp(globalIrr, localSafe, localW * (isCreampie ? 0.76 : 0.42));
+    bodyIrr          = max(bodyIrr, isCreampie ? float3(0.068, 0.070, 0.074) : float3(0.16, 0.16, 0.16));
     // Specular/Fresnel reflections on a glossy suspended drop reflect surrounding open sky even in deep groin shadow!
     outEnvIrr = max(bodyIrr * 1.45, max(min(globalIrr * 0.88, float3(1.10, 1.10, 1.10)), float3(0.30, 0.32, 0.36)));
     return bodyIrr;
@@ -1272,11 +1272,11 @@ float4 shadeFluidVolumetric(float3 N, float3 surfN, float3 V, float3 worldPos,
     //    - Ballistic droplets/jets (isDroplet): visibly creamy-white arterial fluid (not clear water!)
     //    - Thickest coagulum clots & teardrop cores: luminous pearlescent white (zero HDR Bloom!)
     float thinFade   = lerp(1.0, 0.22, thinWaterMask);
-    float veilGain   = isDroplet ? (isCreampie ? 0.34 : 0.30)
+    float veilGain   = isDroplet ? (isCreampie ? 0.34 : 0.56)
                                  : lerp(isCreampie ? 0.28 : 0.19, 0.12, smallDropMask);
-    float clearVeil  = (1.0 - exp(-thickness * (isDroplet ? 1.15 : (isCreampie ? 0.60 : 0.42)))) * lerp(veilGain, 0.10, thinWaterMask);
+    float clearVeil  = (1.0 - exp(-thickness * (isDroplet ? (isCreampie ? 1.15 : 1.55) : (isCreampie ? 0.60 : 0.42)))) * lerp(veilGain, 0.10, thinWaterMask);
     float coreBias   = smoothstep(isDroplet ? 0.18 : 0.24, isDroplet ? 0.72 : 0.88, thickness)
-                     * (isDroplet ? (isCreampie ? 0.24 : 0.20) : (isCreampie ? lerp(0.26, 0.11, smallDropMask) : 0.14)) * thinFade;
+                     * (isDroplet ? (isCreampie ? 0.24 : 0.34) : (isCreampie ? lerp(0.26, 0.11, smallDropMask) : 0.14)) * thinFade;
     float coagMix    = saturate(coagStrands * (isDroplet ? 1.12 : 0.94) + coreBias);
     float dgLo       = isDroplet ? 0.08 : lerp(isCreampie ? 0.10 : 0.16, 0.20, smallDropMask);
     float dgHi       = isDroplet ? 0.45 : lerp(0.50, 0.62, smallDropMask);
@@ -1286,18 +1286,18 @@ float4 shadeFluidVolumetric(float3 N, float3 surfN, float3 V, float3 worldPos,
     float milkyAlpha = saturate(clearVeil + coagCloud * (isDroplet ? 0.62 : (isFloorPuddle ? 0.50 : (isCreampie ? 0.50 : 0.42)))
                               + coagCore * (isDroplet ? 0.32 : (isFloorPuddle ? 0.26 : (isCreampie ? 0.26 : 0.22))))
                      * (isHair ? 1.06 : 1.0) * edgeAA * masterAlpha;
-    float milkyCap = isDroplet ? 0.90 : (isFloorPuddle ? 0.76 : (isCreampie ? lerp(0.76, 0.66, smallDropMask) : 0.68));
+    float milkyCap = isDroplet ? (isCreampie ? 0.90 : 0.96) : (isFloorPuddle ? 0.76 : (isCreampie ? lerp(0.76, 0.66, smallDropMask) : 0.68));
     // When user raises cumOpacity (> 1.0), smoothly lift thin/medium translucency toward creamy white too
     float opBoost    = max(gFluidTint.w, 0.0);
     float opLift     = (opBoost > 1.0) ? saturate((opBoost - 1.0) * 0.45) * edgeAA * masterAlpha : 0.0;
     milkyAlpha = min(max(milkyAlpha * opBoost, clearVeil * opBoost + opLift * (isDroplet ? 0.55 : 0.32)),
                      min(milkyCap * max(opBoost, 1.0), 0.97));
 
-    // Natural creamy-pearl white albedo (bright enough to read unmistakably white, < 1.0 to avoid HDR Bloom!)
-    float3 pearlAlbedo = lerp(float3(0.64, 0.66, 0.69),
-                              isDroplet ? float3(0.90, 0.89, 0.86) : float3(0.78, 0.77, 0.74),
+    // Natural creamy-pearl white albedo (allow user RGB sliders up to 1.45 so shaded jets can be brightened visibly)
+    float3 pearlAlbedo = lerp(isDroplet && !isCreampie ? float3(0.82, 0.83, 0.85) : float3(0.64, 0.66, 0.69),
+                              isDroplet ? float3(0.94, 0.93, 0.91) : float3(0.78, 0.77, 0.74),
                               saturate(coagCloud * 0.82 + coagCore * 0.55));
-    pearlAlbedo = min(pearlAlbedo * gFluidTint.rgb, 0.96);
+    pearlAlbedo = min(pearlAlbedo * gFluidTint.rgb, 1.45);
 )HLSL";
 
 static constexpr const char* kFluidHlslV4Part4B2 = R"HLSL(
@@ -1322,11 +1322,12 @@ static constexpr const char* kFluidHlslV4Part4B2 = R"HLSL(
         float  dropSide = saturate(dot(N, camKeyL) * 0.74 + 0.26);
         float  dropKey  = saturate(ndl * 0.60 + 0.40);
         float  dropBack = pow(saturate(dot(V, -normalize(L + N * 0.35))), 2.2);
-        float  dropLimb = lerp(0.52, 1.18, pow(ndv, 0.68));
+        float  dropLimb = lerp(isCreampie ? 0.52 : 0.78, 1.18, pow(ndv, 0.68));
         float  domeLo   = lerp(0.68, 0.52, smallDropMask);
         float  domeHi   = lerp(1.16, 1.30, smallDropMask);
         float  domeRel  = isDroplet
-                        ? clamp((0.34 + 0.52 * dropSide + 0.30 * dropKey + 0.20 * dropBack) * dropLimb, 0.32, 1.52)
+                        ? clamp(((isCreampie ? 0.34 : 0.54) + 0.52 * dropSide + 0.30 * dropKey + 0.20 * dropBack) * dropLimb,
+                                isCreampie ? 0.32 : 0.62, 1.52)
                         : clamp(1.0 + lTilt + upTilt + intCaust * 0.14, domeLo, domeHi);
 
         // Gentle sub-dermal warm bleed ONLY in translucent aqueous transition (anchored to local refracted background/skin!)
@@ -1422,8 +1423,14 @@ static constexpr const char* kFluidHlslV4Part4B2 = R"HLSL(
             float3 linComp = bgWet * transmittance + linScatter * milkyAlpha + linAdd;
             float  outA    = saturate(edgeAA * masterAlpha);
             return float4(linComp * outA, outA);
+        } else if (!isCreampie) {
+            // Ballistic cumshot jet segments & satellite drops: use true premultiplied alpha-over
+            // so overlapping stream capsules accumulate creamy white opacity instead of erasing
+            // prior segments with stale pre-pass dark background from hdrCopy_!
+            float outA = saturate(milkyAlpha + reflWeight * 0.35);
+            return float4(linScatter * milkyAlpha + linAdd, outA);
         } else {
-            // True 3D Refractive Glassy-Pearl Droplet / Viscoelastic Filament (Kind 0 / Kind 2):
+            // True 3D Refractive Glassy-Pearl Droplet / Viscoelastic Hanging Strand (Creampie):
             //   - Convex Snell refracted background (`bgRefrLin`) visible through crystal-clear outer 30% glass shell!
             //   - Focused TIR grazing refractive dark glass ring (`rimRing`) gives unmistakable 3D lens contour!
             //   - Focused internal caustic lens crescent brightens the opposite lower belly from inside!
@@ -1700,7 +1707,7 @@ float4 PSMain(VSOut i) : SV_TARGET {
         float  wisps   = 1.0 - abs(sw2 * 2.0 - 1.0);
         wisps          = wisps * wisps;
         float  clot    = smoothstep(0.32, 0.78, valueNoise2(q * 4.4 + float2(sw1 * 2.1, p.params.x)));
-        float  coreEnv = smoothstep(0.36, 0.82, nz);
+        float  coreEnv = isCreampieDrop ? smoothstep(0.36, 0.82, nz) : smoothstep(0.08, 0.46, nz);
         float  colloid = saturate((wisps * 0.68 + clot * 0.44 + (isCreampieDrop ? 0.10 : 0.04)) * coreEnv);
         float  edgeAA  = smoothstep(1.0, 0.84, r2);
 
@@ -1769,7 +1776,7 @@ float4 PSMain(VSOut i) : SV_TARGET {
         float  wisps   = 1.0 - abs(sw2 * 2.0 - 1.0);
         wisps          = wisps * wisps;
         float  clot    = smoothstep(0.32, 0.78, valueNoise2(float2(ax * 3.6, marbV * 1.2) + float2(sw1 * 2.2, seed * 2.1)));
-        float  coreEnv = smoothstep(0.36, 0.82, nz3);
+        float  coreEnv = (capFlags > 2.5) ? smoothstep(0.36, 0.82, nz3) : smoothstep(0.08, 0.46, nz3);
         float  colloid = saturate((wisps * 0.68 + clot * 0.42 + max(colloidBoost, 0.0) * 0.65) * coreEnv
                                   + min(colloidBoost, 0.0) * 0.55);
 

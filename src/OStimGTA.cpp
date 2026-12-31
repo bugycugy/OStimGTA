@@ -276,18 +276,21 @@ static std::string dirOfModule(HMODULE mod) {
     return s;
 }
 
-// VISE hot-reload shadow-copies plugins/<name>.asi into plugins/.vise-hot/<hash>_<name>.asi.
-// Strip a trailing ".vise-hot" segment so config, assets, and saves stay in plugins/.
+// VISE hot-reload shadow-copies plugins/<name>.asi into plugins/.vise-hot/<hash>_<name>.asi
+// (or nested plugins/.vise-hot/<sub...>/<name>.asi). Strip ".vise-hot" and anything beneath it
+// so OStimGTA.ini, assets, and saves always resolve inside plugins/.
 static std::string normalizePluginDir(std::string dir) {
     while (dir.size() > 3 && (dir.back() == '\\' || dir.back() == '/')) dir.pop_back();
-    const size_t slash = dir.find_last_of("\\/");
-    if (slash != std::string::npos && slash + 1 < dir.size()) {
-        std::string leaf = dir.substr(slash + 1);
-        for (char& c : leaf) {
-            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-        }
-        if (leaf == ".vise-hot") {
-            dir.resize(slash);
+    std::string lower = dir;
+    for (char& c : lower) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        if (c == '/') c = '\\';
+    }
+    const size_t hotPos = lower.find("\\.vise-hot");
+    if (hotPos != std::string::npos) {
+        const size_t after = hotPos + 10;
+        if (after == lower.size() || lower[after] == '\\') {
+            dir.resize(hotPos);
         }
     }
     return dir;
@@ -4268,6 +4271,15 @@ static void processUiCommands() {
                 g_cfg.keyAutoLight     = p.keyAutoLight;
 
                 applyAllConfigToEngines();
+    logf("Config: ini='%s' loaded=%d autoUndress=%d undressAtStart=%d vsuMode=%d applyAnatomy=%d redressOnEnd=%d noDirt=%d",
+         g_cfg.iniPath.c_str(),
+         g_cfg.iniLoadedFromDisk ? 1 : 0,
+         g_cfg.autoUndress ? 1 : 0,
+         g_cfg.undressAtStart ? 1 : 0,
+         g_cfg.vsuMode,
+         g_cfg.applyAnatomy ? 1 : 0,
+         g_cfg.redressOnEnd ? 1 : 0,
+         g_cfg.noDirt ? 1 : 0);
 
                 const bool savedOk = g_cfg.saveToIni();
                 if (cmd.type == ui::UiCommandType::SAVE_CONFIG) {
@@ -5394,7 +5406,9 @@ static void publishUiViewState() {
     }
 
     v.gamepadConnected  = g_cfg.gamepadEnabled && g_gamepad.isConnected();
-    v.gamepadChordLabel = gamepad::menuChordLabel(g_cfg.gamepadMenuChord);
+    v.gamepadChordLabel = (g_cfg.gamepadMenuChord == gamepad::kChordOff)
+                              ? OStimConfig::vkToShortLabel(g_cfg.keyMenuStart)
+                              : gamepad::menuChordLabel(g_cfg.gamepadMenuChord);
 
     g_ui.setViewState(std::move(v));
 }
@@ -5873,40 +5887,40 @@ static void tickGamepad(uint64_t nowMs) {
     static bool     s_wasQuickAlignActive   = false;
     static uint64_t s_qaCloseBlockUntilMs   = 0;
     static uint64_t s_lastGpQaMs            = 0;
-    static uint64_t s_qaHoldStartMs         = 0;
-    static bool     s_qaHoldLocked          = false;
+    static gamepad::QuickAlignHoldState s_qaHoldState{};
+    static gamepad::SceneChordTapFilter s_sceneTapFilter{};
 
     const bool inFreeCam = g_freeCam.isActive();
     if (!inScene || menuOpen || inFreeCam || g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignHold) {
-        s_qaHoldStartMs = 0;
-        s_qaHoldLocked  = false;
+        s_qaHoldState.reset();
     }
     if (!inScene || inFreeCam || g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignToggle) {
         s_gpQuickAlignActive = false;
     }
+    if (!inScene || menuOpen || !gf.connected) {
+        s_sceneTapFilter.reset();
+    }
 
-    bool suppressMenuChordForQa = false;
+    const bool deferMenuChordForHoldQa =
+        gf.connected && inScene && !menuOpen && !inFreeCam &&
+        g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignHold &&
+        g_cfg.gamepadMenuChord == gamepad::kChordLbRb;
+
+    bool suppressMenuChordForQa  = false;
+    bool allowDeferredMenuTap    = false;
     if (gf.connected && inScene && !menuOpen && !inFreeCam &&
         g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignHold) {
-        const bool lbHeldNow = (gf.held & gamepad::kBtnLeftShoulder) != 0;
-        const bool rbHeldNow = (gf.held & gamepad::kBtnRightShoulder) != 0;
-        if (!lbHeldNow) {
-            s_qaHoldStartMs = 0;
-            s_qaHoldLocked  = false;
-        } else {
-            if (!rbHeldNow && s_qaHoldStartMs == 0) {
-                s_qaHoldStartMs = nowMs;
-            }
-            const bool stickOrTrig = (std::fabs(gf.lx) > 0.12f || std::fabs(gf.ly) > 0.12f ||
-                                      std::fabs(gf.rx) > 0.12f || std::fabs(gf.ry) > 0.12f ||
-                                      gf.lt > 0.10f || gf.rt > 0.10f);
-            if (!rbHeldNow && ((s_qaHoldStartMs != 0 && (nowMs - s_qaHoldStartMs) >= 160ULL) || stickOrTrig)) {
-                s_qaHoldLocked = true;
-            } else if (s_qaHoldLocked && stickOrTrig) {
-                // Keep Hold-LB lock engaged while rotating with LB + RB + LT/RT
-            }
-            suppressMenuChordForQa = s_qaHoldLocked;
-        }
+        suppressMenuChordForQa = s_qaHoldState.update(gf, nowMs, g_cfg.gamepadMenuChord, allowDeferredMenuTap);
+    }
+
+    // In Toggle Quick-Align mode (LB+R3), suppress GTA native / GameInput while LB is held waiting for R3
+    // so holding LB before pressing R3 never opens GTA's weapon wheel or steals input.
+    if (gf.connected && inScene && !menuOpen && !inFreeCam &&
+        g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignToggle &&
+        ((gf.held & gamepad::kBtnLeftShoulder) != 0)) {
+        g_gamepad.blockViceHookInput(2u);
+        nat::disableAllControlActions(0);
+        g_gamepad.suppressGameInputQuickAlign(150ULL);
     }
 
     if (gf.connected && gf.menuChordHeld && !suppressMenuChordForQa) {
@@ -5922,13 +5936,15 @@ static void tickGamepad(uint64_t nowMs) {
         return;
     }
 
-    // ---- 2. Menu Open Chord (default LB+RB; configurable in OStimGTA.ini) ----
-    if (!suppressMenuChordForQa) {
+    // ---- 2. Menu Open Chord (default LB+RB; configurable in OStimGTA.ini, including Off) ----
+    if (!suppressMenuChordForQa && g_cfg.gamepadMenuChord != gamepad::kChordOff) {
         if (gf.menuChordHoldFired && !inScene && !menuOpen) {
             start1PSolo(nullptr);
             g_viewDirty = true;
-        } else if (gf.menuChordJustPressed && (menuOpen || inScene)) {
+        } else if ((!deferMenuChordForHoldQa && gf.menuChordJustPressed && (menuOpen || inScene)) ||
+                   (deferMenuChordForHoldQa && allowDeferredMenuTap)) {
             const bool wasOpen = menuOpen;
+            s_sceneTapFilter.reset();
             g_ui.toggleMainMenu();
             if (!wasOpen && g_ui.isMenuOpen()) {
                 g_needLangRefresh.store(true, std::memory_order_release);
@@ -6034,13 +6050,26 @@ static void tickGamepad(uint64_t nowMs) {
     if (gf.endSceneChordPressed || gf.backHoldFired) {
         s_gpQuickAlignActive = false;
         s_wasQuickAlignActive = false;
-        s_qaHoldStartMs = 0;
-        s_qaHoldLocked  = false;
+        s_qaHoldState.reset();
+        s_sceneTapFilter.reset();
         s_qaCloseBlockUntilMs = nowMs + 150ULL;
         g_ui.pushCommand({ui::UiCommandType::END_SCENE});
         g_viewDirty = true;
         return;
     }
+
+    // Advance chord-safe tap-on-release tracking for single-button scene bindings sharing a chord modifier (e.g. LB/RB)
+    const uint16_t sceneChordPrefixMask = gamepad::activeSceneChordPrefixMask(
+        g_cfg.gamepadMenuChord, g_cfg.gamepadEndSceneBind, g_cfg.gamepadQuickAlignMode);
+    const bool anyAnalogNow = (std::fabs(gf.lx) > 0.12f || std::fabs(gf.ly) > 0.12f ||
+                               std::fabs(gf.rx) > 0.12f || std::fabs(gf.ry) > 0.12f ||
+                               gf.lt > 0.08f || gf.rt > 0.08f);
+    const bool qaEngagedEarly = s_gpQuickAlignActive || s_qaHoldState.holdLocked || s_qaHoldState.chordConsumed ||
+                                gf.quickAlignChordPressed;
+    const uint16_t sceneCleanTaps = inFreeCam
+        ? 0u
+        : s_sceneTapFilter.update(gf, nowMs, sceneChordPrefixMask, qaEngagedEarly, anyAnalogNow);
+    if (inFreeCam) s_sceneTapFilter.reset();
 
     // ---- 5a. VISF-Style Quick-Alignment while OSD menu is closed ----
     bool qaActiveThisTick = false;
@@ -6052,6 +6081,7 @@ static void tickGamepad(uint64_t nowMs) {
 
         if (g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignToggle) {
             if (gf.quickAlignChordPressed) {
+                s_sceneTapFilter.markAllDirty();
                 s_gpQuickAlignActive = !s_gpQuickAlignActive;
                 logf("Quick Align Toggle: %s", s_gpQuickAlignActive ? "ON" : "OFF");
                 const bool ru = (i18n::getLang() == i18n::Lang::RU);
@@ -6072,6 +6102,7 @@ static void tickGamepad(uint64_t nowMs) {
                     g_gamepad.suppressGameInputQuickAlign(200ULL);
                 }
             } else if (s_gpQuickAlignActive && (gf.justPressed & gamepad::kBtnB)) {
+                s_sceneTapFilter.markAllDirty();
                 s_gpQuickAlignActive = false;
                 s_wasQuickAlignActive = false;
                 s_qaCloseBlockUntilMs = nowMs + 150ULL;
@@ -6084,6 +6115,7 @@ static void tickGamepad(uint64_t nowMs) {
                 return;
             }
             if (s_gpQuickAlignActive) {
+                s_sceneTapFilter.markAllDirty();
                 qaActiveThisTick      = true;
                 s_wasQuickAlignActive = true;
                 s_qaCloseBlockUntilMs = 0;
@@ -6111,7 +6143,8 @@ static void tickGamepad(uint64_t nowMs) {
             }
         } else if (g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignHold) {
             const bool lbHeld = (gf.held & gamepad::kBtnLeftShoulder) != 0;
-            if (lbHeld && (!gf.menuChordHeld || suppressMenuChordForQa)) {
+            const bool holdActiveNow = lbHeld && (s_qaHoldState.holdLocked || !gf.menuChordHeld || suppressMenuChordForQa);
+            if (holdActiveNow) {
                 qaActiveThisTick      = true;
                 s_wasQuickAlignActive = true;
                 s_qaCloseBlockUntilMs = 0;
@@ -6125,6 +6158,7 @@ static void tickGamepad(uint64_t nowMs) {
                 if (g_ui.handleGamepadQuickAlign(gf.lx, gf.ly, gf.rx, gf.ry, gf.lt, gf.rt,
                                                  rbHeld, /*holdMode=*/true,
                                                  dL, dR, false, false, false, false, qaDtSec, status)) {
+                    s_sceneTapFilter.markAllDirty();
                     g_viewDirty = true;
                 }
                 if (!status.empty()) setBanner(status, 350ULL, false);
@@ -6203,23 +6237,24 @@ static void tickGamepad(uint64_t nowMs) {
             g_viewDirty = true;
         }
     } else {
-        // Normal Scene / Cinematic / POV mode
-        if (gamepad::isActionBindPressed(gf, g_cfg.gamepadBindFreeCam)) {
+        // Normal Scene / Cinematic / POV mode: single-button bindings sharing a chord modifier (e.g. LB/RB)
+        // trigger on clean short-tap release so LB+R3, LB+RB, LB+B, and Hold-LB never misfire camera toggles!
+        if (gamepad::SceneChordTapFilter::isActionTriggered(gf, g_cfg.gamepadBindFreeCam, sceneChordPrefixMask, sceneCleanTaps)) {
             g_ui.pushCommand({ui::UiCommandType::TOGGLE_FREECAM});
             g_viewDirty = true;
         }
-        if (gamepad::isActionBindPressed(gf, g_cfg.gamepadBindCineCam)) {
+        if (gamepad::SceneChordTapFilter::isActionTriggered(gf, g_cfg.gamepadBindCineCam, sceneChordPrefixMask, sceneCleanTaps)) {
             ui::UiCommand cmd{};
             cmd.type     = ui::UiCommandType::TOGGLE_CINEMATIC_CAM;
             cmd.intValue = +1;
             g_ui.pushCommand(std::move(cmd));
             g_viewDirty = true;
         }
-        if (gamepad::isActionBindPressed(gf, g_cfg.gamepadBindSwapRoles)) {
+        if (gamepad::SceneChordTapFilter::isActionTriggered(gf, g_cfg.gamepadBindSwapRoles, sceneChordPrefixMask, sceneCleanTaps)) {
             g_ui.pushCommand({ui::UiCommandType::SWAP_ROLES, +1});
             g_viewDirty = true;
         }
-        if (gamepad::isActionBindPressed(gf, g_cfg.gamepadBindSearchMenu)) {
+        if (gamepad::SceneChordTapFilter::isActionTriggered(gf, g_cfg.gamepadBindSearchMenu, sceneChordPrefixMask, sceneCleanTaps)) {
             g_sigToggleSearchMenu.store(true, std::memory_order_relaxed);
             g_viewDirty = true;
         }
@@ -6315,6 +6350,15 @@ static void scriptMainImpl() {
     refreshDetectedLanguageFromGame();
 
     applyAllConfigToEngines();
+    logf("Config: ini='%s' loaded=%d autoUndress=%d undressAtStart=%d vsuMode=%d applyAnatomy=%d redressOnEnd=%d noDirt=%d",
+         g_cfg.iniPath.c_str(),
+         g_cfg.iniLoadedFromDisk ? 1 : 0,
+         g_cfg.autoUndress ? 1 : 0,
+         g_cfg.undressAtStart ? 1 : 0,
+         g_cfg.vsuMode,
+         g_cfg.applyAnatomy ? 1 : 0,
+         g_cfg.redressOnEnd ? 1 : 0,
+         g_cfg.noDirt ? 1 : 0);
 
     // 2. Initialize skeleton engine (validates 1.0.2.1 fingerprint & signatures; pose hook stays lazy!)
     const uintptr_t gameBase = reinterpret_cast<uintptr_t>(getGameBase());
@@ -6615,6 +6659,15 @@ static void scriptMainImpl() {
     g_gamepad.init(pjoin(g_dllDir, "OStimGTA_gamepad_inject.json"),
                    [](const char* msg) { logf("%s", msg); });
     applyAllConfigToEngines();
+    logf("Config: ini='%s' loaded=%d autoUndress=%d undressAtStart=%d vsuMode=%d applyAnatomy=%d redressOnEnd=%d noDirt=%d",
+         g_cfg.iniPath.c_str(),
+         g_cfg.iniLoadedFromDisk ? 1 : 0,
+         g_cfg.autoUndress ? 1 : 0,
+         g_cfg.undressAtStart ? 1 : 0,
+         g_cfg.vsuMode,
+         g_cfg.applyAnatomy ? 1 : 0,
+         g_cfg.redressOnEnd ? 1 : 0,
+         g_cfg.noDirt ? 1 : 0);
 
     const auto& ls = g_graph.loadStats();
     logf("OStimGTA v%s initialized: host=%s hookVer=0x%06X ver=%u base=0x%llX engineOk=%d kbFilter=%d llMouse=%d forceFallback=%d dllDir='%s' dataDir='%s' "
@@ -7283,17 +7336,27 @@ static void scriptMainImpl() {
             auto queryActorSlot = [](Ped ped) -> int {
                 return static_cast<int>(g_skelMgr.getActorSlotIdx(ped));
             };
-            bool bellyChanged = false;
-            int  changedSlot  = -1;
+            bool bellyChanged       = false;
+            int  changedSlot        = -1;
+            bool partialFreshenUp   = false;
+            bool remainingBodyFluid = false;
             const bool waterWashed = g_phys.tick(dtSec, physInputs, &bellyChanged, &changedSlot,
                                                  queryZoneTransform, nowSec,
                                                  g_photoFrozen.load(std::memory_order_relaxed),
-                                                 queryActorSlot);
+                                                 queryActorSlot,
+                                                 &partialFreshenUp, &remainingBodyFluid);
             if (bellyChanged && changedSlot >= 0) {
                 skel::requestSoftBellyMorphRecapture(changedSlot, 300ULL);
             }
             if (waterWashed) {
-                setBanner(i18n::tr(i18n::Str::MsgWaterWashed), 2800ULL, false);
+                if (partialFreshenUp && remainingBodyFluid) {
+                    const bool ru = (i18n::getLang() == i18n::Lang::RU);
+                    setBanner(ru ? "Лицо и шея умыты — примите душ, чтобы смыть остальные следы."
+                                 : "Washed face & neck — take a shower to wash remaining body stains.",
+                              3000ULL, false);
+                } else {
+                    setBanner(i18n::tr(i18n::Str::MsgWaterWashed), 2800ULL, false);
+                }
             }
 #if !defined(OSTIM_PENGVIN)
             const bool has3DFluid = g_phys.hasActive3DFluidVisuals();

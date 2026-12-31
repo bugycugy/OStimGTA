@@ -326,7 +326,8 @@ std::mutex                       g_kb_mtx;
 std::vector<KeyboardHandler>     g_kb_handlers;
 std::atomic<PvShouldBlockKeyFn>  g_kb_blocker{nullptr};
 std::atomic<uint32_t>            g_kb_filter_block_mask{0};
-std::atomic<uint32_t>            g_vh_block_mask{0};
+std::atomic<uint32_t>            g_vh_block_mask_cur{0};
+std::atomic<uint32_t>            g_vh_block_mask_prev{0};
 std::atomic<bool>                g_key_down[256] = {};
 std::atomic<bool>                g_consumed_down[256] = {};
 std::atomic<bool>                g_caps_on{false};
@@ -341,15 +342,20 @@ std::mutex                       g_pad_mtx;
 pengvin_pad_t                    g_pads[4] = {};
 bool                             g_pad_connected[4] = {};
 
-void applyCombinedBlockMask() {
-    const auto* h = g_host.load(std::memory_order_acquire);
-    if (!h || !h->input.block_title) return;
-    const uint32_t vh = g_vh_block_mask.load(std::memory_order_relaxed);
+uint32_t computeCombinedPvBlockMask() {
+    const uint32_t vh = g_vh_block_mask_cur.load(std::memory_order_relaxed) |
+                        g_vh_block_mask_prev.load(std::memory_order_relaxed);
     uint32_t pvMask   = g_kb_filter_block_mask.load(std::memory_order_relaxed);
     if (vh & VH_BLOCK_KEYBOARD) pvMask |= PENGVIN_BLOCK_KEYBOARD;
     if (vh & VH_BLOCK_PAD_NAV)  pvMask |= PENGVIN_BLOCK_PAD_NAV;
     if (vh & 4u)                pvMask |= PENGVIN_BLOCK_ALL_PAD;
-    h->input.block_title(h->input.ctx, pvMask);
+    return pvMask;
+}
+
+void applyCombinedBlockMask() {
+    const auto* h = g_host.load(std::memory_order_acquire);
+    if (!h || !h->input.block_title) return;
+    h->input.block_title(h->input.ctx, computeCombinedPvBlockMask());
 }
 
 // ============================================================================
@@ -526,7 +532,16 @@ void onTick(uintptr_t, uint32_t frame, double, bool playerReady) {
                       ready ? "Gameplay ready" : "Suspending scripts for transition", frame);
         logLine(line);
     }
-    if (!ready) return;
+    if (!ready) {
+        g_vh_block_mask_cur.store(0, std::memory_order_relaxed);
+        g_vh_block_mask_prev.store(0, std::memory_order_relaxed);
+        applyCombinedBlockMask();
+        return;
+    }
+    // Rotate per-frame blockGameInput() mask so flags auto-lapse 1 frame after fibers stop requesting them
+    // (matches ViceHook's 1-frame auto-lapse semantics with zero gap frames and no intra-frame clobbering).
+    const uint32_t lastFrameMask = g_vh_block_mask_cur.exchange(0, std::memory_order_acq_rel);
+    g_vh_block_mask_prev.store(lastFrameMask, std::memory_order_release);
     applyCombinedBlockMask();
 
     if (!g_fibers_spawned.exchange(true, std::memory_order_acq_rel)) {
@@ -658,14 +673,19 @@ bool onMouseEvent(uintptr_t, uint8_t buttons, int32_t dx, int32_t dy, int32_t wh
 }
 
 uint32_t onGamepadEvent(uintptr_t, uint32_t slot, bool connected, pengvin_pad_t* pad) {
-    if (g_shutting_down.load(std::memory_order_acquire) || !pad ||
-        !g_gameplay_ready.load(std::memory_order_acquire)) return 0;
+    if (g_shutting_down.load(std::memory_order_acquire)) return 0;
     if (slot < 4) {
         std::lock_guard<std::mutex> lk(g_pad_mtx);
-        g_pad_connected[slot] = connected;
-        g_pads[slot]          = connected ? *pad : pengvin_pad_t{};
+        if (!connected || !pad) {
+            g_pad_connected[slot] = false;
+            g_pads[slot]          = pengvin_pad_t{};
+        } else {
+            g_pad_connected[slot] = true;
+            g_pads[slot]          = *pad;
+        }
     }
-    const uint32_t pv = g_kb_filter_block_mask.load(std::memory_order_relaxed);
+    if (!pad || !g_gameplay_ready.load(std::memory_order_acquire)) return 0;
+    const uint32_t pv = computeCombinedPvBlockMask();
     if (pv & PENGVIN_BLOCK_ALL_PAD) return PENGVIN_PAD_ALL_BUTTONS;
     if (pv & PENGVIN_BLOCK_PAD_NAV) return PENGVIN_PAD_NAV_MASK;
     return 0;
@@ -673,6 +693,9 @@ uint32_t onGamepadEvent(uintptr_t, uint32_t slot, bool connected, pengvin_pad_t*
 
 void onShutdown(uintptr_t) {
     if (g_shutting_down.exchange(true, std::memory_order_acq_rel)) return;
+    g_vh_block_mask_cur.store(0, std::memory_order_relaxed);
+    g_vh_block_mask_prev.store(0, std::memory_order_relaxed);
+    applyCombinedBlockMask();
     ostim_pengvin_detach(&g_mod_sentinel, true);
 
     const auto* h = g_host.load(std::memory_order_acquire);
@@ -1175,7 +1198,8 @@ VH_API void keyboardHandlerUnregister(KeyboardHandler handler) {
 }
 
 VH_API void blockGameInput(uint32_t mask) {
-    g_vh_block_mask.store(mask, std::memory_order_relaxed);
+    if (mask == 0) return;
+    g_vh_block_mask_cur.fetch_or(mask, std::memory_order_acq_rel);
     applyCombinedBlockMask();
 }
 
@@ -1189,11 +1213,12 @@ VH_API BOOL getPadState(VhPad* out) {
     float bestLX = 0.0f, bestLY = 0.0f, bestRX = 0.0f, bestRY = 0.0f;
 
     const auto* h = g_host.load(std::memory_order_acquire);
+    const bool hasDirectPoll = (h && h->input.pad_state != nullptr);
     for (uint32_t slot = 0; slot < 4; ++slot) {
         pengvin_pad_t pad{};
         bool connected = false;
-        if (h && h->input.pad_state && h->input.pad_state(slot, &pad)) {
-            connected = true;
+        if (hasDirectPoll) {
+            connected = h->input.pad_state(slot, &pad);
         } else {
             std::lock_guard<std::mutex> lk(g_pad_mtx);
             connected = g_pad_connected[slot];
@@ -1432,9 +1457,10 @@ extern "C" __attribute__((visibility("default"))) bool pengvin_mod_entry(
     }
     if (g_mod_dir.empty()) g_mod_dir = !g_so_dir.empty() ? g_so_dir : g_data_dir;
 
-    // Enable PengVIn's gamepad-to-VK_GAMEPAD_* edge delivery (matches ViceHook's KeyboardHandler).
+    // GamepadController reads PengVIn pads directly via getPadState(); keep pad-to-VK synthesis off
+    // so unused VK_GAMEPAD_* edges don't spam onKeyEvent or interfere with keyboard filters.
     if (host->input_ext.set_pad_keys) {
-        host->input_ext.set_pad_keys(host->input_ext.ctx, true);
+        host->input_ext.set_pad_keys(host->input_ext.ctx, false);
     }
 
     // Register OStimGTA's fibers (scriptMain, uiScriptMain) and keyboard handler (onKey).

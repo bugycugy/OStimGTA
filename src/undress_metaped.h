@@ -2729,11 +2729,36 @@ inline bool hasKind3Layer(const Ped& p) {
     return guardedHasKind3(meta);
 }
 
+inline bool isModmeeLoaded() {
+#ifdef OSTIM_PENGVIN
+    return false;
+#else
+    return GetModuleHandleW(L"modmee.asi") != nullptr || GetModuleHandleW(L"modmee_core.dll") != nullptr;
+#endif
+}
+
+inline int garmentLayerPriority(uint32_t cat) {
+    if (inList(kSocksCats, std::size(kSocksCats), cat)) return 0;
+    if (inList(kUnderLowerCats, std::size(kUnderLowerCats), cat) ||
+        inList(kUnderUpperCats, std::size(kUnderUpperCats), cat)) return 1;
+    if (inList(kSkinBackedLowerCats, std::size(kSkinBackedLowerCats), cat) ||
+        inList(kSkinBackedUpperCats, std::size(kSkinBackedUpperCats), cat) ||
+        inList(kSkinBackedFullCats, std::size(kSkinBackedFullCats), cat)) return 2;
+    if (inList(kMidLowerCats, std::size(kMidLowerCats), cat) ||
+        inList(kMidUpperCats, std::size(kMidUpperCats), cat)) return 3;
+    if (inList(kShoesCats, std::size(kShoesCats), cat)) return 4;
+    if (inList(kOuterUpperCats, std::size(kOuterUpperCats), cat)) return 5;
+    if (inList(kBodyGearCats, std::size(kBodyGearCats), cat)) return 6;
+    return 7;
+}
+
 // Strips `catsToRemove` (and corresponding `itemsToRemove`) from `ped`.
 // When `ped` has a Kind-3 composed outfit layer (story/wardrobe/save outfit, e.g. Lucia Ch.2),
 // submits a single batched Kind-3 clothing request so the composed outfit's own piece list is
 // updated (preventing immediate re-equip on rebuild), waits briefly for the async apply, and
 // falls back to direct RemoveCategories for any remaining categories (e.g. Layer-1 overrides).
+// When Modmee is loaded, tries direct RemoveCategories first so stripping a slot avoids firing
+// the Kind-3 outfit compose callback (`game+19e4ecd`) that triggers Modmee's dress gate.
 inline int stripCategoriesFromPed(const Ped& ped,
                                   const std::vector<uint32_t>& catsToRemove,
                                   const std::vector<SavedPieceKey>& itemsToRemove,
@@ -2745,6 +2770,25 @@ inline int stripCategoriesFromPed(const Ped& ped,
     if (!getObjects(ped, &cped, &meta)) return 0;
 
     std::vector<uint32_t> remainingCats = catsToRemove;
+
+    if (isModmeeLoaded()) {
+        const Slice sl{remainingCats.data(), static_cast<uint32_t>(remainingCats.size()), 0};
+        if (guardedRemove(cped, &sl)) {
+            waitPedReadyToRender(ped, 450);
+            if (!nat::doesEntityExist(ped)) return static_cast<int>(catsToRemove.size());
+            std::vector<WornItem> afterDirect;
+            if (readWorn(ped, afterDirect)) {
+                remainingCats.clear();
+                for (uint32_t c : catsToRemove) {
+                    if (hasCategory(afterDirect, c)) remainingCats.push_back(c);
+                }
+                if (remainingCats.empty()) {
+                    return static_cast<int>(catsToRemove.size());
+                }
+            }
+            if (!getObjects(ped, &cped, &meta)) return static_cast<int>(catsToRemove.size());
+        }
+    }
 
     if (g_canKind3Req && !itemsToRemove.empty() && guardedHasKind3(meta) && readable(cped + kEcsOff, 4)) {
         uint32_t ecs = 0;
@@ -3119,7 +3163,10 @@ inline int undressPed(Ped ped, uint32_t skyrimSlotMask, bool fullStrip, bool app
             for (const auto& sp : newlyRemoved) {
                 bool exists = false;
                 for (const auto& prev : saved.removedItems) {
-                    if (prev.item == sp.item && prev.cat == sp.cat) {
+                    // Do not pollute saved.removedItems with a transient re-equipped foreign garment
+                    // (e.g. hidden base outfit pants restored by another mod's dress gate) when an
+                    // original pre-scene item for the same category is already tracked.
+                    if ((prev.item == sp.item && prev.cat == sp.cat) || (sp.cat && prev.cat == sp.cat)) {
                         exists = true;
                         break;
                     }
@@ -3358,7 +3405,10 @@ inline int undressPedVsuStage(Ped ped, vsu::UndressStage stage, bool bottomOnly,
             for (const auto& sp : newlyRemoved) {
                 bool exists = false;
                 for (const auto& prev : saved.removedItems) {
-                    if (prev.item == sp.item && prev.cat == sp.cat) {
+                    // Do not pollute saved.removedItems with a transient re-equipped foreign garment
+                    // (e.g. hidden base outfit pants restored by another mod's dress gate) when an
+                    // original pre-scene item for the same category is already tracked.
+                    if ((prev.item == sp.item && prev.cat == sp.cat) || (sp.cat && prev.cat == sp.cat)) {
                         exists = true;
                         break;
                     }
@@ -3579,7 +3629,9 @@ inline int applyPedUndressMask(Ped ped, uint16_t targetStripMask, bool applyAnat
         };
         std::vector<uint32_t> anatStrip;
         if (restoringLower) {
-            if (!saved.isFemale || wasAddedByUs(kCatMaleGenitals)) anatStrip.push_back(kCatMaleGenitals);
+            if (wasAddedByUs(kCatMaleGenitals) || (!saved.isFemale && hasCategory(worn, kCatMaleGenitals))) {
+                anatStrip.push_back(kCatMaleGenitals);
+            }
             if (wasAddedByUs(kCatFemaleGenitals)) anatStrip.push_back(kCatFemaleGenitals);
         }
         if (restoringUpper && saved.isFemale) {
@@ -3611,7 +3663,10 @@ inline int applyPedUndressMask(Ped ped, uint16_t targetStripMask, bool applyAnat
         for (const auto& sp : newlyRemoved) {
             bool exists = false;
             for (const auto& prev : remainingSaved) {
-                if (prev.item == sp.item && prev.cat == sp.cat) { exists = true; break; }
+                if ((prev.item == sp.item && prev.cat == sp.cat) || (sp.cat && prev.cat == sp.cat)) {
+                    exists = true;
+                    break;
+                }
             }
             if (!exists) remainingSaved.push_back(sp);
         }
@@ -4276,6 +4331,12 @@ inline int redressPed(Ped ped) {
             }
         }
         if (!stateFixItems.empty()) {
+            // Restore inner layers (e.g. under-jacket shirt) before outer layers (e.g. suit jacket)
+            // so wearable-state geometry culling composes cleanly without bleed-through.
+            std::stable_sort(stateFixItems.begin(), stateFixItems.end(),
+                             [](const SavedPieceKey& a, const SavedPieceKey& b) {
+                                 return garmentLayerPriority(a.cat) < garmentLayerPriority(b.cat);
+                             });
             waitPedReadyToRender(ped, 600);
             tryKind3BatchRestore(ped, stateFixItems, false, g, saved.observedPacks, 1200ULL);
             std::vector<WornItem> checkWorn;

@@ -91,7 +91,8 @@ enum MenuChord : int {
     kChordLbDpadDown = 1,  // LB + D-Pad Down
     kChordLbBack     = 2,  // LB + View/Back
     kChordL3R3       = 3,  // L3 + R3 (both stick clicks)
-    kChordCount      = 4,
+    kChordOff        = 4,  // Off / Disabled (open via keyboard only)
+    kChordCount      = 5,
 };
 
 inline uint16_t menuChordMask(int chord) {
@@ -99,6 +100,7 @@ inline uint16_t menuChordMask(int chord) {
         case kChordLbDpadDown: return static_cast<uint16_t>(kBtnLeftShoulder | kBtnDpadDown);
         case kChordLbBack:     return static_cast<uint16_t>(kBtnLeftShoulder | kBtnBack);
         case kChordL3R3:       return static_cast<uint16_t>(kBtnLeftThumb | kBtnRightThumb);
+        case kChordOff:        return 0u;
         case kChordLbRb:
         default:               return static_cast<uint16_t>(kBtnLeftShoulder | kBtnRightShoulder);
     }
@@ -109,6 +111,7 @@ inline const char* menuChordLabel(int chord) {
         case kChordLbDpadDown: return "LB+D-Down";
         case kChordLbBack:     return "LB+View";
         case kChordL3R3:       return "L3+R3";
+        case kChordOff:        return "Off";
         case kChordLbRb:
         default:               return "LB+RB";
     }
@@ -119,6 +122,7 @@ inline const char* menuChordIniToken(int chord) {
         case kChordLbDpadDown: return "LB+DPAD_DOWN";
         case kChordLbBack:     return "LB+BACK";
         case kChordL3R3:       return "L3+R3";
+        case kChordOff:        return "OFF";
         case kChordLbRb:
         default:               return "LB+RB";
     }
@@ -136,6 +140,7 @@ inline int parseMenuChord(const std::string& raw, int fallback = kChordLbRb) {
     if (u == "1" || u == "LB+DPAD_DOWN" || u == "LB+DOWN" || u == "LB+D-DOWN") return kChordLbDpadDown;
     if (u == "2" || u == "LB+BACK" || u == "LB+VIEW" || u == "LB+SELECT") return kChordLbBack;
     if (u == "3" || u == "L3+R3" || u == "LS+RS") return kChordL3R3;
+    if (u == "4" || u == "OFF" || u == "NONE" || u == "DISABLED") return kChordOff;
     return fallback;
 }
 
@@ -633,6 +638,188 @@ inline bool isActionBindPressed(const GamepadFrame& gf, int bind) {
         default:             return false;
     }
 }
+
+inline uint16_t actionBindButtonBit(int bind) {
+    switch (bind) {
+        case kBindDpadUp:    return kBtnDpadUp;
+        case kBindDpadDown:  return kBtnDpadDown;
+        case kBindDpadLeft:  return kBtnDpadLeft;
+        case kBindDpadRight: return kBtnDpadRight;
+        case kBindA:         return kBtnA;
+        case kBindB:         return kBtnB;
+        case kBindX:         return kBtnX;
+        case kBindY:         return kBtnY;
+        case kBindLB:        return kBtnLeftShoulder;
+        case kBindRB:        return kBtnRightShoulder;
+        case kBindL3:        return kBtnLeftThumb;
+        case kBindR3:        return kBtnRightThumb;
+        case kBindBack:      return kBtnBack;
+        default:             return 0u;
+    }
+}
+
+// Bitmask of buttons that participate in any active in-scene chord or Hold-LB Quick-Align.
+// Single-button actions sharing one of these buttons defer to clean tap-on-release so
+// pressing LB before R3 (Toggle Quick Align) or LB+RB+LT/RT (Hold-LB Rotate) never misfires!
+inline uint16_t activeSceneChordPrefixMask(int menuChord, int endSceneBind, int quickAlignMode) {
+    uint16_t mask = static_cast<uint16_t>(menuChordMask(menuChord) | endSceneChordMask(endSceneBind));
+    if (quickAlignMode == kQuickAlignToggle) {
+        mask = static_cast<uint16_t>(mask | kBtnLeftShoulder | kBtnRightThumb);
+    } else if (quickAlignMode == kQuickAlignHold) {
+        mask = static_cast<uint16_t>(mask | kBtnLeftShoulder | kBtnRightShoulder);
+    }
+    return mask;
+}
+
+// Tracks Hold-LB Quick-Align engagement and prevents LB+RB+LT/RT rotation from opening the menu.
+struct QuickAlignHoldState {
+    uint64_t lbDownMs       = 0;
+    uint64_t chordDownMs    = 0;
+    bool     holdLocked     = false;
+    bool     chordConsumed  = false;
+
+    void reset() {
+        lbDownMs      = 0;
+        chordDownMs   = 0;
+        holdLocked    = false;
+        chordConsumed = false;
+    }
+
+    // Call each tick while inScene && !menuOpen && !inFreeCam && quickAlignMode == kQuickAlignHold.
+    // Returns true if menu-open chord should be suppressed for Quick-Align this tick.
+    bool update(const GamepadFrame& gf, uint64_t nowMs, int menuChord, bool& outAllowDeferredMenuTap) {
+        outAllowDeferredMenuTap = false;
+        const bool lbHeld = (gf.held & kBtnLeftShoulder) != 0;
+        const bool rbHeld = (gf.held & kBtnRightShoulder) != 0;
+        const bool stickOrTrig = (std::fabs(gf.lx) > 0.12f || std::fabs(gf.ly) > 0.12f ||
+                                  std::fabs(gf.rx) > 0.12f || std::fabs(gf.ry) > 0.12f ||
+                                  gf.lt > 0.08f || gf.rt > 0.08f);
+        const bool dpadLR = ((gf.held & (kBtnDpadLeft | kBtnDpadRight)) != 0);
+
+        if (menuChord == kChordLbRb) {
+            if (gf.menuChordJustPressed) {
+                chordDownMs = nowMs;
+            }
+            if (lbHeld && (stickOrTrig || dpadLR)) {
+                holdLocked = true;
+                if (rbHeld || gf.menuChordHeld) chordConsumed = true;
+            }
+            if (lbHeld) {
+                if (lbDownMs == 0) lbDownMs = nowMs;
+                if (!rbHeld && (nowMs - lbDownMs) >= 160ULL) {
+                    holdLocked = true;
+                } else if (rbHeld && chordDownMs != 0 && (nowMs - chordDownMs) >= 260ULL) {
+                    // Holding LB+RB past a brief tap commits to Hold-LB rotation (LB+RB+LT/RT)
+                    holdLocked    = true;
+                    chordConsumed = true;
+                }
+            } else {
+                lbDownMs   = 0;
+                holdLocked = false;
+            }
+
+            if (gf.menuChordTap) {
+                const bool wasQuickTap = (chordDownMs != 0) && ((nowMs - chordDownMs) < 260ULL);
+                if (!holdLocked && !chordConsumed && wasQuickTap && !stickOrTrig && !dpadLR) {
+                    outAllowDeferredMenuTap = true;
+                }
+                chordDownMs = 0;
+            }
+            if (!lbHeld && !rbHeld) {
+                chordDownMs   = 0;
+                chordConsumed = false;
+            }
+            return holdLocked || chordConsumed;
+        }
+
+        // Non-LB+RB menu chord: Hold-LB never conflicts with LB+RB rotation!
+        chordDownMs   = 0;
+        chordConsumed = false;
+        if (!lbHeld) {
+            lbDownMs   = 0;
+            holdLocked = false;
+            return false;
+        }
+        if (lbDownMs == 0) lbDownMs = nowMs;
+        if ((nowMs - lbDownMs) >= 160ULL || stickOrTrig || dpadLR) {
+            holdLocked = true;
+        }
+        return holdLocked;
+    }
+};
+
+// Pure deterministic tap-on-release filter for single-button scene bindings (e.g. LB=CineCam, RB=FreeCam)
+// that share a physical button with an active chord (LB+R3, LB+RB, LB+B, Hold-LB).
+struct SceneChordTapFilter {
+    static constexpr uint64_t kMaxTapMs = 260ULL;
+    uint16_t trackingMask = 0u;
+    uint16_t dirtyMask    = 0u;
+    uint64_t downMs[16]{};
+
+    void reset() {
+        trackingMask = 0u;
+        dirtyMask    = 0u;
+        for (int i = 0; i < 16; ++i) downMs[i] = 0ULL;
+    }
+
+    // Marks currently held/tracked buttons dirty (e.g., when a chord fires or Quick Align engages).
+    void markAllDirty(uint16_t mask = 0xFFFFu) {
+        dirtyMask = static_cast<uint16_t>(dirtyMask | (trackingMask & mask));
+    }
+
+    // Advances tap state and returns the bitmask of buttons that completed a clean short tap this frame.
+    uint16_t update(const GamepadFrame& gf, uint64_t nowMs, uint16_t prefixMask,
+                    bool chordOrQaActive, bool analogMoved) {
+        uint16_t cleanTaps = 0u;
+        const uint16_t cur  = gf.held;
+        const uint16_t prev = trackingMask;
+
+        // Newly pressed buttons inside prefixMask begin tap tracking
+        const uint16_t newlyPressed = static_cast<uint16_t>((cur & prefixMask) & ~prev);
+        for (int b = 0; b < 16; ++b) {
+            const uint16_t bit = static_cast<uint16_t>(1u << b);
+            if (newlyPressed & bit) {
+                downMs[b] = nowMs;
+                dirtyMask = static_cast<uint16_t>(dirtyMask & ~bit);
+            }
+        }
+        trackingMask = static_cast<uint16_t>((trackingMask | newlyPressed));
+
+        // If any chord fired, QA engaged, multiple buttons held simultaneously, or analog moved while held,
+        // mark all tracked buttons dirty so release never triggers a stale single-button bind!
+        const bool multiBtn = (cur & static_cast<uint16_t>(cur - 1u)) != 0u;
+        if (chordOrQaActive || gf.menuChordHeld || gf.menuChordJustPressed || gf.menuChordTap ||
+            gf.endSceneChordPressed || gf.quickAlignChordPressed || multiBtn || analogMoved) {
+            dirtyMask = static_cast<uint16_t>(dirtyMask | (trackingMask & cur));
+        }
+
+        // Released tracked buttons fire a clean tap iff short & never dirtied
+        const uint16_t released = static_cast<uint16_t>(trackingMask & ~cur);
+        for (int b = 0; b < 16; ++b) {
+            const uint16_t bit = static_cast<uint16_t>(1u << b);
+            if (!(released & bit)) continue;
+            const bool wasDirty = (dirtyMask & bit) != 0u;
+            const bool shortTap = (downMs[b] != 0ULL) && ((nowMs - downMs[b]) <= kMaxTapMs);
+            if (!wasDirty && shortTap && !chordOrQaActive && !gf.menuChordTap) {
+                cleanTaps = static_cast<uint16_t>(cleanTaps | bit);
+            }
+            trackingMask = static_cast<uint16_t>(trackingMask & ~bit);
+            dirtyMask    = static_cast<uint16_t>(dirtyMask & ~bit);
+            downMs[b]    = 0ULL;
+        }
+        return cleanTaps;
+    }
+
+    // Evaluates a single-button ActionBind: uses clean tap-on-release if its button is in prefixMask,
+    // otherwise falls back to immediate justPressed edge with zero latency.
+    static bool isActionTriggered(const GamepadFrame& gf, int bind, uint16_t prefixMask, uint16_t cleanTaps) {
+        const uint16_t bit = actionBindButtonBit(bind);
+        if (bit != 0u && (prefixMask & bit) != 0u) {
+            return (cleanTaps & bit) != 0u;
+        }
+        return isActionBindPressed(gf, bind);
+    }
+};
 
 inline bool isSpeedDownPressed(const GamepadFrame& gf, int preset, bool inFreeCam) {
     switch (preset) {
