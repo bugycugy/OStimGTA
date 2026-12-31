@@ -10,15 +10,18 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #define OSTIM_GAMEPAD_TEST_ONLY
 #define OSTIM_COMPANION_NO_NATIVES
+#define OSTIM_PHONE_ICON_TEST_ONLY
 #include "../src/companion_ai.h"
 #include "../src/config.h"
 #include "../src/contacts_store.h"
 #include "../src/phone_app.h"
+#include "../src/phone_icon_hook.h"
 
 namespace {
 
@@ -436,6 +439,114 @@ void testCompanionInfoSnapshot() {
     CHECK(ci.active && ci.contactId == 7u && ci.displayName == "Sofia Morales");
 }
 
+
+// ============================================================================
+//  6. Tribute Phone Icon BC7/PNG Payload, DStorage Request & RDS5/ETPF Parser
+// ============================================================================
+void testPhoneIconParserAndAssets() {
+    using namespace ostim::phone_icon;
+
+    // Embedded BC7 tiled payload & 128x128 UI PNG header sanity
+    CHECK(sizeof(kOStimPhoneIconBc7) == 16384u);
+    CHECK(kOStimLogoPngSize > 1000u);
+    static constexpr uint8_t kPngSig[8] = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    CHECK(std::memcmp(kOStimLogoPng, kPngSig, 8) == 0);
+    CHECK(kCustomIconTexKey == 0x02834FADA1522BD0ULL);
+
+    // DirectStorage Xbox request builder: CPU destination vs GPU destination
+    uint8_t dummySrc[16] = {};
+    uint8_t dummyDst[16] = {};
+    void* fakeDstAddr = reinterpret_cast<void*>(static_cast<uintptr_t>(0x123456780000ABCDULL));
+    void* fakeGpuRes  = reinterpret_cast<void*>(static_cast<uintptr_t>(0x0000020000010000ULL));
+
+    const DStorageRequestXbox cpuReq = buildMemoryIconDStorageRequest(dummySrc, dummyDst, nullptr, 16384u);
+    CHECK(cpuReq.options == 0x400000ULL);
+    CHECK(cpuReq.destination == dummyDst);
+    CHECK(cpuReq.destOffset == 0ULL);
+    CHECK(cpuReq.destSize == 16384u);
+    CHECK(cpuReq.source == dummySrc);
+    CHECK(cpuReq.sourceOffset == 0ULL);
+    CHECK(cpuReq.sourceSize == 16384u);
+    CHECK(cpuReq.tag == 0ULL);
+
+    const DStorageRequestXbox gpuReq = buildMemoryIconDStorageRequest(dummySrc, fakeDstAddr, fakeGpuRes, 16384u);
+    CHECK(gpuReq.options == 0x600000ULL);
+    CHECK(gpuReq.destination == fakeGpuRes);
+    CHECK(gpuReq.destOffset == 0xABCDULL);
+    CHECK(gpuReq.destSize == 16384u);
+    CHECK(gpuReq.source == dummySrc);
+    CHECK(gpuReq.sourceOffset == 0ULL);
+    CHECK(gpuReq.sourceSize == 16384u);
+
+    // Synthetic RDS5 + ETPF stream matching 0x00F436EE (16B header, chunks at 0x10) and 0x04FFD520 (vPage4k << 30)
+    constexpr uint64_t kEtpfPhysOff     = 0x00001000ULL;
+    constexpr uint64_t kNextPhysOff     = 0x00002000ULL;
+    constexpr uint64_t kTargetVOff      = 0x00ED8000ULL;  // d2 = 0x0ED8 (aligned to 16 KiB)
+    constexpr uint32_t kD2              = static_cast<uint32_t>(kTargetVOff >> 12);
+    constexpr uint64_t kTtdbUncompSize  = 0x52E74000ULL;
+
+    std::string blob(0x4000u, '\0');
+    auto put32 = [&](size_t off, uint32_t v) { std::memcpy(&blob[off], &v, 4); };
+    auto put64 = [&](size_t off, uint64_t v) { std::memcpy(&blob[off], &v, 8); };
+
+    // RDS5 header (16 bytes)
+    std::memcpy(&blob[0], "RDS5", 4);
+    put32(4, 2u);               // nChunks = 2
+    put64(8, kTtdbUncompSize);  // uncompSize masked by 0xFFFFFFFFFF
+
+    // Chunk table starts at file offset 0x10 (16):
+    // Chunk 0: physOff=kEtpfPhysOff (points to ETPF), vPage4k=kD2
+    const uint64_t q0 = ((kEtpfPhysOff >> 8) & 0xFFFFFFULL) |
+                        (0x20ULL << 24) |
+                        (static_cast<uint64_t>(kD2) << 30);
+    // Chunk 1: physOff=kNextPhysOff, vPage4k=kD2+4 (+16 KiB)
+    const uint64_t q1 = ((kNextPhysOff >> 8) & 0xFFFFFFULL) |
+                        (0x20ULL << 24) |
+                        (static_cast<uint64_t>(kD2 + 4u) << 30);
+    put64(0x10, q0);
+    put64(0x18, q1);
+
+    // ETPF at kEtpfPhysOff (0x1000): header (16 bytes, count at +8) + 2 descriptors (32 bytes) + 2 sorted keys (16 bytes)
+    const size_t etpf = static_cast<size_t>(kEtpfPhysOff);
+    std::memcpy(&blob[etpf], "ETPF", 4);
+    put32(etpf + 8, 2u);  // count = 2
+
+    // Entry 0: dummy smaller key
+    put32(etpf + 16 + 0,  0x101FC07Fu);
+    put32(etpf + 16 + 4,  0x01200310u);
+    put32(etpf + 16 + 8,  kD2 + 4u);
+    // Entry 1: kCustomIconTexKey
+    put32(etpf + 32 + 0,  0x101FC07Fu);
+    put32(etpf + 32 + 4,  0x01200310u);
+    put32(etpf + 32 + 8,  kD2);
+
+    // Sorted keys table (starts at etpf + 16 + 2*16 = etpf + 48)
+    put64(etpf + 48, 0x0111111111111111ULL);
+    put64(etpf + 56, kCustomIconTexKey);
+
+    std::istringstream ss(blob, std::ios::binary);
+    TtdbSlotLocation loc{};
+    CHECK(parseTtdbSlotFromStream(ss, blob.size(), kCustomIconTexKey, loc));
+    CHECK(loc.valid);
+    CHECK(loc.virtualOff == kTargetVOff);
+    CHECK(loc.physOff == kEtpfPhysOff);
+    CHECK(loc.uncompSize == 16384u);
+    CHECK(loc.ttdbUncompSize == kTtdbUncompSize);
+    CHECK(loc.ttdbNumChunks == 2u);
+    CHECK(loc.fileSize == blob.size());
+
+    // Missing key returns false cleanly
+    TtdbSlotLocation missing{};
+    CHECK(!parseTtdbSlotFromStream(ss, blob.size(), 0xDEADBEEFCAFEBABEULL, missing));
+    CHECK(!missing.valid);
+
+    // Corrupt magic returns false cleanly
+    std::string bad = blob;
+    bad[0] = 'X';
+    std::istringstream badSs(bad, std::ios::binary);
+    CHECK(!parseTtdbSlotFromStream(badSs, bad.size(), kCustomIconTexKey, missing));
+}
+
 }  // namespace
 
 int main() {
@@ -444,6 +555,7 @@ int main() {
     testNativePromptLogic();
     testPhoneStateMachine();
     testCompanionInfoSnapshot();
+    testPhoneIconParserAndAssets();
 
     std::printf("test_contacts_phone: %d passed, %d failed\n", g_pass, g_fail);
     return (g_fail == 0) ? 0 : 1;

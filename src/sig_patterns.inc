@@ -63,3 +63,4 @@ OSTIM_SIG(UiLocTextResolve, 0x00C3F3E0u, Func, Candidate, 0, 0, "41 56 56 57 55 
 OSTIM_SIG(PromptMgrGlobal, 0x09E25800u, Data, Candidate, 13, 17, "48 83 EC 38 C5 F8 29 74 24 20 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 33 C5 F8 28 C8 C5 F8 28 F0 E8")
 OSTIM_SIG(PromptHandleToPtr, 0x029E8D30u, Func, Candidate, 0, 0, "56 48 83 EC 20 E8 ?? ?? ?? ?? 48 85 C0 74 1B 4C 8B 00 48 89 C1 BA 17 F0 8A 65 48 89 C6 41 FF 50 08")
 OSTIM_SIG(PromptSetGroup, 0x022D60E0u, Func, Candidate, 33, 37, "56 57 48 83 EC 28 48 8D 79 20 48 89 CE 48 89 F9 E8 ?? ?? ?? ?? 8B 16 48 89 F9 48 83 C4 28 5F 5E E9 ?? ?? ?? ??")
+OSTIM_SIG(Rds5EnqueueRead,    0x04FFD520u, Func, Candidate, 0, 0, "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 98 00 00 00 4C 8B B4 24 00 01 00 00 48")

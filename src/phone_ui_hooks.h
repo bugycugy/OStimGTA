@@ -36,6 +36,7 @@
 #include "addr_resolver.h"
 #include "hook_stub.h"
 #include "i18n.h"
+#include "phone_icon_hook.h"
 #endif
 
 namespace ostim::phone_ui {
@@ -813,13 +814,18 @@ public:
             return false;
         }
 
-        // 1. Obtain or initialize process-persistent DataModel & text arena
+        // 1. Install runtime-only Tribute logo DirectStorage texture redirector (optional; falls back cleanly)
+        phone_icon::PhoneIconRedirector::instance().install(gameBase, log);
+
+        // 2. Obtain or initialize process-persistent DataModel & text arena
         if (!ensurePersistentArena()) {
+            phone_icon::PhoneIconRedirector::instance().shutdown(false);
             if (log) log("[OStimGTA] phone: failed to allocate or register persistent DataModel arena");
             return false;
         }
 
-        // 2. Populate initial localized text table
+        // 3. Populate initial localized text table and home tile icon key immediately (important on Insert hot-reload)
+        syncArenaDataLocked();
         refreshTextBuffersLocked();
 
         // 3. Prepare all 6 core phone hooks (+ optional 7th LocalizedText hook for native HUD prompts)
@@ -931,6 +937,7 @@ public:
         for (int i = 0; i < 7; ++i) {
             detachAroundHook(slots_[i], !processTerminating);
         }
+        phone_icon::PhoneIconRedirector::instance().shutdown(processTerminating);
     }
 
     void syncContacts(const std::vector<ContactEntry>& contacts, uint32_t activeCompanionId,
@@ -1511,7 +1518,7 @@ private:
         d.bannerName         = ui_proto::kTxtAppName;
         d.bannerVis          = 1;
         d.homeTile.appId     = phone_const::kOStimAppId;
-        d.homeTile.iconTex   = ui_proto::kTexHomeAppIcon;
+        d.homeTile.iconTex   = phone_icon::PhoneIconRedirector::instance().homeAppIconTexKey();
         d.homeTile.isEnabled = 1;
         d.homeTile.hasNotif  = (sm_.activeCompanionId() != 0 || !sm_.contacts().empty()) ? 1 : 0;
         d.homeTile.isPulsing = 0;
@@ -1803,7 +1810,8 @@ private:
                                       "[OStimGTA] phone: home tile appended (idx=%u, appId=0x%08X, icon=0x%016llX)",
                                       liveCount,
                                       static_cast<unsigned>(phone_const::kOStimAppId),
-                                      static_cast<unsigned long long>(ui_proto::kTexHomeAppIcon));
+                                      static_cast<unsigned long long>(
+                                          phone_icon::PhoneIconRedirector::instance().homeAppIconTexKey()));
                         self.enqueueDiagLog(lbuf);
                     }
                 }

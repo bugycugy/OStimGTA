@@ -61,7 +61,7 @@ struct Feature {
 };
 enum FeatureId : int {
     kCore, kFrameSync, kHairFloor, kFaceDriver, kUndress, kRemoval, kDonorPin,
-    kWholeLook, kItemLookup, kCensorGate, kBodyExpr, kHairCloth, kPhoneUi, kPromptText, kPromptGroup, kFeatureCount
+    kWholeLook, kItemLookup, kCensorGate, kBodyExpr, kHairCloth, kPhoneUi, kPromptText, kPromptGroup, kPhoneIcon, kFeatureCount
 };
 inline constexpr Feature kFeatures[kFeatureCount] = {
     {"skeleton engine (core)", 6, {ResolvePed, BoneIndex, SkelPose, SkelUpdate, WorldPos, WorldRot}},
@@ -86,6 +86,7 @@ inline constexpr Feature kFeatures[kFeatureCount] = {
         ParRwAttrKey, UiDataCtxVtbl, UiParPropVtbl, UiScriptEventMgr, UiAppMgr}},
     {"native prompt text", 1, {UiLocTextResolve}},
     {"native prompt group", 3, {PromptMgrGlobal, PromptHandleToPtr, PromptSetGroup}},
+    {"native phone custom icon", 1, {Rds5EnqueueRead}},
 };
 
 enum class Status : uint8_t { Unresolved, Unique, NotFound, Multiple, Insufficient, NoBytes, BadTarget, Incomplete };

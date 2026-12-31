@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -33,6 +34,7 @@
 #include "i18n.h"
 #include "main.h"
 #include "ostim_graph.h"  // scene_search (SEARCH_MENU word matching)
+#include "phone_icon_data.h"
 #include "saved_characters.h"
 #include "scancode_map.h"
 #include "vsu_undress.h"
@@ -618,6 +620,7 @@ public:
         if (dir == dataDir_) return;
         dataDir_ = dir;
         failed_.clear();
+        brandedLogoReady_ = false;
     }
 
     // Call once per renderFrame() to cap synchronous disk/PNG decodes per frame (zero UI stutter on scene switch).
@@ -659,6 +662,9 @@ public:
     }
 
     int getLogo() {
+        ensureBrandedLogoOnDisk();
+        const int branded = get("ostimgta_logo");
+        if (branded >= 0) return branded;
         return get("logo");
     }
 
@@ -666,10 +672,42 @@ public:
 
 private:
     static bool isCoreIcon(const std::string& path) {
-        if (path == "logo") return true;
+        if (path == "ostimgta_logo" || path == "logo") return true;
         if (path.size() >= 14 && _strnicmp(path.c_str(), "OStim/symbols/", 14) == 0) return true;
         if (path.size() >= 14 && _strnicmp(path.c_str(), "OStim\\symbols\\", 14) == 0) return true;
         return false;
+    }
+
+    void ensureBrandedLogoOnDisk() {
+        if (brandedLogoReady_ || dataDir_.empty()) return;
+        brandedLogoReady_ = true;
+#ifdef OSTIM_PENGVIN
+        const char sep = '/';
+#else
+        const char sep = '\\';
+#endif
+        const std::string iconsDir = dataDir_ + sep + "icons";
+        const std::string logoPath = iconsDir + sep + "ostimgta_logo.png";
+
+        bool needsWrite = true;
+        {
+            std::ifstream in(logoPath, std::ios::binary | std::ios::ate);
+            if (in.is_open() && static_cast<size_t>(in.tellg()) == phone_icon::kOStimLogoPngSize) {
+                needsWrite = false;
+            }
+        }
+        if (!needsWrite) return;
+
+#ifndef OSTIM_PENGVIN
+        CreateDirectoryA(iconsDir.c_str(), nullptr);
+#endif
+        std::ofstream out(logoPath, std::ios::binary | std::ios::trunc);
+        if (out.is_open()) {
+            out.write(reinterpret_cast<const char*>(phone_icon::kOStimLogoPng),
+                      static_cast<std::streamsize>(phone_icon::kOStimLogoPngSize));
+            out.flush();
+            failed_.erase("ostimgta_logo");
+        }
     }
 
     void rememberFailed(const std::string& key) {
@@ -717,6 +755,7 @@ private:
     std::unordered_set<std::string>      failed_;
     size_t                               dynamicLoadedCount_  = 0;
     size_t                               frameLoadsRemaining_ = 2;
+    bool                                 brandedLogoReady_    = false;
 };
 
 // ============================================================================

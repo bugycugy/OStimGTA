@@ -59,6 +59,8 @@ TABLE = [
     ("ParRwAttrKey", 0x0999AC0C, "Data"), ("UiDataCtxVtbl", 0x06318D70, "Data"),
     ("UiParPropVtbl", 0x061AB1B0, "Data"), ("UiScriptEventMgr", 0x074FC240, "Data"),
     ("UiAppMgr", 0x09E24E10, "Data"),
+    # Native smartphone custom icon DirectStorage request hook
+    ("Rds5EnqueueRead", 0x04FFD520, "Func"),
 ]
 RVA = {n: r for n, r, _ in TABLE}
 MAX_LEN = 120       # sigscan::kMaxPatternLen is 128
