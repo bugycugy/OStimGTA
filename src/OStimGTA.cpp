@@ -1,4 +1,4 @@
-// src/OStimGTA.cpp — OStimGTA.asi (v5.8.0.1) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
+// src/OStimGTA.cpp — OStimGTA.asi (v5.8.0.3) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
 //
 // Architecture:
 //   - Fiber 1 (scriptMain): Config/Graph/Audio/Alignment loading, OStimThread simulation,
@@ -24,10 +24,14 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#if !defined(OSTIM_PENGVIN)
+#include <tlhelp32.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cwctype>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
@@ -86,8 +90,14 @@ using namespace ostim;
 // ============================================================================
 //  Module State & Subsystems
 // ============================================================================
+static constexpr const char* kOStimPluginVersion = "5.8.0.3";
 static HMODULE              g_module = nullptr;
 static std::atomic<bool>    g_stopping{false};
+static std::atomic<bool>    g_instanceOwned{false};
+#if !defined(OSTIM_PENGVIN)
+static std::atomic<bool>    g_semAcquired{false};
+static HANDLE               g_instanceSem = nullptr;
+#endif
 static std::atomic<bool>    g_sceneActive{false};
 static std::atomic<bool>    g_freeCamActive{false};
 static std::atomic<bool>    g_cineCamActive{false};
@@ -2319,7 +2329,11 @@ static void stopActiveScene(bool redress) {
 
 static void publishUiViewState();
 
-static bool startSceneWithPeds(std::vector<Ped> peds, const SceneNode* explicitNode, bool preserveSlotOrder = false) {
+static bool startSceneWithPeds(std::vector<Ped> peds,
+                               const SceneNode* explicitNode,
+                               bool preserveSlotOrder = false,
+                               const FurnitureSpot* explicitAnchor = nullptr,
+                               bool suppressAutoFurniture = false) {
     if (!g_engineReady) {
         setBanner(i18n::tr(i18n::Str::MsgEngineRequired), 4500ULL, true);
         return false;
@@ -2350,31 +2364,38 @@ static bool startSceneWithPeds(std::vector<Ped> peds, const SceneNode* explicitN
         }
     }
 
-    // Auto-clear stale furniture selection if player moved far away or entity despawned
-    if (g_hasSelectedFurniture && g_selectedFurniture.valid) {
-        const Vector3 leadPos = nat::getEntityCoords(peds[0]);
-        const float dx = leadPos.x - g_selectedFurniture.pos.x;
-        const float dy = leadPos.y - g_selectedFurniture.pos.y;
-        const float dz = leadPos.z - g_selectedFurniture.pos.z;
-        const bool entGone = g_selectedFurniture.entity.valid() &&
-                             !nat::doesEntityExist(g_selectedFurniture.entity);
-        if (entGone || (dx * dx + dy * dy + dz * dz) > 100.0f) {
-            g_hasSelectedFurniture = false;
-            g_selectedFurniture    = FurnitureSpot{};
-        }
-    }
-
     FurnitureSpot autoFurnSpot{};
-    const FurnitureSpot* furnPtr = (g_hasSelectedFurniture && g_selectedFurniture.valid)
-                                       ? &g_selectedFurniture
-                                       : nullptr;
-    if (!furnPtr && g_cfg.autoUseFurniture) {
-        const auto nearbyFurn = FurnitureScanner::scanNearby(peds[0], g_cfg.furnitureSearchRadius);
-        for (const FurnitureSpot& fs : nearbyFurn) {
-            if (fs.valid && fs.type != "none") {
-                autoFurnSpot = fs;
-                furnPtr      = &autoFurnSpot;
-                break;
+    const FurnitureSpot* furnPtr = nullptr;
+    if (explicitAnchor && explicitAnchor->valid) {
+        // External API anchor override: honor caller's exact furniture/coords/heading/surfaceZ
+        // and bypass both g_selectedFurniture and FurnitureScanner::scanNearby.
+        furnPtr = explicitAnchor;
+    } else if (!suppressAutoFurniture) {
+        // Auto-clear stale furniture selection if player moved far away or entity despawned
+        if (g_hasSelectedFurniture && g_selectedFurniture.valid) {
+            const Vector3 leadPos = nat::getEntityCoords(peds[0]);
+            const float dx = leadPos.x - g_selectedFurniture.pos.x;
+            const float dy = leadPos.y - g_selectedFurniture.pos.y;
+            const float dz = leadPos.z - g_selectedFurniture.pos.z;
+            const bool entGone = g_selectedFurniture.entity.valid() &&
+                                 !nat::doesEntityExist(g_selectedFurniture.entity);
+            if (entGone || (dx * dx + dy * dy + dz * dz) > 100.0f) {
+                g_hasSelectedFurniture = false;
+                g_selectedFurniture    = FurnitureSpot{};
+            }
+        }
+
+        furnPtr = (g_hasSelectedFurniture && g_selectedFurniture.valid)
+                      ? &g_selectedFurniture
+                      : nullptr;
+        if (!furnPtr && g_cfg.autoUseFurniture) {
+            const auto nearbyFurn = FurnitureScanner::scanNearby(peds[0], g_cfg.furnitureSearchRadius);
+            for (const FurnitureSpot& fs : nearbyFurn) {
+                if (fs.valid && fs.type != "none") {
+                    autoFurnSpot = fs;
+                    furnPtr      = &autoFurnSpot;
+                    break;
+                }
             }
         }
     }
@@ -2809,6 +2830,9 @@ struct SeqHost {
                     const auto& act = acts[static_cast<size_t>(ev.actor)];
                     setPedClothSlotStripped(act.ped, static_cast<vsu::ClothSlot>(ev.zone), ev.flag,
                                             g_cfg.applyAnatomy, &act.femaleApp, &act.maleApp);
+                    uint16_t aWorn = 0, aStrip = 0;
+                    queryPedSlotMasks(act.ped, aWorn, aStrip);
+                    g_thread.syncActorManualUndress(ev.actor, aWorn, aStrip);
                 }
                 break;
             case seq::EventKind::UndressMask:
@@ -2816,6 +2840,9 @@ struct SeqHost {
                     const auto& act = acts[static_cast<size_t>(ev.actor)];
                     applyPedUndressMask(act.ped, static_cast<uint16_t>(ev.value & 0xFFFF),
                                         g_cfg.applyAnatomy, &act.femaleApp, &act.maleApp);
+                    uint16_t aWorn = 0, aStrip = 0;
+                    queryPedSlotMasks(act.ped, aWorn, aStrip);
+                    g_thread.syncActorManualUndress(ev.actor, aWorn, aStrip);
                 }
                 break;
             case seq::EventKind::FluidApply:
@@ -3319,6 +3346,13 @@ static void processUiCommands() {
                 if (cmd.intArg < 0 || cmd.intArg >= static_cast<int>(acts.size())) break;
                 if (cmd.intValue < 0 || cmd.intValue >= vsu::kClothSlotCount) break;
                 const auto& act = acts[static_cast<size_t>(cmd.intArg)];
+                const bool ru   = (i18n::getLang() == i18n::Lang::RU);
+                if (vicepeds::isCustomPed(act.ped)) {
+                    setBanner(ru ? "VicePeds: персонажи не раздеваются — нужна раздетая модель (.character)"
+                                 : "VicePeds: custom characters cannot be undressed — use a nude .character model",
+                              4500ULL, false);
+                    break;
+                }
                 const auto slot = static_cast<vsu::ClothSlot>(cmd.intValue);
                 uint16_t wornM = 0, stripM = 0;
                 queryPedSlotMasks(act.ped, wornM, stripM);
@@ -3326,15 +3360,29 @@ static void processUiCommands() {
                 const bool currentlyWorn = (wornM & bit) != 0;
                 const bool currentlyStripped = (stripM & bit) != 0;
                 if (currentlyWorn) {
-                    setPedClothSlotStripped(act.ped, slot, /*strip=*/true, g_cfg.applyAnatomy,
-                                            &act.femaleApp, &act.maleApp);
-                    if (g_seqRecorder.active()) {
+                    const int changed = setPedClothSlotStripped(act.ped, slot, /*strip=*/true, g_cfg.applyAnatomy,
+                                                                &act.femaleApp, &act.maleApp);
+                    uint16_t afterWornM = 0, afterStripM = 0;
+                    queryPedSlotMasks(act.ped, afterWornM, afterStripM);
+                    g_thread.syncActorManualUndress(cmd.intArg, afterWornM, afterStripM);
+                    if (changed == 0 && (afterWornM & bit) != 0) {
+                        setBanner(ru ? "Этот слот нельзя снять (у NPC нет базового тела под одеждой)"
+                                     : "Cannot strip this slot (NPC has no bare body mesh underneath)",
+                                  3000ULL, true);
+                    } else if (g_seqRecorder.active()) {
                         g_seqRecorder.recordEvent(seq::EventKind::ClothSlot, cmd.intArg, cmd.intValue, 0, /*strip=*/true);
                     }
                 } else if (currentlyStripped) {
                     setPedClothSlotStripped(act.ped, slot, /*strip=*/false, g_cfg.applyAnatomy,
                                             &act.femaleApp, &act.maleApp);
-                    if (g_seqRecorder.active()) {
+                    uint16_t afterWornM = 0, afterStripM = 0;
+                    queryPedSlotMasks(act.ped, afterWornM, afterStripM);
+                    g_thread.syncActorManualUndress(cmd.intArg, afterWornM, afterStripM);
+                    if ((afterStripM & bit) != 0) {
+                        setBanner(ru ? "Вещь не удалось вернуть сразу — попробуйте ещё раз"
+                                     : "Piece did not re-equip yet — try toggling it once more",
+                                  3000ULL, true);
+                    } else if (g_seqRecorder.active()) {
                         g_seqRecorder.recordEvent(seq::EventKind::ClothSlot, cmd.intArg, cmd.intValue, 0, /*strip=*/false);
                     }
                 }
@@ -3654,7 +3702,16 @@ static void processUiCommands() {
                 if (cmd.intValue < 0 || cmd.intValue >= static_cast<int>(allPresets.size())) break;
                 const auto& pr  = allPresets[static_cast<size_t>(cmd.intValue)];
                 const auto& act = acts[static_cast<size_t>(cmd.intArg)];
+                if (vicepeds::isCustomPed(act.ped)) {
+                    setBanner(ru ? "VicePeds: персонажи не раздеваются — нужна раздетая модель (.character)"
+                                 : "VicePeds: custom characters cannot be undressed — use a nude .character model",
+                              4500ULL, false);
+                    break;
+                }
                 applyPedUndressMask(act.ped, pr.stripMask, g_cfg.applyAnatomy, &act.femaleApp, &act.maleApp);
+                uint16_t afterWornM = 0, afterStripM = 0;
+                queryPedSlotMasks(act.ped, afterWornM, afterStripM);
+                g_thread.syncActorManualUndress(cmd.intArg, afterWornM, afterStripM);
                 if (g_seqRecorder.active()) {
                     g_seqRecorder.recordEvent(seq::EventKind::UndressMask, cmd.intArg, -1, static_cast<int>(pr.stripMask));
                 }
@@ -5265,6 +5322,7 @@ static void publishUiViewState() {
         }
 
         bool anyUndressed = false;
+        bool anyPartial   = false;
         v.actors.reserve(snap.actors.size());
         v.alignSlots.reserve(snap.actors.size());
         for (size_t i = 0; i < snap.actors.size(); ++i) {
@@ -5291,6 +5349,7 @@ static void publishUiViewState() {
                 queryPedSlotMasks(g_thread.actors()[i].ped, hv.wornSlotMask, hv.strippedSlotMask);
                 hv.activeFluidZoneMask = g_phys.getActiveFluidZoneMask(g_thread.actors()[i].ped);
                 skel::setActorMorphInputs(static_cast<int>(i), hv.bodyMorphs, hv.wornSlotMask);
+                if (hv.strippedSlotMask != 0u) anyPartial = true;
             }
             v.actors.push_back(std::move(hv));
 
@@ -5307,7 +5366,8 @@ static void publishUiViewState() {
             av.sosBend  = as.effectiveSosBend;
             v.alignSlots.push_back(std::move(av));
         }
-        v.actorsUndressed = anyUndressed;
+        v.actorsUndressed        = anyUndressed;
+        v.actorsPartialUndressed = !anyUndressed && anyPartial;
 
         {
             const bool ru = (i18n::getLang() == i18n::Lang::RU);
@@ -5444,6 +5504,7 @@ static void tickDiag(uint64_t nowMs) {
 static void onKey(DWORD key, WORD /*repeats*/, BYTE scanCode, BOOL isExtended,
                   BOOL isWithAlt, BOOL wasDownBefore, BOOL isUpNow) {
     if (g_stopping.load(std::memory_order_relaxed)) return;
+    if (!g_instanceOwned.load(std::memory_order_acquire)) return;
 
     // Our dedicated GamepadController pipeline owns all controller input when enabled,
     // and when disabled controller input must stay ignored. Always drop ViceHook's raw
@@ -6186,11 +6247,63 @@ static void tickGamepad(uint64_t nowMs) {
 #include "external_api_engine.inc"
 
 static void scriptMainImpl() {
+#if !defined(OSTIM_PENGVIN)
+    // Acquire a fiber-safe, process-scoped binary semaphore before initializing any hooks.
+    // Unlike a Win32 mutex (which is thread-reentrant across ViceHook fibers on the same thread)
+    // or aborting permanently in DllMain (which breaks Insert hot-reload when the previous copy
+    // is still finishing a background shader compile for ~1-2s), waiting here guarantees:
+    //   1) Hot-reload seamlessly takes over the instant the old copy finishes unloading.
+    //   2) True duplicate .asi files (mods/ + plugins/) stay harmlessly in standby without
+    //      clobbering hooks, camera, or menus.
+    {
+        wchar_t semName[64] = {};
+        std::swprintf(semName, 64, L"Local\\OStimGTA_InstanceSem_%lu", GetCurrentProcessId());
+        HANDLE hSem = CreateSemaphoreW(nullptr, 1, 1, semName);
+        if (hSem) {
+            g_instanceSem = hSem;
+            bool waited = false;
+            bool loggedStandby = false;
+            const ULONGLONG waitStartMs = GetTickCount64();
+            while (!g_stopping.load(std::memory_order_acquire)) {
+                if (WaitForSingleObject(hSem, 0) == WAIT_OBJECT_0) {
+                    g_semAcquired.store(true, std::memory_order_release);
+                    if (waited) {
+                        // Give the unloading previous DLL a brief margin to finish CRT cleanup & unmap.
+                        WAIT(150);
+                        if (g_stopping.load(std::memory_order_acquire)) {
+                            if (g_semAcquired.exchange(false, std::memory_order_acq_rel)) {
+                                ReleaseSemaphore(hSem, 1, nullptr);
+                            }
+                            return;
+                        }
+                        logf("Previous OStimGTA instance unloaded; taking over cleanly.");
+                    }
+                    g_instanceOwned.store(true, std::memory_order_release);
+                    break;
+                }
+                waited = true;
+                if (!loggedStandby && (GetTickCount64() - waitStartMs) >= 3000ULL) {
+                    loggedStandby = true;
+                    logf("Another OStimGTA instance is already active in this process — standing by (if not hot-reloading, delete the duplicate .asi).");
+                }
+                WAIT(loggedStandby ? 250 : 50);
+            }
+            if (!g_instanceOwned.load(std::memory_order_acquire)) {
+                return;
+            }
+        } else {
+            g_instanceOwned.store(true, std::memory_order_release);
+        }
+    }
+#endif
     g_gameDir = dirOfModule(GetModuleHandleW(nullptr));
     g_dllDir  = normalizePluginDir(dirOfModule(g_module));
 
     // 1. Load / auto-create OStimGTA.ini & resolve asset root
-    g_cfg.loadFromIni(g_dllDir, g_gameDir);
+    if (!g_cfg.loadFromIni(g_dllDir, g_gameDir)) {
+        skel::skelLog("OStimGTA: could not initialize writable data directory");
+        return;
+    }
     {
         const std::string iniDir = !g_dllDir.empty() ? g_dllDir : g_gameDir;
         g_userUndressPresets = vsu::loadUserUndressPresets(iniDir + "\\OStimGTA_undress_presets.ini");
@@ -6504,8 +6617,9 @@ static void scriptMainImpl() {
     applyAllConfigToEngines();
 
     const auto& ls = g_graph.loadStats();
-    logf("OStimGTA v5.8.0.1 initialized: host=%s hookVer=0x%06X ver=%u base=0x%llX engineOk=%d kbFilter=%d llMouse=%d forceFallback=%d dllDir='%s' dataDir='%s' "
+    logf("OStimGTA v%s initialized: host=%s hookVer=0x%06X ver=%u base=0x%llX engineOk=%d kbFilter=%d llMouse=%d forceFallback=%d dllDir='%s' dataDir='%s' "
          "scenes=%zu(playable=%zu) actions=%zu anims=%zu(manifest=%zu disk=%zu missing=%zu) trans=%zu audio=%d(%zu wavs, %zu voicepacks)",
+         kOStimPluginVersion,
          detectModLoaderHost(),
          getHookVersion(),
          getGameVersion(),
@@ -6558,6 +6672,50 @@ static void scriptMainImpl() {
     publishUiViewState();
     extapi_engine::onLoaded();
 
+#if !defined(OSTIM_PENGVIN)
+    bool dupModuleWarned = false;
+    auto checkDuplicateOStimModules = [&dupModuleWarned]() {
+        if (dupModuleWarned) return;
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+        if (snap == INVALID_HANDLE_VALUE) return;
+        MODULEENTRY32W me{};
+        me.dwSize = sizeof(me);
+        auto wideToUtf8 = [](const wchar_t* ws) -> std::string {
+            if (!ws || !*ws) return {};
+            const int need = WideCharToMultiByte(CP_UTF8, 0, ws, -1, nullptr, 0, nullptr, nullptr);
+            if (need <= 1) return {};
+            std::string out(static_cast<size_t>(need - 1), '\0');
+            WideCharToMultiByte(CP_UTF8, 0, ws, -1, out.data(), need, nullptr, nullptr);
+            return out;
+        };
+        std::string selfPath, dupPath;
+        if (Module32FirstW(snap, &me)) {
+            do {
+                if (me.hModule == g_module) {
+                    selfPath = wideToUtf8(me.szExePath);
+                    continue;
+                }
+                std::wstring nm = me.szModule;
+                for (wchar_t& ch : nm) ch = static_cast<wchar_t>(std::towlower(ch));
+                if (nm.rfind(L"ostimgta", 0) == 0 && nm.size() >= 4 &&
+                    nm.compare(nm.size() - 4, 4, L".asi") == 0) {
+                    dupPath = wideToUtf8(me.szExePath);
+                    break;
+                }
+            } while (Module32NextW(snap, &me));
+        }
+        CloseHandle(snap);
+        if (!dupPath.empty()) {
+            dupModuleWarned = true;
+            logf("WARNING: Duplicate OStimGTA.asi loaded in this process! Active='%s', Duplicate='%s' "
+                 "-- delete the extra copy (check both mods\\ and plugins\\) to prevent camera glitches, double scenes & stutter!",
+                 selfPath.c_str(), dupPath.c_str());
+            showNotification("OStimGTA: Duplicate OStimGTA.asi detected (mods/ + plugins/)! Delete the old copy.");
+        }
+    };
+    const ULONGLONG dupRecheckAtMs = GetTickCount64() + 3000ULL;
+#endif
+
     double    lastTickSec    = skel::math::qpcSeconds();
     ULONGLONG lastNpcScanMs  = 0;
     ULONGLONG lastUiPushMs   = 0;
@@ -6571,6 +6729,12 @@ static void scriptMainImpl() {
         const float     dtSec  = std::clamp(static_cast<float>(nowSec - lastTickSec), 0.0005f, 0.10f);
         lastTickSec = nowSec;
         const ULONGLONG nowMs  = GetTickCount64();
+#if !defined(OSTIM_PENGVIN)
+        if (!dupModuleWarned && nowMs >= dupRecheckAtMs) {
+            checkDuplicateOStimModules();
+            dupModuleWarned = true;
+        }
+#endif
 
         // ---- 0. On-demand GTA VI language refresh when menu opens (zero background polling) ----
         if (g_needLangRefresh.exchange(false, std::memory_order_acq_rel)) {
@@ -7562,6 +7726,10 @@ static void scriptMain() {
 static void uiScriptMain() {
     bool active = true;
     while (!g_stopping.load(std::memory_order_relaxed)) {
+        if (!g_instanceOwned.load(std::memory_order_acquire)) {
+            WAIT(50);
+            continue;
+        }
         WAIT(active ? 0 : 25);
         if (g_stopping.load(std::memory_order_relaxed)) break;
         pollNavAutoRepeat();  // own accelerated menu scroll while a key is held
@@ -7591,6 +7759,7 @@ extern "C" void ostim_pengvin_attach(void* modHandle) {
     HMODULE hModule = static_cast<HMODULE>(modHandle);
     g_module = hModule;
     g_stopping.store(false, std::memory_order_relaxed);
+    g_instanceOwned.store(true, std::memory_order_release);
     scriptRegister(hModule, scriptMain);
     scriptRegister(hModule, uiScriptMain);
     keyboardHandlerRegister(onKey);
@@ -7622,12 +7791,30 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved) {
         DisableThreadLibraryCalls(hModule);
         g_module = hModule;
         g_stopping.store(false, std::memory_order_relaxed);
+        g_instanceOwned.store(false, std::memory_order_release);
+        g_semAcquired.store(false, std::memory_order_release);
+        g_instanceSem = nullptr;
         scriptRegister(hModule, scriptMain);
         scriptRegister(hModule, uiScriptMain);
         keyboardHandlerRegister(onKey);
     } else if (reason == DLL_PROCESS_DETACH) {
         const bool processTerminating = (lpReserved != nullptr);
         g_stopping.store(true, std::memory_order_release);
+        const bool wasOwner = g_instanceOwned.exchange(false, std::memory_order_acq_rel);
+        if (!wasOwner) {
+            if (!processTerminating) {
+                keyboardHandlerUnregister(onKey);
+                scriptUnregister(hModule);
+            }
+            if (g_instanceSem) {
+                if (g_semAcquired.exchange(false, std::memory_order_acq_rel)) {
+                    ReleaseSemaphore(g_instanceSem, 1, nullptr);
+                }
+                CloseHandle(g_instanceSem);
+                g_instanceSem = nullptr;
+            }
+            return TRUE;
+        }
         if (!processTerminating) ostim::extapi::hub().shutdown();
 
         // Atomically detach persistent trampoline callbacks & wait for inFlight == 0
@@ -7653,6 +7840,13 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved) {
         if (!processTerminating) {
             keyboardHandlerUnregister(onKey);
             scriptUnregister(hModule);
+        }
+        if (g_instanceSem) {
+            if (g_semAcquired.exchange(false, std::memory_order_acq_rel)) {
+                ReleaseSemaphore(g_instanceSem, 1, nullptr);
+            }
+            CloseHandle(g_instanceSem);
+            g_instanceSem = nullptr;
         }
     }
     return TRUE;

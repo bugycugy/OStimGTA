@@ -106,10 +106,11 @@ inline std::string formatActorPlaceholders(std::string text, const std::vector<s
 // Skyrim units -> GTA VI meters (1 Skyrim unit ~ 1/70 m)
 constexpr float kSkyrimToMeters = 1.0f / 70.0f;
 
-// Normalize OStim furniture hierarchy so "bed" matches "singlebed"/"doublebed"/"bedroll", etc.
+// Normalize OStim furniture hierarchy so "bed" matches "singlebed"/"doublebed"/"bedroll",
+// and GTA VI bridge aliases ("couch"/"sofa", "desk"/"counter"/"bar", "vehicle"/"car") resolve cleanly.
 inline std::string canonicalFurniture(std::string f) {
     f = toLower(trim(f));
-    if (f == "none" || f == "ground") return "";
+    if (f == "none" || f == "ground" || f == "floor") return "";
     return f;
 }
 
@@ -120,18 +121,28 @@ inline bool furnitureMatches(const std::string& nodeFurnRaw, const std::string& 
         return nf.empty();
     }
     if (nf == sf) return true;
-    // Hierarchy matching (matches OStimNG furniture supertypes)
+    // Hierarchy matching (matches OStimNG furniture supertypes + GTA VI bridge aliases)
     if (sf == "bed") {
         return nf == "bed" || nf == "doublebed" || nf == "singlebed" || nf == "bedroll";
     }
     if (sf == "doublebed" || sf == "singlebed") {
         return nf == sf || nf == "bed";
     }
-    if (sf == "bench") {
-        return nf == "bench" || nf == "chair";
+    if (sf == "bench" || sf == "couch" || sf == "sofa") {
+        return nf == "bench" || nf == "chair" || nf == "couch" || nf == "sofa";
     }
-    if (sf == "table") {
-        return nf == "table" || nf == "alchemytable" || nf == "enchantingtable";
+    if (sf == "chair") {
+        return nf == "chair" || nf == "bench" || nf == "couch" || nf == "sofa";
+    }
+    if (sf == "table" || sf == "desk" || sf == "counter" || sf == "bar") {
+        return nf == "table" || nf == "alchemytable" || nf == "enchantingtable" ||
+               nf == "desk" || nf == "counter" || nf == "bar";
+    }
+    if (sf == "vehicle" || sf == "car") {
+        return nf == "vehicle" || nf == "car" || nf.rfind("car_", 0) == 0;
+    }
+    if (sf.rfind("car_", 0) == 0) {
+        return nf == sf || nf == "vehicle" || nf == "car";
     }
     return false;
 }

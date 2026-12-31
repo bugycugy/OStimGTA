@@ -1202,6 +1202,60 @@ public:
         }
     }
 
+    // Synchronizes actor thread state after manual per-slot toggling or preset application:
+    // pauses automatic VSU/annotation stripping (vsuAutoHold=true), cancels pending VSU timers,
+    // updates strippedMask & undressed so UI/erection/redress stay consistent, and re-verifies Z.
+    void syncActorManualUndress(int actorIdx, uint16_t wornSlotMask, uint16_t strippedSlotMask) {
+        if (!active_ || actorIdx < 0 || actorIdx >= static_cast<int>(actors_.size())) return;
+        ThreadActorState& a = actors_[static_cast<size_t>(actorIdx)];
+        a.vsuAutoHold       = true;
+        a.vsu.pendingStage  = a.vsu.currentStage;
+        a.vsu.stepDelaySec  = 0.0f;
+        a.vsu.introCueFired = false;
+
+        constexpr uint16_t kUpperMask =
+            vsu::slotBit(vsu::ClothSlot::OuterUpper) |
+            vsu::slotBit(vsu::ClothSlot::MidUpper) |
+            vsu::slotBit(vsu::ClothSlot::UnderUpper);
+        constexpr uint16_t kLowerMask =
+            vsu::slotBit(vsu::ClothSlot::MidLower) |
+            vsu::slotBit(vsu::ClothSlot::UnderLower);
+        constexpr uint16_t kMainBodyMask = kUpperMask | kLowerMask;
+
+        constexpr uint32_t kHeadBits  = (1u << (30 - 30)) | (1u << (31 - 30));
+        constexpr uint32_t kTorsoBits = (1u << (32 - 30)) | (1u << (56 - 30));
+        constexpr uint32_t kHandsBits = (1u << (33 - 30)) | (1u << (34 - 30));
+        constexpr uint32_t kFeetBits  = (1u << (37 - 30)) | (1u << (38 - 30));
+        constexpr uint32_t kLowerBits = (1u << (52 - 30)) | (1u << (53 - 30)) | (1u << (54 - 30));
+
+        uint32_t eqMask = 0u;
+        if (strippedSlotMask & vsu::slotBit(vsu::ClothSlot::Headgear)) eqMask |= kHeadBits;
+        if (strippedSlotMask & vsu::slotBit(vsu::ClothSlot::Hands))    eqMask |= kHandsBits;
+        if (strippedSlotMask & (vsu::slotBit(vsu::ClothSlot::Shoes) | vsu::slotBit(vsu::ClothSlot::Socks))) {
+            eqMask |= kFeetBits;
+        }
+        if ((strippedSlotMask & kUpperMask) != 0u && (wornSlotMask & kUpperMask) == 0u) eqMask |= kTorsoBits;
+        if ((strippedSlotMask & kLowerMask) != 0u && (wornSlotMask & kLowerMask) == 0u) eqMask |= kLowerBits;
+        if (strippedSlotMask != 0u && eqMask == 0u) {
+            // Ensure partial strips (e.g. shirt only while jacket/bra remains, or belt only)
+            // still mark the actor as partially stripped for redressAllActors().
+            eqMask = (1u << 31);
+        }
+
+        a.strippedMask = eqMask;
+        if (strippedSlotMask == 0u) {
+            a.undressed = false;
+            a.vsu.reset();
+        } else {
+            a.undressed = ((wornSlotMask & kMainBodyMask) == 0u);
+        }
+        if (!a.savedExprs.empty() && cb_.onReapplyExprs && nat::doesEntityExist(a.ped)) {
+            cb_.onReapplyExprs(a.ped, a.savedExprs);
+        }
+        a.hasAppliedPos = false;  // Re-verify Z on shoe / clothing height changes
+        publishSnapshot();
+    }
+
     // Idempotent redress of all actors that are partially or fully undressed, holding VSU so
     // auto-undress cannot immediately re-strip them (safe for delayed Aftercare redress as well).
     void redressAllActors() {
@@ -2241,7 +2295,9 @@ private:
             return;
         }
         const std::string fType = strutil::canonicalFurniture(furniture_.type);
-        const bool isElevatedFurniture = furniture_.valid && !fType.empty() && fType != "wall";
+        const bool isElevatedFurniture = furniture_.valid &&
+                                 ((!fType.empty() && fType != "wall") ||
+                                  (furniture_.externalAnchor && furniture_.hasExplicitSurfaceZ));
         if (isElevatedFurniture) {
             autoFloorLiftZ_  = 0.0f;
             autoFloorLocked_ = true;
@@ -2307,7 +2363,9 @@ private:
         const std::string fType = strutil::canonicalFurniture(furniture_.type);
         // Elevated furniture (bed/bench/chair/table) uses calibrated surfaceZ so hair rests
         // on the furniture top instead of falling through to the ground below.
-        const bool isElevatedFurniture = furniture_.valid && !fType.empty() && fType != "wall";
+        const bool isElevatedFurniture = furniture_.valid &&
+                                 ((!fType.empty() && fType != "wall") ||
+                                  (furniture_.externalAnchor && furniture_.hasExplicitSurfaceZ));
 
         ActorFloorDef out[8]{};
         int outCount = 0;
@@ -2925,7 +2983,7 @@ private:
             return;
         }
         if (text == "OStimUndress") {
-            if (autoUndress_) {
+            if (autoUndress_ && !a.vsuAutoHold) {
                 a.undressed         = true;
                 a.strippedMask      = 0xFFFFFFFFu;
                 a.vsu.currentStage  = static_cast<uint8_t>(vsu::UndressStage::Nude);
@@ -2940,7 +2998,7 @@ private:
             return;
         }
         if (text.rfind("OStimUndressPartial.", 0) == 0) {
-            if (autoUndress_) {
+            if (autoUndress_ && !a.vsuAutoHold) {
                 const std::string arg = text.substr(20);
                 const uint32_t mask = static_cast<uint32_t>(std::strtoul(arg.c_str(), nullptr, 0));
                 if (!partialUndressing_) {

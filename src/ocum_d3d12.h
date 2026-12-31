@@ -502,7 +502,15 @@ public:
         }
 
         if (compileThread_.joinable()) {
-            compileThread_.join();
+            // shutdown() runs inside DllMain(DLL_PROCESS_DETACH) under the Windows Loader Lock.
+            // std::thread (_beginthreadex) pins our DLL refcount via GetModuleHandleEx until
+            // FreeLibraryAndExitThread: if a ViceHook reload happened while shaders were still
+            // compiling, compileThread_ ITSELF executes DllMain(DLL_PROCESS_DETACH) on exit
+            // (joining itself throws resource_deadlock_would_occur and aborts CRT FlsFree ->
+            // crash in OStimGTA.asi_unloaded!), and joining from another thread under Loader
+            // Lock can deadlock with ExitThread's LdrShutdownThread. Detaching is completely
+            // safe because compileShadersAsync() has already returned before refcount hits 0.
+            compileThread_.detach();
         }
 
         if (!processTerminating) {

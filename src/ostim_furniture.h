@@ -13,14 +13,17 @@
 namespace ostim {
 
 struct FurnitureSpot {
-    std::string type;              // "none", "bed", "bench", "chair", "table", "wall"
-    std::string label;             // e.g. "Current Ground", "Bed (1.8m)"
+    std::string type;              // "none", "bed", "bench", "chair", "couch", "table", "wall", "car_*"
+    std::string label;             // e.g. "Current Ground", "Bed (1.8m)", "External Anchor (wall)"
     Entity      entity{};
     Vector3     pos{};
     float       headingRad = 0.0f;
     float       surfaceZ   = 0.0f;
     float       dist       = 0.0f;
-    bool        valid      = false;
+    bool        valid               = false;
+    bool        externalAnchor      = false;  // set by External API StartScene "anchor"
+    bool        overrideAutoDetect  = false;  // caller disabled automatic FurnitureScanner
+    bool        hasExplicitSurfaceZ = false;  // caller specified surfaceHeight or surfaceZ explicitly
 };
 
 class FurnitureScanner {

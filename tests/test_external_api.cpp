@@ -411,6 +411,90 @@ int main() {
     CHECK(!g_thread.isActive() && (*find("scene.ended"))["reason"].asString() == "actor_unavailable");
     CHECK((*find("actor.unavailable"))["entity"].asString() == H(4));
 
+    // --- OSTIM_CAP_SCENE_ANCHOR: furniture & positioning anchor overrides ---
+    CHECK((api->GetCapabilities() & OSTIM_CAP_SCENE_ANCHOR) != 0);
+    CHECK(read(api->GetFrameworkInfo)["plugin"].asString() == kOStimPluginVersion);
+    // Validation errors
+    CHECK(refused("{\"participants\":[\"" + H(1) + "\",\"" + H(2) + "\"],\"agreed\":true,\"anchor\":42}") == "bad_anchor");
+    CHECK(refused("{\"participants\":[\"" + H(1) + "\",\"" + H(2) + "\"],\"agreed\":true,\"anchor\":{\"x\":1,\"y\":2}}") == "bad_anchor");
+    CHECK(refused("{\"participants\":[\"" + H(1) + "\",\"" + H(2) + "\"],\"agreed\":true,\"anchor\":{\"entity\":\"not_hex\"}}") == "bad_anchor");
+    CHECK(refused("{\"participants\":[\"" + H(1) + "\",\"" + H(2) + "\"],\"agreed\":true,\"anchor\":{\"entity\":\"" + H(999) + "\"}}") == "furniture_not_found");
+    CHECK(refused("{\"participants\":[\"" + H(1) + "\",\"" + H(2) + "\"],\"agreed\":true,\"anchor\":{\"x\":50,\"y\":0,\"z\":0}}") == "anchor_too_far");
+    CHECK(refused("{\"participants\":[\"" + H(1) + "\",\"" + H(2) + "\"],\"agreed\":true,\"anchor\":{\"surfaceHeight\":9.5}}") == "bad_anchor");
+    CHECK(refused("{\"participants\":[\"" + H(1) + "\",\"" + H(2) + "\"],\"agreed\":true,\"anchor\":{\"overrideAutoDetect\":\"yes\"}}") == "bad_anchor");
+
+    // Valid couch anchor with headingDeg + surfaceHeight + overrideAutoDetect, persisted across transitions
+    W[10] = FakePed{{2.0f, 3.0f, 1.0f}, false, false, true, false, 555, 0, 0, 0.5f};  // fake furniture entity
+    {
+        const int furnEvBefore = count("environment.furniture_selected");
+        const std::string aReq =
+            "{\"participants\":[\"" + H(1) + "\",\"" + H(2) + "\"],\"animation\":\"HugIdle\",\"agreed\":true,\"origin\":\"visf_bridge\","
+            "\"anchor\":{\"furniture\":\"couch\",\"x\":2.5,\"y\":3.25,\"z\":1.0,\"headingDeg\":90.0,\"surfaceHeight\":0.45,\"entity\":\"" + H(10) + "\",\"overrideAutoDetect\":true}}";
+        id = api->StartScene(aReq.c_str());
+        frame();
+        CHECK(outcome(id)["ok"].asBool());
+        const std::string sa = outcome(id)["sceneId"].asString();
+        const JsonValue loc = read(api->GetActiveScenes)[size_t{0}]["location"];
+        CHECK(std::fabs(loc["x"].asFloat() - 2.5f) < 0.01f);
+        CHECK(std::fabs(loc["y"].asFloat() - 3.25f) < 0.01f);
+        CHECK(std::fabs(loc["z"].asFloat() - 1.45f) < 0.01f);
+        CHECK(std::fabs(loc["surfaceZ"].asFloat() - 1.45f) < 0.01f);
+        CHECK(std::fabs(loc["heading"].asFloat() - 1.5708f) < 0.01f);
+        CHECK(loc["furniture"].asString() == "couch");
+        CHECK(loc["furnitureEntity"].asString() == H(10));
+        CHECK(loc["externalAnchor"].asBool());
+        CHECK(loc["overrideAutoDetect"].asBool());
+        CHECK(!loc["vehicle"].asBool());
+        CHECK(count("environment.furniture_selected") == furnEvBefore + 1);
+        CHECK((*find("environment.furniture_selected"))["externalAnchor"].asBool());
+
+        // Transition to Dance and confirm anchor remains locked without drifting
+        id = api->TransitionScene(sa.c_str(), "dance");
+        frame();
+        CHECK(outcome(id)["ok"].asBool());
+        const JsonValue locAfter = read(api->GetActiveScenes)[size_t{0}]["location"];
+        CHECK(std::fabs(locAfter["x"].asFloat() - 2.5f) < 0.01f);
+        CHECK(std::fabs(locAfter["y"].asFloat() - 3.25f) < 0.01f);
+        CHECK(std::fabs(locAfter["z"].asFloat() - 1.45f) < 0.01f);
+        CHECK(std::fabs(locAfter["heading"].asFloat() - 1.5708f) < 0.01f);
+        CHECK(locAfter["furniture"].asString() == "couch");
+        CHECK(locAfter["externalAnchor"].asBool());
+
+        id = api->StopScene(sa.c_str(), OSTIM_STOP_IMMEDIATE);
+        frame();
+        CHECK(outcome(id)["ok"].asBool());
+    }
+
+    // Vehicle anchor without entity handle (e.g. car_hood world anchor + explicit surfaceZ)
+    {
+        const int vehEvBefore = count("environment.vehicle_selected");
+        const std::string vReq =
+            "{\"participants\":[\"" + H(1) + "\",\"" + H(2) + "\"],\"animation\":\"HugIdle\",\"agreed\":true,\"origin\":\"visf_bridge\","
+            "\"anchor\":{\"furniture\":\"car_hood\",\"x\":1.5,\"y\":0.5,\"z\":0.2,\"heading\":0.75,\"surfaceZ\":1.15}}";
+        id = api->StartScene(vReq.c_str());
+        frame();
+        CHECK(outcome(id)["ok"].asBool());
+        const std::string sv = outcome(id)["sceneId"].asString();
+        const JsonValue vloc = read(api->GetActiveScenes)[size_t{0}]["location"];
+        CHECK(vloc["type"].asString() == "vehicle");
+        CHECK(vloc["vehicle"].asBool());
+        CHECK(vloc["furniture"].asString() == "car_hood");
+        CHECK(vloc["externalAnchor"].asBool());
+        CHECK(std::fabs(vloc["surfaceZ"].asFloat() - 1.15f) < 0.01f);
+        CHECK(std::fabs(vloc["heading"].asFloat() - 0.75f) < 0.01f);
+        CHECK(count("environment.vehicle_selected") == vehEvBefore + 1);
+        id = api->StopScene(sv.c_str(), OSTIM_STOP_IMMEDIATE);
+        frame();
+        CHECK(outcome(id)["ok"].asBool());
+    }
+
+    // Furniture alias hierarchy checks (couch/sofa -> chair/bench, desk/counter -> table, vehicle -> car_*)
+    CHECK(strutil::furnitureMatches("bench", "couch"));
+    CHECK(strutil::furnitureMatches("chair", "sofa"));
+    CHECK(strutil::furnitureMatches("table", "counter"));
+    CHECK(strutil::furnitureMatches("car_hood", "vehicle"));
+    CHECK(strutil::furnitureMatches("vehicle", "car_hood"));
+
     // --- any thread, then unload ---
     std::vector<std::thread> ts;
     for (int i = 0; i < 4; ++i) ts.emplace_back([&] { for (int k = 0; k < 2000; ++k) { char b[256]; api->GetActiveScenes(b, sizeof(b)); api->StopScene("x", 0); } });

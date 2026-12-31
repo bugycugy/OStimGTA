@@ -53,6 +53,12 @@
 //   actor.excitement_changed {entity,isPlayer,stage,before,rising,excitement}   actor.climax_started / _ended {..,count}
 //   actor.afterglow_started / _ended   actor.tired / actor.recovered {..,stamina}   scene.pace_changed {speed,speedCount,faster}
 #define OSTIM_CAP_ACTOR_STATES      (1ull << 11)
+// StartScene / ValidateSceneRequest accept an optional "anchor" object (furniture type, world x/y/z,
+// heading in radians or headingDeg in degrees, surfaceHeight offset or absolute surfaceZ, optional
+// 32-hex entity handle, and overrideAutoDetect bool). The anchor locks the scene position/heading
+// across compatible transitions and is echoed back in location JSON (heading, surfaceZ, externalAnchor).
+// Full specification: docs/EXTERNAL_API.md
+#define OSTIM_CAP_SCENE_ANCHOR      (1ull << 12)
 
 // StopScene flags
 #define OSTIM_STOP_IMMEDIATE  0u   // end now (skips and ends aftercare)
@@ -89,9 +95,12 @@ typedef struct OStimExternalApi {
     // [{"entity","isPlayer","distance","lineOfSight","facing","sameInterior","sameRoom"}], refreshed once a second
     int32_t (OSTIM_API_CALL *GetSceneObservers)(const char* sceneId, char* buf, uint32_t cap);
 
-    // {"participants":["player"|"<32 hex>", ...], "animation":"<id>"|"", "agreed":true, "origin":"<your mod>"}
+    // {"participants":["player"|"<32 hex>", ...], "animation":"<id>"|"", "agreed":true, "origin":"<your mod>",
+    //  "anchor":{"furniture":"wall|bed|chair|couch|bench|table|car_hood|...", "x":0,"y":0,"z":0,
+    //            "heading":0.0, "headingDeg":0.0, "surfaceHeight":0.0, "surfaceZ":0.0,
+    //            "entity":"<32 hex>", "overrideAutoDetect":true}}   // "anchor" is optional (OSTIM_CAP_SCENE_ANCHOR)
     // Entities are the script handle as 32 hex digits (first cell, then second). `agreed` is the caller's statement
-    // that every participant agreed: without it the request is refused.
+    // that every participant agreed: without it the request is refused. See docs/EXTERNAL_API.md for full spec.
     uint64_t (OSTIM_API_CALL *ValidateSceneRequest)(const char* requestJson);
     uint64_t (OSTIM_API_CALL *StartScene)(const char* requestJson);
     uint64_t (OSTIM_API_CALL *StopScene)(const char* sceneId, uint32_t flags);

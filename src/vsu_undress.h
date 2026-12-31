@@ -395,12 +395,13 @@ inline std::vector<UndressPreset> builtinUndressPresets(bool russian) {
                                  slotBit(ClothSlot::UnderLower);
     const uint16_t mShirtShoes = mOuter | slotBit(ClothSlot::MidUpper) | slotBit(ClothSlot::Shoes);
     return {
-        {russian ? "Верхняя и аксессуары" : "Outerwear & Accessories", mOuter,             true},
-        {russian ? "Без верха и обуви"    : "No Top & Shoes",          mShirtShoes,        true},
-        {russian ? "Только верх (топлес)" : "Top Only (Topless)",      mTopOnly,           true},
-        {russian ? "Только низ (быстрый)" : "Bottom Only (Quickie)",   mBottomOnly,        true},
-        {russian ? "В белье"              : "Underwear",               mUnder,             true},
-        {russian ? "Полностью раздет"     : "Full Nude",               kAllClothSlotsMask, true},
+        {russian ? "Полностью одет (вернуть всё)" : "Fully Dressed (Restore All)", 0u,             true},
+        {russian ? "Верхняя и аксессуары"         : "Outerwear & Accessories",     mOuter,         true},
+        {russian ? "Без верха и обуви"            : "No Top & Shoes",              mShirtShoes,    true},
+        {russian ? "Только верх (топлес)"         : "Top Only (Topless)",          mTopOnly,       true},
+        {russian ? "Только низ (быстрый)"         : "Bottom Only (Quickie)",       mBottomOnly,    true},
+        {russian ? "В белье"                      : "Underwear",                   mUnder,         true},
+        {russian ? "Полностью раздет"             : "Full Nude",                   kAllClothSlotsMask, true},
     };
 }
 

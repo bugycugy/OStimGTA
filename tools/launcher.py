@@ -11,9 +11,9 @@ Features:
     plus incremental .oanim manifest cache reuse in convert_ostim.py.
   - Thread-safe live progress bar (MB/s download speed, extraction, clip conversion),
     safe cancellation, and collapsible log panel.
-  - Strict one-button Install / Update: already-installed packs are auto-checked,
-    OStimGTA.asi is auto-updated from GitHub Releases (SHA-256 verified), and pack
-    download/conversion is skipped entirely when nothing changed.
+  - Strict one-button Install / Update: OStimNG base + all imported packs stay active
+    (no per-pack checkboxes; remove via ✕), OStimGTA.asi is auto-updated from GitHub
+    Releases (SHA-256 verified), and pack download/conversion is skipped when unchanged.
   - PyInstaller --onefile ready (multiprocessing.freeze_support()).
 """
 
@@ -91,7 +91,7 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 APP_TITLE = "OStimGTA Installer"
-APP_VERSION = "5.8.0.1"
+APP_VERSION = "5.8.0.3"
 VICEHOOK_RELEASES_URL = "https://github.com/0x000NULL/vicehook/releases"
 OSTIMGTA_RELEASES_API = "https://api.github.com/repos/charleskleinman/OStimGTA/releases/latest"
 SUPPORT_FUNDING_YML_URL = "https://raw.githubusercontent.com/charleskleinman/OStimGTA/main/.github/FUNDING.yml"
@@ -679,6 +679,32 @@ def stale_packs_present(mods_dir: str) -> Set[str]:
                 if os.path.isdir(os.path.join(scenes_root, e)) and e not in PACK_BY_ID}
     except OSError:
         return set()
+
+
+def disable_sibling_duplicate_asi(mods_dir: str) -> Optional[Tuple[str, str]]:
+    """If installing into <runner>\\mods\\ (or plugins\\) and a stale OStimGTA.asi also exists
+    in the sibling plugins\\ (or mods\\) folder, rename the sibling copy to .duplicate_bak
+    so VISE + ViceHook never load two OStimGTA.asi instances into the same game process."""
+    if not mods_dir:
+        return None
+    norm = os.path.normpath(mods_dir)
+    base_low = os.path.basename(norm).lower()
+    parent = os.path.dirname(norm)
+    if not parent or base_low not in ("mods", "plugins"):
+        return None
+    sibling_dir = os.path.join(parent, "plugins" if base_low == "mods" else "mods")
+    sib_asi = os.path.join(sibling_dir, ASI_NAME)
+    target_asi = os.path.join(norm, ASI_NAME)
+    if not os.path.isfile(sib_asi):
+        return None
+    try:
+        if os.path.abspath(sib_asi).lower() == os.path.abspath(target_asi).lower():
+            return None
+        bak_path = sib_asi + ".duplicate_bak"
+        os.replace(sib_asi, bak_path)
+        return (sib_asi, bak_path)
+    except OSError:
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -1492,8 +1518,27 @@ def save_installed_packs_manifest(out_dir: str, pack_ids: List[str]) -> None:
         pass
 
 
+_DIRECT_EXTERNAL_EXTS = (".package", ".var", ".bvh", ".vap", ".json")
+
+
+def _is_direct_external_file(path: str) -> bool:
+    """Return True if *path* is a direct single-file external pack (.package/.var/.bvh/.vap/.json)
+    that can be read straight from disk without copying into the download cache."""
+    return bool(path) and os.path.splitext(path)[1].lower() in _DIRECT_EXTERNAL_EXTS
+
+
 def is_pack_installed(mods_dir: str, pack_id: str) -> bool:
-    scene_dir = os.path.join(mods_dir, "OStimGTA", "data", "scenes", pack_id)
+    scenes_root = os.path.join(mods_dir, "OStimGTA", "data", "scenes")
+    scene_dir = os.path.join(scenes_root, pack_id)
+    if not os.path.isdir(scene_dir) and os.path.isdir(scenes_root):
+        pid_low = pack_id.lower()
+        try:
+            for entry in os.listdir(scenes_root):
+                if entry.lower() == pid_low and os.path.isdir(os.path.join(scenes_root, entry)):
+                    scene_dir = os.path.join(scenes_root, entry)
+                    break
+        except OSError:
+            pass
     if os.path.isdir(scene_dir):
         for _, _, files in os.walk(scene_dir):
             for fn in files:
@@ -1510,15 +1555,29 @@ def get_installed_packs(mods_dir: str) -> Set[str]:
     if not os.path.isfile(os.path.join(out_dir, "animations", "manifest.json")):
         return set()
     found: Set[str] = load_installed_packs_manifest(mods_dir)
+    pack_by_low = {k.lower(): k for k in PACK_BY_ID}
     scenes_root = os.path.join(out_dir, "data", "scenes")
     if os.path.isdir(scenes_root):
         try:
             for entry in os.listdir(scenes_root):
-                if entry in PACK_BY_ID and entry not in found and is_pack_installed(mods_dir, entry):
-                    found.add(entry)
+                canonical = pack_by_low.get(entry.lower())
+                if canonical and canonical not in found and is_pack_installed(mods_dir, canonical):
+                    found.add(canonical)
         except OSError:
             pass
     return found
+
+
+def has_base_ostim_installed(mods_dir: str) -> bool:
+    """Return True if base OStimNG is already installed in <mods>/OStimGTA/."""
+    if not mods_dir:
+        return False
+    out_dir = os.path.join(mods_dir, "OStimGTA")
+    return (
+        "OStim" in get_installed_packs(mods_dir)
+        and os.path.isfile(os.path.join(out_dir, "animations", "manifest.json"))
+        and os.path.isdir(os.path.join(out_dir, "data", "actions"))
+    )
 
 
 def _http_get_bytes(url: str, timeout: float) -> bytes:
@@ -1892,40 +1951,60 @@ def find_ostimng_data_dir(base_cache_dir: str) -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 class ToolTip:
+    _active: Optional["ToolTip"] = None
+
     def __init__(self, widget: tk.Widget, text_fn: Callable[[], str]) -> None:
         self.widget = widget
         self.text_fn = text_fn
         self.tip_win: Optional[tk.Toplevel] = None
         widget.bind("<Enter>", self._show, add="+")
         widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+        widget.bind("<Destroy>", self._hide, add="+")
+
+    @classmethod
+    def hide_active(cls) -> None:
+        if cls._active is not None:
+            cls._active._hide()
 
     def _show(self, _event=None) -> None:
         txt = self.text_fn()
         if not txt or self.tip_win is not None:
             return
-        x = self.widget.winfo_rootx() + 12
-        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
-        tw = tk.Toplevel(self.widget)
-        tw.wm_overrideredirect(True)
-        tw.wm_geometry(f"+{x}+{y}")
-        lbl = tk.Label(
-            tw,
-            text=txt,
-            background=BG_CARD_ALT,
-            foreground=TEXT_PRIMARY,
-            relief="solid",
-            borderwidth=1,
-            padx=8,
-            pady=4,
-            font=("Segoe UI", 9),
-        )
-        lbl.pack()
-        self.tip_win = tw
+        if ToolTip._active is not None and ToolTip._active is not self:
+            ToolTip._active._hide()
+        try:
+            x = self.widget.winfo_rootx() + 14
+            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 8
+            tw = tk.Toplevel(self.widget)
+            tw.wm_overrideredirect(True)
+            tw.wm_geometry(f"+{x}+{y}")
+            lbl = tk.Label(
+                tw,
+                text=txt,
+                background=BG_CARD_ALT,
+                foreground=TEXT_PRIMARY,
+                relief="solid",
+                borderwidth=1,
+                padx=8,
+                pady=4,
+                font=("Segoe UI", 9),
+            )
+            lbl.pack()
+            self.tip_win = tw
+            ToolTip._active = self
+        except Exception:
+            self.tip_win = None
 
     def _hide(self, _event=None) -> None:
         if self.tip_win is not None:
-            self.tip_win.destroy()
+            try:
+                self.tip_win.destroy()
+            except Exception:
+                pass
             self.tip_win = None
+        if ToolTip._active is self:
+            ToolTip._active = None
 
 
 # ---------------------------------------------------------------------------
@@ -2429,11 +2508,16 @@ class OStimLauncherApp:
         self.ui_queue: "queue.Queue[Tuple[str, object]]" = queue.Queue()
         self.log_visible = False
 
-        # Pack state
-        self.pack_vars: Dict[str, tk.BooleanVar] = {}
-        self.local_archives: Dict[str, str] = {}   # pack_id -> custom .zip/.7z path
-        self.session_local_overrides: Set[str] = set()  # packs manually overridden via Browse this session
-        self.pack_row_widgets: Dict[str, Dict[str, tk.Widget]] = {}
+        # Pack state (no per-pack checkboxes: OStimNG base + every pack in self.imported are active)
+        self.local_archives: Dict[str, str] = {}   # pack_id -> custom .zip/.7z/.package path
+        self._dirty_packs: Set[str] = set()        # pack_ids explicitly imported/re-picked this session
+        self.pack_row_widgets: Dict[str, Dict[str, object]] = {}
+        self._row_frames_order: List[Tuple[str, tk.Widget]] = []
+        self._rebuilding_packs = False
+        self._rebuilding_audio = False
+        self._last_pack_sr: Optional[Tuple[int, int]] = None
+        self._last_audio_sr: Optional[Tuple[int, int]] = None
+        self._wheel_accum = 0.0
         self.imported: Set[str] = {p.pack_id for p in PACK_CATALOG if p.required or p.generic}
         self.import_var = tk.StringVar(value="")
         self.import_busy = False
@@ -2453,10 +2537,9 @@ class OStimLauncherApp:
         self._setup_styles()
         self._build_ui()
         self._install_edit_shortcuts()
-        self._sync_packs_from_mods_dir(fallback_preset="base")
+        self._sync_packs_from_mods_dir()
         self._refresh_texts()
         self._refresh_env_indicators()
-        self._refresh_pack_statuses()
         self._refresh_cache_button()
 
         self.mods_dir_var.trace_add("write", lambda *_: self._on_mods_dir_changed())
@@ -2753,14 +2836,6 @@ class OStimLauncherApp:
         )
         self.btn_tab_audio.pack(side="left")
 
-        preset_box = tk.Frame(sec2_top, bg=BG_CARD)  # presets hidden: packs are added through the importer
-        self.btn_preset_base = self._make_btn(preset_box, "", lambda: self._apply_preset("base"), small=True)
-        self.btn_preset_base.pack(side="left", padx=(0, 6))
-        self.btn_preset_rec = self._make_btn(preset_box, "", lambda: self._apply_preset("recommended"), small=True)
-        self.btn_preset_rec.pack(side="left", padx=(0, 6))
-        self.btn_preset_all = self._make_btn(preset_box, "", lambda: self._apply_preset("all"), small=True)
-        self.btn_preset_all.pack(side="left")
-
         # --- Tab 1: Animations ---
         self.anim_tab_frame = tk.Frame(card2, bg=BG_CARD)
         self.anim_tab_frame.pack(fill="both", expand=True)
@@ -2805,7 +2880,7 @@ class OStimLauncherApp:
         list_wrap = tk.Frame(self.anim_tab_frame, bg=BG_INPUT, highlightbackground=BORDER, highlightthickness=1)
         list_wrap.pack(fill="both", expand=True)
 
-        self.pack_canvas = tk.Canvas(list_wrap, bg=BG_INPUT, highlightthickness=0, bd=0)
+        self.pack_canvas = tk.Canvas(list_wrap, bg=BG_INPUT, highlightthickness=0, bd=0, yscrollincrement=1)
         self.pack_scroll = ttk.Scrollbar(
             list_wrap, orient="vertical", command=self.pack_canvas.yview, style="Dark.Vertical.TScrollbar"
         )
@@ -2821,15 +2896,6 @@ class OStimLauncherApp:
         self.pack_canvas.bind("<Configure>", _on_canvas_cfg)
         self.pack_canvas.pack(side="left", fill="both", expand=True)
         self.pack_scroll.pack(side="right", fill="y")
-
-        # Mouse wheel scrolling inside pack list
-        def _on_mousewheel(event):
-            if self.pack_inner.winfo_reqheight() <= self.pack_canvas.winfo_height():
-                return  # everything fits: nothing to scroll
-            self.pack_canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-
-        self.pack_canvas.bind("<Enter>", lambda _e: self.root.bind_all("<MouseWheel>", _on_mousewheel))
-        self.pack_canvas.bind("<Leave>", lambda _e: self.root.unbind_all("<MouseWheel>"))
 
         # --- Tab 2: Audio & Voices ---
         self.audio_tab_frame = tk.Frame(card2, bg=BG_CARD)
@@ -2855,7 +2921,7 @@ class OStimLauncherApp:
         alist_wrap = tk.Frame(self.audio_tab_frame, bg=BG_INPUT, highlightbackground=BORDER, highlightthickness=1)
         alist_wrap.pack(fill="both", expand=True)
 
-        self.audio_canvas = tk.Canvas(alist_wrap, bg=BG_INPUT, highlightthickness=0, bd=0)
+        self.audio_canvas = tk.Canvas(alist_wrap, bg=BG_INPUT, highlightthickness=0, bd=0, yscrollincrement=1)
         self.audio_scroll = ttk.Scrollbar(
             alist_wrap, orient="vertical", command=self.audio_canvas.yview, style="Dark.Vertical.TScrollbar"
         )
@@ -2872,13 +2938,7 @@ class OStimLauncherApp:
         self.audio_canvas.pack(side="left", fill="both", expand=True)
         self.audio_scroll.pack(side="right", fill="y")
 
-        def _on_audio_mousewheel(event):
-            if self.audio_inner.winfo_reqheight() <= self.audio_canvas.winfo_height():
-                return
-            self.audio_canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-
-        self.audio_canvas.bind("<Enter>", lambda _e: self.root.bind_all("<MouseWheel>", _on_audio_mousewheel))
-        self.audio_canvas.bind("<Leave>", lambda _e: self.root.unbind_all("<MouseWheel>"))
+        self.root.bind_all("<MouseWheel>", self._on_global_mousewheel, add="+")
 
         self._build_pack_rows()
         self._build_audio_rows()
@@ -2938,6 +2998,7 @@ class OStimLauncherApp:
             fg=TEXT_SECONDARY,
             font=("Segoe UI", 9),
             anchor="w",
+            width=1,
         )
         self.lbl_status.pack(fill="x")
 
@@ -2968,18 +3029,86 @@ class OStimLauncherApp:
 
     TIER_COLORS = {1: COLOR_GREEN, 2: COLOR_AMBER, 3: "#F08A4B", 4: COLOR_RED, 0: COLOR_PURPLE}
 
-    def _fit_pack_scroll(self) -> None:
-        """Scroll region = exactly the list (never smaller than the view, never above 0)."""
-        h = max(self.pack_inner.winfo_reqheight(), self.pack_canvas.winfo_height())
-        self.pack_canvas.configure(scrollregion=(0, 0, self.pack_canvas.winfo_width(), h))
-        if self.pack_canvas.yview()[0] < 0:
-            self.pack_canvas.yview_moveto(0.0)
+    def _widget_is_descendant(self, widget: Optional[tk.Widget], ancestor: tk.Widget) -> bool:
+        cur = widget
+        while cur is not None:
+            if cur == ancestor:
+                return True
+            cur = getattr(cur, "master", None)
+        return False
 
-    def _fit_audio_scroll(self) -> None:
-        h = max(self.audio_inner.winfo_reqheight(), self.audio_canvas.winfo_height())
-        self.audio_canvas.configure(scrollregion=(0, 0, self.audio_canvas.winfo_width(), h))
-        if self.audio_canvas.yview()[0] < 0:
+    def _on_global_mousewheel(self, event) -> Optional[str]:
+        ToolTip.hide_active()
+        try:
+            hovered = self.root.winfo_containing(event.x_root, event.y_root)
+        except Exception:
+            hovered = getattr(event, "widget", None)
+        if hovered is None:
+            return None
+        if self._widget_is_descendant(hovered, self.txt_log):
+            return None
+        target_canvas: Optional[tk.Canvas] = None
+        target_inner: Optional[tk.Frame] = None
+        if self.active_tab == "animations" and self._widget_is_descendant(hovered, self.pack_canvas):
+            target_canvas, target_inner = self.pack_canvas, self.pack_inner
+        elif self.active_tab == "audio" and self._widget_is_descendant(hovered, self.audio_canvas):
+            target_canvas, target_inner = self.audio_canvas, self.audio_inner
+        if target_canvas is None or target_inner is None:
+            return None
+        ch = target_canvas.winfo_height()
+        ih = target_inner.winfo_reqheight()
+        if ih <= ch or ch <= 1:
+            return "break"
+        delta = getattr(event, "delta", 0)
+        if not delta:
+            return "break"
+        # Accumulate fractional high-resolution touchpad deltas; 1 standard wheel notch (120) = 3 * 16px = 48px
+        self._wheel_accum += (-float(delta) / 120.0) * 3.0
+        steps = int(self._wheel_accum)
+        if steps == 0:
+            return "break"
+        self._wheel_accum -= steps
+        # Clamp strictly within [0, max_top] so canvas never overshoots or snaps back
+        cur_top = target_canvas.canvasy(0)
+        max_top = max(0.0, float(ih - ch))
+        new_top = max(0.0, min(max_top, cur_top + steps * 16.0))
+        target_canvas.yview_moveto(new_top / float(ih))
+        return "break"
+
+    def _fit_pack_scroll(self, force: bool = False) -> None:
+        """Scroll region = exactly the list (never smaller than the view, never jumps during rebuild)."""
+        if self._rebuilding_packs and not force:
+            return
+        w = max(1, self.pack_canvas.winfo_width())
+        h = max(self.pack_inner.winfo_reqheight(), self.pack_canvas.winfo_height(), 1)
+        if not force and self._last_pack_sr == (w, h):
+            return
+        self._last_pack_sr = (w, h)
+        self.pack_canvas.configure(scrollregion=(0, 0, w, h))
+        y0, y1 = self.pack_canvas.yview()
+        if y0 < 0.0:
+            self.pack_canvas.yview_moveto(0.0)
+        elif y1 > 1.0 and y0 > 0.0:
+            ch = self.pack_canvas.winfo_height()
+            max_top = max(0.0, float(h - ch))
+            self.pack_canvas.yview_moveto(max_top / float(h))
+
+    def _fit_audio_scroll(self, force: bool = False) -> None:
+        if self._rebuilding_audio and not force:
+            return
+        w = max(1, self.audio_canvas.winfo_width())
+        h = max(self.audio_inner.winfo_reqheight(), self.audio_canvas.winfo_height(), 1)
+        if not force and self._last_audio_sr == (w, h):
+            return
+        self._last_audio_sr = (w, h)
+        self.audio_canvas.configure(scrollregion=(0, 0, w, h))
+        y0, y1 = self.audio_canvas.yview()
+        if y0 < 0.0:
             self.audio_canvas.yview_moveto(0.0)
+        elif y1 > 1.0 and y0 > 0.0:
+            ch = self.audio_canvas.winfo_height()
+            max_top = max(0.0, float(h - ch))
+            self.audio_canvas.yview_moveto(max_top / float(h))
 
     def _switch_tab(self, tab: str) -> None:
         self.active_tab = tab
@@ -3003,123 +3132,142 @@ class OStimLauncherApp:
         self.btn_tab_audio.configure(text=audio_lbl)
 
     def _build_audio_rows(self) -> None:
-        for child in list(self.audio_inner.winfo_children()):
-            child.destroy()
+        ToolTip.hide_active()
+        saved_top = 0.0
+        try:
+            saved_top = max(0.0, float(self.audio_canvas.canvasy(0)))
+        except Exception:
+            saved_top = 0.0
+        self._rebuilding_audio = True
+        try:
+            for child in list(self.audio_inner.winfo_children()):
+                child.destroy()
 
-        mods_dir = self.mods_dir_var.get().strip()
-        installed = list_installed_voice_packs(mods_dir)
-        base_actor_dir = os.path.join(mods_dir, "OStimGTA", "sounds", "actor") if mods_dir else ""
-        base_f, base_m, base_tot = _count_wavs_in_tree(base_actor_dir)
+            mods_dir = self.mods_dir_var.get().strip()
+            installed = list_installed_voice_packs(mods_dir)
+            base_actor_dir = os.path.join(mods_dir, "OStimGTA", "sounds", "actor") if mods_dir else ""
+            base_f, base_m, base_tot = _count_wavs_in_tree(base_actor_dir)
 
-        def add_header(col: str, title_key: str, first: bool = False) -> None:
-            head = tk.Frame(self.audio_inner, bg=BG_CARD_ALT, padx=8, pady=5)
-            head.pack(fill="x", pady=(0 if first else 6, 0))
-            tk.Frame(head, bg=col, width=4).pack(side="left", fill="y", padx=(0, 8))
-            htxt = tk.Frame(head, bg=BG_CARD_ALT)
-            htxt.pack(side="left", fill="x", expand=True)
-            tk.Label(htxt, text=self.tr(title_key), bg=BG_CARD_ALT, fg=col, font=("Segoe UI Semibold", 9),
-                     anchor="w").pack(fill="x")
-            tk.Label(htxt, text=self.tr(title_key + "_sub"), bg=BG_CARD_ALT, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
-                     anchor="w", justify="left", wraplength=780).pack(fill="x")
+            def add_header(col: str, title_key: str, first: bool = False) -> None:
+                head = tk.Frame(self.audio_inner, bg=BG_CARD_ALT, padx=8, pady=5)
+                head.pack(fill="x", pady=(0 if first else 6, 0))
+                tk.Frame(head, bg=col, width=4).pack(side="left", fill="y", padx=(0, 8))
+                htxt = tk.Frame(head, bg=BG_CARD_ALT)
+                htxt.pack(side="left", fill="x", expand=True)
+                tk.Label(htxt, text=self.tr(title_key), bg=BG_CARD_ALT, fg=col, font=("Segoe UI Semibold", 9),
+                         anchor="w").pack(fill="x")
+                tk.Label(htxt, text=self.tr(title_key + "_sub"), bg=BG_CARD_ALT, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
+                         anchor="w", justify="left", wraplength=780).pack(fill="x")
 
-        idx = 0
+            idx = 0
 
-        # 1) Installed voice packs (built-in Default + custom folders in sounds\voices\)
-        add_header(COLOR_PURPLE, "audio_tier_installed", first=True)
-        row_bg = BG_INPUT
-        row = tk.Frame(self.audio_inner, bg=row_bg, padx=8, pady=5)
-        row.pack(fill="x")
-        tk.Label(row, text="●", bg=row_bg, fg=COLOR_GREEN, font=("Segoe UI", 8), width=2).pack(side="left")
-        nb = tk.Frame(row, bg=row_bg)
-        nb.pack(side="left", fill="x", expand=True)
-        tk.Label(nb, text=self.tr("audio_default_name"), bg=row_bg, fg=TEXT_PRIMARY,
-                 font=("Segoe UI Semibold", 9), anchor="w").pack(fill="x")
-        tk.Label(nb, text=self.tr("audio_default_note"), bg=row_bg, fg=TEXT_SECONDARY,
-                 font=("Segoe UI", 8), anchor="w").pack(fill="x")
-        if base_tot > 0:
-            tk.Label(row, text=self.tr("audio_clips_fmt", f=base_f, m=base_m, tot=base_tot),
-                     bg=row_bg, fg=COLOR_GREEN, font=("Segoe UI", 8), anchor="e").pack(side="right", padx=(8, 4))
-        idx += 1
-
-        for vp in installed:
-            row_bg = BG_INPUT if idx % 2 == 0 else "#151822"
+            # 1) Installed voice packs (built-in Default + custom folders in sounds\voices\)
+            add_header(COLOR_PURPLE, "audio_tier_installed", first=True)
+            row_bg = BG_INPUT
             row = tk.Frame(self.audio_inner, bg=row_bg, padx=8, pady=5)
             row.pack(fill="x")
-            vp_name = str(vp["name"])
-            tk.Label(row, text="●", bg=row_bg, fg=COLOR_PURPLE, font=("Segoe UI", 8), width=2).pack(side="left")
-            rb = tk.Button(
-                row, text="✕", command=lambda n=vp_name: self._remove_voice_pack(n),
-                relief="flat", bd=0, bg=row_bg, fg=COLOR_RED, activebackground="#4A1D24",
-                activeforeground=COLOR_RED, font=("Segoe UI", 8, "bold"), width=2, cursor="hand2",
-            )
-            rb.pack(side="left", padx=(0, 6))
-            ToolTip(rb, lambda: self.tr("audio_tip_remove"))
-            tk.Label(row, text=vp_name, bg=row_bg, fg=TEXT_PRIMARY,
-                     font=("Segoe UI Semibold", 9), anchor="w").pack(side="left", fill="x", expand=True)
-            tk.Label(
-                row,
-                text=self.tr("audio_clips_fmt", f=vp["female"], m=vp["male"], tot=vp["total"]),
-                bg=row_bg, fg=COLOR_CYAN, font=("Segoe UI", 8), anchor="e",
-            ).pack(side="right", padx=(8, 4))
+            tk.Label(row, text="●", bg=row_bg, fg=COLOR_GREEN, font=("Segoe UI", 8), width=2).pack(side="left")
+            nb = tk.Frame(row, bg=row_bg)
+            nb.pack(side="left", fill="x", expand=True)
+            tk.Label(nb, text=self.tr("audio_default_name"), bg=row_bg, fg=TEXT_PRIMARY,
+                     font=("Segoe UI Semibold", 9), anchor="w").pack(fill="x")
+            tk.Label(nb, text=self.tr("audio_default_note"), bg=row_bg, fg=TEXT_SECONDARY,
+                     font=("Segoe UI", 8), anchor="w").pack(fill="x")
+            if base_tot > 0:
+                tk.Label(row, text=self.tr("audio_clips_fmt", f=base_f, m=base_m, tot=base_tot),
+                         bg=row_bg, fg=COLOR_GREEN, font=("Segoe UI", 8), anchor="e").pack(side="right", padx=(8, 4))
             idx += 1
 
-        # 2) Open-source GitHub audio repos
-        gh_packs = [p for p in AUDIO_REFERENCE_PACKS if p.tier == 1]
-        if gh_packs:
-            add_header(COLOR_GREEN, "audio_tier_gh")
-            for ap in gh_packs:
+            for vp in installed:
                 row_bg = BG_INPUT if idx % 2 == 0 else "#151822"
                 row = tk.Frame(self.audio_inner, bg=row_bg, padx=8, pady=5)
                 row.pack(fill="x")
-                tk.Label(row, text="●", bg=row_bg, fg=COLOR_GREEN, font=("Segoe UI", 8), width=2).pack(side="left")
-                nb = tk.Frame(row, bg=row_bg)
-                nb.pack(side="left", fill="x", expand=True)
-                title = self._pack_text(ap.pack_id, "display", ap.display_en)
-                note = self._pack_text(ap.pack_id, "note", ap.note_en)
-                tk.Label(nb, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(fill="x")
-                if note:
-                    tk.Label(nb, text=note, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
-                             anchor="w", justify="left", wraplength=540).pack(fill="x")
-                btn = self._make_btn(
-                    row, self.tr("audio_btn_install"), lambda r=ap.repo: self._audio_install_github_repo(r),
-                    small=True, fg=COLOR_GREEN,
+                vp_name = str(vp["name"])
+                tk.Label(row, text="●", bg=row_bg, fg=COLOR_PURPLE, font=("Segoe UI", 8), width=2).pack(side="left")
+                rb = tk.Button(
+                    row, text="✕", command=lambda n=vp_name: self._remove_voice_pack(n),
+                    relief="flat", bd=0, bg=row_bg, fg=COLOR_RED, activebackground="#4A1D24",
+                    activeforeground=COLOR_RED, font=("Segoe UI", 8, "bold"), width=2, cursor="hand2",
                 )
-                btn.configure(width=22)
-                btn.pack(side="right", padx=(8, 0))
-                ToolTip(btn, lambda u=f"https://github.com/{ap.repo}": u)
+                rb.pack(side="left", padx=(0, 6))
+                ToolTip(rb, lambda: self.tr("audio_tip_remove"))
+                tk.Label(row, text=vp_name, bg=row_bg, fg=TEXT_PRIMARY,
+                         font=("Segoe UI Semibold", 9), anchor="w").pack(side="left", fill="x", expand=True)
+                tk.Label(
+                    row,
+                    text=self.tr("audio_clips_fmt", f=vp["female"], m=vp["male"], tot=vp["total"]),
+                    bg=row_bg, fg=COLOR_CYAN, font=("Segoe UI", 8), anchor="e",
+                ).pack(side="right", padx=(8, 4))
                 idx += 1
 
-        # 3) Popular Nexus Mods / LoversLab voice & sound packs
-        pop_packs = [p for p in AUDIO_REFERENCE_PACKS if p.tier == 2]
-        if pop_packs:
-            add_header(COLOR_AMBER, "audio_tier_pop")
-            for ap in pop_packs:
-                row_bg = BG_INPUT if idx % 2 == 0 else "#151822"
-                row = tk.Frame(self.audio_inner, bg=row_bg, padx=8, pady=5)
-                row.pack(fill="x")
-                tk.Label(row, text="●", bg=row_bg, fg=COLOR_AMBER, font=("Segoe UI", 8), width=2).pack(side="left")
-                nb = tk.Frame(row, bg=row_bg)
-                nb.pack(side="left", fill="x", expand=True)
-                title = self._pack_text(ap.pack_id, "display", ap.display_en)
-                note = self._pack_text(ap.pack_id, "note", ap.note_en)
-                tag = self._pack_text(ap.pack_id, "tag", ap.tag_en)
-                tk.Label(nb, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(fill="x")
-                if note:
-                    tk.Label(nb, text=note, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
-                             anchor="w", justify="left", wraplength=520).pack(fill="x")
-                if tag:
-                    tk.Label(row, text=tag, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
-                             width=16, anchor="e").pack(side="left", padx=(4, 8))
-                btn = self._make_btn(
-                    row, self.tr("audio_btn_open"), lambda u=ap.page_url: webbrowser.open(u),
-                    small=True, fg=COLOR_CYAN,
-                )
-                btn.configure(width=22)
-                btn.pack(side="right")
-                ToolTip(btn, lambda: self.tr("audio_tip_open"))
-                idx += 1
+            # 2) Open-source GitHub audio repos
+            gh_packs = [p for p in AUDIO_REFERENCE_PACKS if p.tier == 1]
+            if gh_packs:
+                add_header(COLOR_GREEN, "audio_tier_gh")
+                for ap in gh_packs:
+                    row_bg = BG_INPUT if idx % 2 == 0 else "#151822"
+                    row = tk.Frame(self.audio_inner, bg=row_bg, padx=8, pady=5)
+                    row.pack(fill="x")
+                    tk.Label(row, text="●", bg=row_bg, fg=COLOR_GREEN,
+                             font=("Segoe UI", 8), width=2).pack(side="left")
+                    nb = tk.Frame(row, bg=row_bg)
+                    nb.pack(side="left", fill="x", expand=True)
+                    title = self._pack_text(ap.pack_id, "display", ap.display_en)
+                    note = self._pack_text(ap.pack_id, "note", ap.note_en)
+                    tk.Label(nb, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(fill="x")
+                    if note:
+                        tk.Label(nb, text=note, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
+                                 anchor="w", justify="left", wraplength=540).pack(fill="x")
+                    btn = self._make_btn(
+                        row, self.tr("audio_btn_install"), lambda r=ap.repo: self._audio_install_github_repo(r),
+                        small=True, fg=COLOR_GREEN,
+                    )
+                    btn.configure(width=22)
+                    btn.pack(side="right", padx=(8, 0))
+                    ToolTip(btn, lambda u=f"https://github.com/{ap.repo}": u)
+                    idx += 1
 
-        self._update_tab_labels()
+            # 3) Popular Nexus Mods / LoversLab voice & sound packs
+            pop_packs = [p for p in AUDIO_REFERENCE_PACKS if p.tier == 2]
+            if pop_packs:
+                add_header(COLOR_AMBER, "audio_tier_pop")
+                for ap in pop_packs:
+                    row_bg = BG_INPUT if idx % 2 == 0 else "#151822"
+                    row = tk.Frame(self.audio_inner, bg=row_bg, padx=8, pady=5)
+                    row.pack(fill="x")
+                    tk.Label(row, text="●", bg=row_bg, fg=COLOR_AMBER,
+                             font=("Segoe UI", 8), width=2).pack(side="left")
+                    nb = tk.Frame(row, bg=row_bg)
+                    nb.pack(side="left", fill="x", expand=True)
+                    title = self._pack_text(ap.pack_id, "display", ap.display_en)
+                    note = self._pack_text(ap.pack_id, "note", ap.note_en)
+                    tag = self._pack_text(ap.pack_id, "tag", ap.tag_en)
+                    tk.Label(nb, text=title, bg=row_bg, fg=TEXT_PRIMARY, font=("Segoe UI", 9), anchor="w").pack(fill="x")
+                    if note:
+                        tk.Label(nb, text=note, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
+                                 anchor="w", justify="left", wraplength=520).pack(fill="x")
+                    if tag:
+                        tk.Label(row, text=tag, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
+                                 width=16, anchor="e").pack(side="left", padx=(4, 8))
+                    btn = self._make_btn(
+                        row, self.tr("audio_btn_open"), lambda u=ap.page_url: webbrowser.open(u),
+                        small=True, fg=COLOR_CYAN,
+                    )
+                    btn.configure(width=22)
+                    btn.pack(side="right")
+                    ToolTip(btn, lambda: self.tr("audio_tip_open"))
+                    idx += 1
+
+            self._update_tab_labels()
+        finally:
+            self._rebuilding_audio = False
+        self.audio_inner.update_idletasks()
+        self._fit_audio_scroll(force=True)
+        if saved_top > 0.0:
+            total_h = max(1, self.audio_inner.winfo_reqheight())
+            ch = self.audio_canvas.winfo_height()
+            clamped = max(0.0, min(saved_top, max(0.0, float(total_h - ch))))
+            self.audio_canvas.yview_moveto(clamped / float(total_h))
 
     def _open_voices_dir(self) -> None:
         mods_dir = self.mods_dir_var.get().strip()
@@ -3316,37 +3464,85 @@ class OStimLauncherApp:
         )
         return [it for grp in grouped for it in grp]
 
-    def _build_pack_rows(self) -> None:
-        for child in list(self.pack_inner.winfo_children()):
-            child.destroy()
-        self.pack_row_widgets = {}
-        groups = [
-            (0, "tier_imported", [p for p in PACK_CATALOG if p.generic]),
-            (1, "tier1", self._sort_tier_items(
-                [p for p in PACK_CATALOG if not p.generic and p.tier == 1]
-                + [r for r in REFERENCE_PACKS if r.tier == 1]
-            )),
-            (2, "tier2", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 2])),
-            (3, "tier3", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 3])),
-            (4, "tier4", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 4])),
-        ]
-        idx = 0
-        for tier, key, items in groups:
-            if not items:
+    def _capture_pack_scroll_anchor(self) -> Tuple[Optional[str], float, float]:
+        """Remember which pack row is at the top of the viewport (plus sub-row pixel offset)
+        so rebuilding the list never jumps even when new imported packs are inserted at the top."""
+        try:
+            top_px = max(0.0, float(self.pack_canvas.canvasy(0)))
+        except Exception:
+            return (None, 0.0, 0.0)
+        if top_px <= 2.0 or not self._row_frames_order:
+            return (None, 0.0, top_px)
+        for key, frame in self._row_frames_order:
+            try:
+                if not frame.winfo_exists():
+                    continue
+                fy = float(frame.winfo_y())
+                fh = max(1.0, float(frame.winfo_height()))
+                if fy + fh > top_px:
+                    return (key, top_px - fy, top_px)
+            except Exception:
                 continue
-            col = self.TIER_COLORS[tier]
-            head = tk.Frame(self.pack_inner, bg=BG_CARD_ALT, padx=8, pady=5)
-            head.pack(fill="x", pady=(6 if idx else 0, 0))
-            tk.Frame(head, bg=col, width=4).pack(side="left", fill="y", padx=(0, 8))
-            htxt = tk.Frame(head, bg=BG_CARD_ALT)
-            htxt.pack(side="left", fill="x", expand=True)
-            tk.Label(htxt, text=self.tr(key), bg=BG_CARD_ALT, fg=col, font=("Segoe UI Semibold", 9),
-                     anchor="w").pack(fill="x")
-            tk.Label(htxt, text=self.tr(key + "_sub"), bg=BG_CARD_ALT, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
-                     anchor="w", justify="left", wraplength=780).pack(fill="x")
-            for it in items:
-                self._build_pack_row(it, idx, tier)
-                idx += 1
+        return (None, 0.0, top_px)
+
+    def _restore_pack_scroll_anchor(self, anchor: Tuple[Optional[str], float, float]) -> None:
+        anchor_key, anchor_dy, fallback_px = anchor
+        self.pack_inner.update_idletasks()
+        self._fit_pack_scroll(force=True)
+        total_h = max(1, self.pack_inner.winfo_reqheight())
+        ch = self.pack_canvas.winfo_height()
+        if total_h <= ch or ch <= 1:
+            self.pack_canvas.yview_moveto(0.0)
+            return
+        target_px = fallback_px
+        if anchor_key is not None:
+            w = self.pack_row_widgets.get(anchor_key)
+            frame = w.get("frame") if w else None
+            if frame is not None and frame.winfo_exists():
+                target_px = float(frame.winfo_y()) + anchor_dy
+        max_top = max(0.0, float(total_h - ch))
+        target_px = max(0.0, min(max_top, target_px))
+        self.pack_canvas.yview_moveto(target_px / float(total_h))
+
+    def _build_pack_rows(self) -> None:
+        ToolTip.hide_active()
+        anchor = self._capture_pack_scroll_anchor()
+        self._rebuilding_packs = True
+        try:
+            for child in list(self.pack_inner.winfo_children()):
+                child.destroy()
+            self.pack_row_widgets = {}
+            self._row_frames_order = []
+            groups = [
+                (0, "tier_imported", [p for p in PACK_CATALOG if p.generic]),
+                (1, "tier1", self._sort_tier_items(
+                    [p for p in PACK_CATALOG if not p.generic and p.tier == 1]
+                    + [r for r in REFERENCE_PACKS if r.tier == 1]
+                )),
+                (2, "tier2", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 2])),
+                (3, "tier3", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 3])),
+                (4, "tier4", self._sort_tier_items([r for r in REFERENCE_PACKS if r.tier == 4])),
+            ]
+            idx = 0
+            for tier, key, items in groups:
+                if not items:
+                    continue
+                col = self.TIER_COLORS[tier]
+                head = tk.Frame(self.pack_inner, bg=BG_CARD_ALT, padx=8, pady=5)
+                head.pack(fill="x", pady=(6 if idx else 0, 0))
+                tk.Frame(head, bg=col, width=4).pack(side="left", fill="y", padx=(0, 8))
+                htxt = tk.Frame(head, bg=BG_CARD_ALT)
+                htxt.pack(side="left", fill="x", expand=True)
+                tk.Label(htxt, text=self.tr(key), bg=BG_CARD_ALT, fg=col, font=("Segoe UI Semibold", 9),
+                         anchor="w").pack(fill="x")
+                tk.Label(htxt, text=self.tr(key + "_sub"), bg=BG_CARD_ALT, fg=TEXT_SECONDARY, font=("Segoe UI", 8),
+                         anchor="w", justify="left", wraplength=780).pack(fill="x")
+                for it in items:
+                    self._build_pack_row(it, idx, tier)
+                    idx += 1
+        finally:
+            self._rebuilding_packs = False
+        self._restore_pack_scroll_anchor(anchor)
 
     def _copy_link(self, url: str) -> None:
         self.root.clipboard_clear()
@@ -3403,10 +3599,7 @@ class OStimLauncherApp:
         convert_ostim.GENERIC_PACKS.sort(key=lambda lf: rank.get(lf[0], 1 << 30))
         builtin = [l for l in convert_ostim.PACK_ORDER if l not in rank]
         convert_ostim.PACK_ORDER[:] = builtin + [l for l in order if l in convert_ostim.PACK_ORDER]
-        y = self.pack_canvas.yview()[0]
         self._build_pack_rows()
-        self.root.update_idletasks()
-        self.pack_canvas.yview_moveto(y)
 
     def _remove_imported(self, pid: str) -> None:
         """Remove an imported pack from imported_packs.json, game scenes folder, and cache."""
@@ -3433,19 +3626,54 @@ class OStimLauncherApp:
         convert_ostim.PACK_ORDER[:] = [l for l in convert_ostim.PACK_ORDER if l != pid]
         self.imported.discard(pid)
         self.local_archives.pop(pid, None)
-        self.session_local_overrides.discard(pid)
-        self.pack_vars.pop(pid, None)
+        self._dirty_packs.discard(pid)
 
-        # 3. Remove installed scene folder & installed_packs.json entry
+        # 3. Remove installed scene folder, pack's .oanim entries, & installed_packs.json entry
         mods_dir = self.mods_dir_var.get().strip()
         if mods_dir:
-            scene_dir = os.path.join(mods_dir, "OStimGTA", "data", "scenes", pid)
+            out_dir = os.path.join(mods_dir, "OStimGTA")
+            scene_dir = os.path.join(out_dir, "data", "scenes", pid)
             if os.path.isdir(scene_dir):
                 shutil.rmtree(scene_dir, ignore_errors=True)
+            # Clean up .oanim clips owned exclusively by the removed pack
+            anim_dir = os.path.join(out_dir, "animations")
+            manifest_path = os.path.join(anim_dir, "manifest.json")
+            if os.path.isfile(manifest_path):
+                try:
+                    with open(manifest_path, "r", encoding="utf-8") as mf:
+                        mdata = json.load(mf)
+                    anims = mdata.get("animations")
+                    if isinstance(anims, dict):
+                        pid_low = pid.lower()
+                        drop_stems = [
+                            st for st, meta in anims.items()
+                            if isinstance(meta, dict) and str(meta.get("pack") or "").lower() == pid_low
+                        ]
+                        if drop_stems:
+                            for st in drop_stems:
+                                anims.pop(st, None)
+                                oap = os.path.join(anim_dir, f"{st}.oanim")
+                                if os.path.isfile(oap):
+                                    try:
+                                        os.remove(oap)
+                                    except OSError:
+                                        pass
+                            if isinstance(mdata.get("packs"), dict):
+                                for k in list(mdata["packs"].keys()):
+                                    if k.lower() == pid_low:
+                                        mdata["packs"].pop(k, None)
+                            mdata["totalOanimFiles"] = len(anims)
+                            mdata["clipCount"] = len(anims)
+                            tmp_m = manifest_path + ".tmp"
+                            with open(tmp_m, "w", encoding="utf-8", newline="\n") as mf:
+                                json.dump(mdata, mf, separators=(",", ":"))
+                            os.replace(tmp_m, manifest_path)
+                except Exception:
+                    pass
             mpath = installed_packs_manifest_file(mods_dir)
             if os.path.isfile(mpath):
                 kept = sorted(load_installed_packs_manifest(mods_dir) - {pid})
-                save_installed_packs_manifest(os.path.join(mods_dir, "OStimGTA"), kept)
+                save_installed_packs_manifest(out_dir, kept)
 
         # 4. Remove unpacked cache folder & cached zip if present
         cache_root = get_cache_root()
@@ -3460,27 +3688,26 @@ class OStimLauncherApp:
                     except OSError:
                         pass
 
-        # 5. Refresh UI
-        y = self.pack_canvas.yview()[0]
+        # 5. Refresh UI (scroll anchor preserved automatically by _build_pack_rows)
         self._build_pack_rows()
-        self.root.update_idletasks()
-        self.pack_canvas.yview_moveto(y)
-        self._refresh_pack_statuses()
         self._update_summary()
         self._refresh_cache_button()
         self.status_var.set(self.tr("pack_removed", name=name))
 
-    def _bake_contacts(self, out_dir: str) -> None:
+    def _bake_contacts(self, out_dir: str, only_packs: Optional[Sequence[str]] = None) -> None:
         """data/contact_tracks.bin: where hands, mouth and feet touch in every scene. Without it the game runs
         solo scenes with no hand IK at all (the hand misses the body by ~10 cm)."""
-        self._emit("log", "[Contacts] Расчёт касаний рук, рта и ног по всем сценам...")
+        if only_packs:
+            self._emit("log", f"[Contacts] Инкрементальный расчёт касаний для: {', '.join(only_packs)}...")
+        else:
+            self._emit("log", "[Contacts] Расчёт касаний рук, рта и ног по всем сценам...")
 
         def prog(done: int, total: int) -> None:
             self._emit("progress", (99.0, self.tr("contacts_progress", done=done, total=total)))
 
         try:
             bake_contacts.bake_dist(out_dir, log=lambda line: self._emit("log", line), progress=prog,
-                                    cancel=self.cancel_event)
+                                    cancel=self.cancel_event, only_packs=only_packs)
         except Exception as exc:
             self._emit("log", f"[Contacts] ОШИБКА расчёта касаний: {exc}")
         if self.cancel_event.is_set():
@@ -3502,21 +3729,25 @@ class OStimLauncherApp:
         is_info = isinstance(pk, ReferencePack)
         repos = [] if getattr(pk, "generic", False) else self._pack_repos(pk)
         parent: tk.Widget = self.pack_inner
+        outer_frame: Optional[tk.Widget] = None
         if len(repos) > 1:  # pack built from several repositories: one frame around all of them
             parent = tk.Frame(self.pack_inner, bg=row_bg, highlightthickness=1,
                               highlightbackground=self.TIER_COLORS.get(tier, BORDER))
             parent.pack(fill="x", padx=2, pady=2)
+            outer_frame = parent
         row = tk.Frame(parent, bg=row_bg, padx=8, pady=4)
         row.pack(fill="x")
+        if outer_frame is None:
+            outer_frame = row
         pid = pk.pack_id
+        row_key = f"ref:{pid}" if is_info else pid
         repo = pk.repo
         url = f"https://github.com/{repo}" if repo else getattr(pk, "page_url", "")
+        tier_col = self.TIER_COLORS.get(tier, TEXT_SECONDARY)
 
-        if not is_info and self.pack_vars.get(pid) is None:
-            self.pack_vars[pid] = tk.BooleanVar(value=pk.required)
-        cb = tk.Label(row, text="●", bg=row_bg, fg=self.TIER_COLORS.get(tier, TEXT_SECONDARY),
-                      font=("Segoe UI", 8), width=2)
-        cb.pack(side="left")
+        dot = tk.Label(row, text="●", bg=row_bg, fg=tier_col,
+                       font=("Segoe UI", 8), width=2)
+        dot.pack(side="left")
         if getattr(pk, "generic", False):  # imported packs: order = priority, movable
             order = [r.get("pack_id") for r in load_imported_packs()]
             pos = order.index(pid) if pid in order else -1
@@ -3560,20 +3791,21 @@ class OStimLauncherApp:
         lbl_meta = tk.Label(row, text=meta, bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 9), width=9, anchor="e")
         lbl_meta.pack(side="left", padx=(4, 8))
 
-        lbl_status = tk.Label(row, text="", bg=row_bg, fg=TEXT_SECONDARY, font=("Segoe UI", 8, "bold"),
-                              width=14, anchor="center")
-        # no status column: the list only shows what is there
-
         btn_zip = None  # local archives go through the importer at the top
+        # no status column: the list only shows what is there
 
         install_link = tier == 1 or (tier == 0 and getattr(pk, "tier", 2) == 1)
         if not url:  # imported from a local archive: nothing to copy, keep the column width
             spacer = self._make_btn(row, "", lambda: None, small=True)
             spacer.configure(width=26, state="disabled", bg=row_bg, relief="flat", cursor="arrow")
             spacer.pack(side="left")
-            self.pack_row_widgets[pid] = {"cb": cb, "name": lbl_name, "meta": lbl_meta, "status": lbl_status,
-                                          "btn_zip": None, "btn_git": None}
+            self.pack_row_widgets[row_key] = {
+                "frame": outer_frame, "dot": dot, "name": lbl_name,
+                "meta": lbl_meta, "btn_zip": None, "btn_git": None,
+            }
+            self._row_frames_order.append((row_key, outer_frame))
             return
+
         def git_button(owner: tk.Widget, link: str, open_lic: bool = install_link) -> tk.Button:
             low = link.lower()
             is_nexus = "nexusmods.com" in low
@@ -3588,7 +3820,8 @@ class OStimLauncherApp:
                 lbl = self.tr("btn_git_install" if open_lic else "btn_git_read")
             b = self._make_btn(
                 owner, lbl,
-                lambda u=link: self._copy_link(u), small=True, fg=COLOR_GREEN if open_lic else COLOR_CYAN,
+                lambda u=link: self._copy_link(u),
+                small=True, fg=COLOR_GREEN if open_lic else COLOR_CYAN,
             )
             b.configure(width=26)
             b.pack(side="left")
@@ -3612,9 +3845,11 @@ class OStimLauncherApp:
         else:
             btn_git = git_button(row, url)
 
-        if not is_info:
-            self.pack_row_widgets[pid] = {"cb": cb, "name": lbl_name, "meta": lbl_meta, "status": lbl_status,
-                                          "btn_zip": btn_zip, "btn_git": btn_git}
+        self.pack_row_widgets[row_key] = {
+            "frame": outer_frame, "dot": dot, "name": lbl_name,
+            "meta": lbl_meta, "btn_zip": btn_zip, "btn_git": btn_git,
+        }
+        self._row_frames_order.append((row_key, outer_frame))
 
     # -----------------------------------------------------------------------
     # Universal importer
@@ -3734,9 +3969,11 @@ class OStimLauncherApp:
             stem = self._short_name(os.path.splitext(name)[0])
             rec = self._new_record("archive", archive, stem, "gen_local_" + stem.lower())
             rec.update(archive=archive, title=os.path.splitext(name)[0])
+            if _is_direct_external_file(archive):
+                self._emit("log", f"[Local] Inspecting {name} directly (no cache copy).")
+                self._bg_finish_import(rec, archive, name)
+                return
             dest = os.path.join(self.cache_root, "packs", str(rec["folder"]))
-            if os.path.isdir(dest):
-                shutil.rmtree(dest, ignore_errors=True)
             zips_dir = os.path.join(self.cache_root, "zips")
             os.makedirs(zips_dir, exist_ok=True)
             self._ensure_download_and_extract(DownloadItem(key=str(rec["key"]), url=""), dest, name, zips_dir,
@@ -3752,7 +3989,8 @@ class OStimLauncherApp:
         if hkx == 0 and scenes == 0:   # scenes-only or animations-only repos are parts of a bigger pack
             self._emit("import_done", {"error": self.tr("imp_not_ostim", repo=name, hkx=hkx, scenes=scenes)})
             return
-        rec.update(hkx=hkx, scenes=scenes, mb=max(1, compute_dir_size(dest) // (1024 * 1024)))
+        size_b = os.path.getsize(dest) if os.path.isfile(dest) else compute_dir_size(dest)
+        rec.update(hkx=hkx, scenes=scenes, mb=max(1, size_b // (1024 * 1024)))
         self._emit("import_done", {"rec": rec})
 
     def _on_import_done(self, payload: Dict[str, object]) -> None:
@@ -3773,10 +4011,9 @@ class OStimLauncherApp:
         self.imported.add(pk.pack_id)
         if rec.get("archive"):
             self.local_archives[pk.pack_id] = str(rec["archive"])
+        self._dirty_packs.add(pk.pack_id)
         self._build_pack_rows()
-        self.pack_vars[pk.pack_id].set(True)
         self.import_var.set("")
-        self._refresh_pack_statuses()
         self._update_summary()
         self._start_install()
 
@@ -3911,7 +4148,6 @@ class OStimLauncherApp:
             self.status_var.set(self.tr("status_ready"))
         self._refresh_texts()
         self._refresh_env_indicators()
-        self._refresh_pack_statuses()
         self._refresh_cache_button()
 
     def _refresh_texts(self) -> None:
@@ -3924,9 +4160,6 @@ class OStimLauncherApp:
         self.lbl_vh_link.configure(text=self.tr("vh_download"))
         self.chk_asi.configure(text=self.tr("asi_install_cb"))
         self.lbl_sec2.configure(text=self.tr("sec_packs"))
-        self.btn_preset_base.configure(text=self.tr("preset_base"))
-        self.btn_preset_rec.configure(text=self.tr("preset_rec"))
-        self.btn_preset_all.configure(text=self.tr("preset_all"))
         self.btn_install.configure(text=self.tr("btn_install"))
         self.chk_reconvert.configure(text=self.tr("reconvert_cb"))
         self.btn_cancel.configure(text=self.tr("btn_cancel"))
@@ -3945,7 +4178,6 @@ class OStimLauncherApp:
         self._update_tab_labels()
         self._build_pack_rows()
         self._build_audio_rows()
-        self._refresh_pack_statuses()
 
         if not self.is_running and not self.status_var.get():
             self.status_var.set(self.tr("status_ready"))
@@ -3955,30 +4187,22 @@ class OStimLauncherApp:
         info = fetch_ostimgta_release(timeout=4.0)
         self._emit("gh_release", info)
 
-    def _sync_packs_from_mods_dir(self, fallback_preset: Optional[str] = None) -> None:
+    def _active_packs(self) -> List[PackInfo]:
+        """Return all active packs (OStimNG base + every user-imported pack; no per-pack checkboxes)."""
+        return [p for p in PACK_CATALOG if p.required or p.pack_id in self.imported]
+
+    def _sync_packs_from_mods_dir(self) -> None:
         mods_dir = self.mods_dir_var.get().strip()
         installed = get_installed_packs(mods_dir)
+        prev = set(self.imported)
         self.imported |= installed
-        if installed:
-            # Animation-only dependency packs (0 JSON scenes, e.g. skyrim_osex_se / dualwield)
-            # never create data/scenes/<pack_id>/ folders — never uncheck them on folder switch!
-            anim_only_imported = {
-                pk.pack_id for pk in PACK_CATALOG
-                if pk.generic and pk.scenes == 0 and pk.pack_id in self.imported
-            }
-            selected = installed | anim_only_imported | {"OStim"}
-            if self.pack_row_widgets:
-                self._build_pack_rows()
-            for pk in PACK_CATALOG:
-                self.pack_vars[pk.pack_id].set(pk.required or pk.pack_id in selected)
-            self._update_summary()
-        elif fallback_preset:
-            self._apply_preset(fallback_preset)
+        if self.pack_row_widgets and self.imported != prev:
+            self._build_pack_rows()
+        self._update_summary()
 
     def _on_mods_dir_changed(self) -> None:
         self._sync_packs_from_mods_dir()
         self._refresh_env_indicators()
-        self._refresh_pack_statuses()
         self._build_audio_rows()
 
     def _refresh_env_indicators(self) -> None:
@@ -4039,34 +4263,12 @@ class OStimLauncherApp:
         else:
             self.lbl_asi_status.configure(text=self.tr("asi_unavailable"), fg=COLOR_AMBER)
 
-    def _refresh_pack_statuses(self) -> None:
-        mods_dir = self.mods_dir_var.get().strip()
-        for pk in PACK_CATALOG:
-            w = self.pack_row_widgets.get(pk.pack_id)
-            if not w:
-                continue
-            installed = bool(mods_dir) and is_pack_installed(mods_dir, pk.pack_id)
-            w["status"].configure(text=self.tr("status_installed") if installed else "", fg=COLOR_GREEN)
-
     def _refresh_cache_button(self) -> None:
         sz = compute_dir_size(self.cache_root)
         self.btn_clear_cache.configure(text=self.tr("btn_clear_cache", size=format_size(sz)))
 
-    def _apply_preset(self, preset: str) -> None:
-        if self.is_running:
-            return
-        if preset == "base":
-            selected = {"OStim"}
-        elif preset == "recommended":
-            selected = {"OStim"}
-        else:
-            selected = {p.pack_id for p in PACK_CATALOG if not p.manual_only}
-        for pk in PACK_CATALOG:
-            self.pack_vars[pk.pack_id].set(pk.required or pk.pack_id in selected)
-        self._update_summary()
-
     def _update_summary(self) -> None:
-        sel = [p for p in PACK_CATALOG if self.pack_vars[p.pack_id].get() and (p.required or p.pack_id in self.imported)]
+        sel = self._active_packs()
         total_scenes = sum(p.scenes for p in sel)
         total_mb = sum(0 if p.pack_id in self.local_archives else p.approx_mb for p in sel)
 
@@ -4307,9 +4509,8 @@ class OStimLauncherApp:
         )
         if chosen:
             self.local_archives[pack_id] = os.path.abspath(chosen)
-            self.session_local_overrides.add(pack_id)
-            self.pack_vars[pack_id].set(True)
-            self._refresh_pack_statuses()
+            self.imported.add(pack_id)
+            self._dirty_packs.add(pack_id)
             self._update_summary()
             self._append_log(f"[Local Archive] {pack_id} -> {chosen}")
 
@@ -4354,9 +4555,6 @@ class OStimLauncherApp:
         self.chk_reconvert.configure(state=state)
         self.btn_browse.configure(state=state)
         self.btn_clear_cache.configure(state=state)
-        self.btn_preset_base.configure(state=state)
-        self.btn_preset_rec.configure(state=state)
-        self.btn_preset_all.configure(state=state)
         self.ent_mods.configure(state=state)
         self.chk_asi.configure(state=state)
         self.btn_imp_do.configure(state=state)
@@ -4386,23 +4584,27 @@ class OStimLauncherApp:
             self.mods_dir_var.set(mods_dir)
         save_last_mods_dir(mods_dir)
 
-        selected_ids = [p.pack_id for p in PACK_CATALOG
-                        if self.pack_vars[p.pack_id].get() and (p.required or p.pack_id in self.imported)]
+        selected_ids = [p.pack_id for p in self._active_packs()]
         if "OStim" not in selected_ids:
             selected_ids.insert(0, "OStim")
 
-        # If legacy packs from a previous version exist in mods/OStimGTA/data/scenes/, warn before
-        # running a full conversion that would rebuild data/scenes/ from scratch.
+        # If legacy packs from a previous version exist in mods/OStimGTA/data/scenes/, warn only when
+        # a FULL rebuild will replace data/scenes/ from scratch (incremental add preserves them!).
         reconvert = bool(self.reconvert_var.get())
         installed_known = get_installed_packs(mods_dir)
         legacy_packs = stale_packs_present(mods_dir)
+        dirty_packs = set(self._dirty_packs)
+        pending_ids = [
+            pid for pid in selected_ids
+            if pid in PACK_BY_ID and (pid not in installed_known or pid in dirty_packs)
+        ]
         will_skip_packs = (
             not reconvert
-            and not (set(selected_ids) & self.session_local_overrides)
             and len(installed_known) > 0
-            and set(selected_ids).issubset(installed_known)
+            and not pending_ids
         )
-        if legacy_packs and not will_skip_packs:
+        will_full_rebuild = reconvert or not has_base_ostim_installed(mods_dir)
+        if legacy_packs and will_full_rebuild and not will_skip_packs:
             if not messagebox.askyesno(
                 self.tr("confirm_legacy_title"),
                 self.tr("confirm_legacy_body", packs=", ".join(sorted(legacy_packs))),
@@ -4421,7 +4623,7 @@ class OStimLauncherApp:
                 mods_dir,
                 selected_ids,
                 dict(self.local_archives),
-                set(self.session_local_overrides),
+                dirty_packs,
                 bool(self.install_asi_var.get()),
                 bool(self.reconvert_var.get()),
             ),
@@ -4464,7 +4666,7 @@ class OStimLauncherApp:
                     return
                 raise FileNotFoundError(
                     f"Local archive not found for '{display_name}': {override_archive}\n"
-                    f"Uncheck or remove '{display_name}' from the pack list, or re-import it."
+                    f"Remove '{display_name}' from the pack list or re-import it."
                 )
             local_stat = os.stat(override_archive)
             if os.path.isfile(marker_path) and os.path.isdir(dest_dir):
@@ -4472,15 +4674,18 @@ class OStimLauncherApp:
                     with open(marker_path, "r", encoding="utf-8") as mf:
                         mdata = json.load(mf)
                     if (
-                        mdata.get("src_size") == local_stat.st_size
+                        mdata.get("src_path") == override_archive
+                        and mdata.get("src_size") == local_stat.st_size
                         and mdata.get("src_mtime_ns") == local_stat.st_mtime_ns
                         and any(e.name != os.path.basename(marker_path) for e in os.scandir(dest_dir))
                     ):
-                        self._emit("log", f"[Cache] {display_name} ({item.key}) already unpacked — skipping extract.")
+                        self._emit("log", f"[Cache] {display_name} (local archive) already unpacked — skipping extract.")
                         self._emit("progress", (p_end, f"Cached: {display_name}"))
                         return
                 except Exception:
                     pass
+            if os.path.isdir(dest_dir):
+                shutil.rmtree(dest_dir, ignore_errors=True)
             archive_path = override_archive
             self._emit("log", f"[Local] Using archive: {archive_path}")
         else:
@@ -4519,9 +4724,12 @@ class OStimLauncherApp:
 
         os.makedirs(dest_dir, exist_ok=True)
         marker_payload: Dict[str, object] = {"key": item.key, "ts": time.time()}
-        if local_stat is not None:
-            marker_payload["src_size"] = local_stat.st_size
-            marker_payload["src_mtime_ns"] = local_stat.st_mtime_ns
+        if override_archive is not None and local_stat is not None:
+            marker_payload.update(
+                src_path=override_archive,
+                src_size=local_stat.st_size,
+                src_mtime_ns=local_stat.st_mtime_ns,
+            )
         with open(marker_path, "w", encoding="utf-8") as mf:
             json.dump(marker_payload, mf)
         if override_archive is None and os.path.isfile(archive_path):
@@ -4547,6 +4755,16 @@ class OStimLauncherApp:
         elif self.gh_release is not None:
             rel = self.gh_release
 
+        def _cleanup_sibling_dup() -> None:
+            disabled = disable_sibling_duplicate_asi(mods_dir)
+            if disabled:
+                src_dup, bak_dup = disabled
+                self._emit(
+                    "log",
+                    f"[ASI] Отключён дубликат OStimGTA.asi ({src_dup} -> {os.path.basename(bak_dup)}), "
+                    "чтобы VISE и ViceHook не загружали 2 копии одновременно.",
+                )
+
         if rel and rel.get("asi_url"):
             gh_url = str(rel["asi_url"])
             gh_sha = str(rel.get("asi_sha256") or "").lower() or None
@@ -4554,6 +4772,7 @@ class OStimLauncherApp:
 
             if existing_hash and gh_sha and existing_hash == gh_sha:
                 self._emit("log", f"[ASI] OStimGTA.asi уже актуален (v{gh_ver}, SHA-256: {existing_hash[:16]}...)")
+                _cleanup_sibling_dup()
                 return False
 
             if local_asi and local_hash and gh_sha and local_hash == gh_sha:
@@ -4568,6 +4787,7 @@ class OStimLauncherApp:
                     raise RuntimeError(self.tr("asi_hash_mismatch"))
                 os.replace(tmp_dst, dst_asi)
                 self._emit("log", f"[ASI] Установлен OStimGTA.asi v{gh_ver} (локальный, SHA-256 проверен: {copied_hash})")
+                _cleanup_sibling_dup()
                 return True
 
             self._emit("log", f"[ASI] Скачивание OStimGTA.asi v{gh_ver} <- {gh_url}")
@@ -4593,6 +4813,7 @@ class OStimLauncherApp:
                     except OSError:
                         pass
                     self._emit("log", f"[ASI] OStimGTA.asi уже актуален (v{gh_ver}, SHA-256: {dl_hash[:16]}...)")
+                    _cleanup_sibling_dup()
                     return False
                 os.replace(tmp_dst, dst_asi)
                 self._emit(
@@ -4600,6 +4821,7 @@ class OStimLauncherApp:
                     f"[ASI] Обновлён OStimGTA.asi v{gh_ver} (GitHub) -> {dst_asi} "
                     f"({os.path.getsize(dst_asi):,} bytes, SHA-256: {dl_hash})",
                 )
+                _cleanup_sibling_dup()
                 return True
             except Exception:
                 if os.path.exists(tmp_dst):
@@ -4613,6 +4835,7 @@ class OStimLauncherApp:
         if local_asi and local_hash:
             if existing_hash == local_hash:
                 self._emit("log", f"[ASI] OStimGTA.asi уже актуален (SHA-256: {existing_hash[:16]}...)")
+                _cleanup_sibling_dup()
                 return False
             tmp_dst = dst_asi + ".tmp"
             shutil.copy2(local_asi, tmp_dst)
@@ -4629,10 +4852,12 @@ class OStimLauncherApp:
                 f"[ASI] Установлен локальный OStimGTA.asi -> {dst_asi} "
                 f"({os.path.getsize(dst_asi):,} bytes, SHA-256: {copied_hash})",
             )
+            _cleanup_sibling_dup()
             return True
 
         if existing_hash:
             self._emit("log", "[ASI] GitHub недоступен; оставлен существующий OStimGTA.asi в папке модов.")
+            _cleanup_sibling_dup()
         else:
             self._emit("log", "[ASI] Предупреждение: GitHub недоступен и локальный OStimGTA.asi не найден.")
         return False
@@ -4642,7 +4867,7 @@ class OStimLauncherApp:
         mods_dir: str,
         selected_ids: List[str],
         local_archives: Dict[str, str],
-        session_local_overrides: Set[str],
+        dirty_packs: Set[str],
         install_asi: bool,
         reconvert: bool,
     ) -> None:
@@ -4655,17 +4880,22 @@ class OStimLauncherApp:
             if install_asi:
                 asi_updated = self._install_or_update_asi(mods_dir)
 
-            # 2. Smart pack skip: preserve existing installed packs when updating ASI (including
-            #    legacy v1.5.x installs!), and auto-bake contact_tracks.bin if missing.
+            # 2. Inspect already-installed packs to decide between:
+            #    (a) Smart-skip (ASI-only update — never blocked by previously imported local packs!)
+            #    (b) Incremental add/update of ONLY pending packs (zero re-download of existing packs!)
+            #    (c) Full install / explicit reconvert (gracefully preserving installed packs whose
+            #        original local archive was deleted and cache cleared)
             installed_packs = get_installed_packs(mods_dir)
             selected_set = {pid for pid in selected_ids if pid in PACK_BY_ID}
             legacy_packs = stale_packs_present(mods_dir)
-            if (
-                not reconvert
-                and not (selected_set & session_local_overrides)
-                and len(installed_packs) > 0
-                and selected_set.issubset(installed_packs)
-            ):
+            has_base = has_base_ostim_installed(mods_dir)
+            pending_ids = [
+                pid for pid in selected_ids
+                if pid in PACK_BY_ID and (pid not in installed_packs or pid in dirty_packs)
+            ]
+
+            # Branch A: Smart-skip when nothing new/re-picked needs installing
+            if not reconvert and len(installed_packs) > 0 and not pending_ids:
                 all_kept = sorted(installed_packs | legacy_packs)
                 self._emit(
                     "log",
@@ -4676,42 +4906,12 @@ class OStimLauncherApp:
                 self._emit("done_asi_only", (asi_updated, out_dir))
                 return
 
-            if legacy_packs:
-                self._emit(
-                    "log",
-                    f"[Packs] Пересборка заменит паки предыдущей установки: {', '.join(sorted(legacy_packs))}",
-                )
-
             zips_dir = os.path.join(self.cache_root, "zips")
             base_cache = os.path.join(self.cache_root, "OStimNG")
             packs_cache = os.path.join(self.cache_root, "packs")
             os.makedirs(zips_dir, exist_ok=True)
             os.makedirs(packs_cache, exist_ok=True)
 
-            # Build download/extract queue (5% -> 45% of progress bar)
-            jobs: List[Tuple[DownloadItem, str, str, Optional[str]]] = []
-            for pid in selected_ids:
-                pk = PACK_BY_ID[pid]
-                dest = base_cache if pk.cache_folder == "__base__" else os.path.join(packs_cache, pk.cache_folder)
-                if pid in local_archives:
-                    jobs.append((pk.downloads[0], dest, pk.pack_id, local_archives[pid]))
-                else:
-                    for dl_item in pk.downloads:
-                        jobs.append((dl_item, dest, pk.pack_id, None))
-
-            total_jobs = max(1, len(jobs))
-            for idx, (dl_item, dest_dir, label, local_arc) in enumerate(jobs):
-                if self.cancel_event.is_set():
-                    raise convert_ostim.ConversionCancelled("Cancelled")
-                p0 = 5.0 + (idx / total_jobs) * 40.0
-                p1 = 5.0 + ((idx + 1) / total_jobs) * 40.0
-                self._ensure_download_and_extract(dl_item, dest_dir, label, zips_dir, p0, p1, local_arc)
-
-            ref_data = find_ostimng_data_dir(base_cache)
-            if not ref_data:
-                raise RuntimeError(f"Could not locate OStimNG data/ folder under {base_cache}")
-
-            # Run conversion (45% -> 100% of progress bar)
             stage_ranges = {
                 "bind_pose": (45.0, 47.0),
                 "discover": (47.0, 50.0),
@@ -4720,8 +4920,8 @@ class OStimLauncherApp:
                 "scenes": (85.0, 89.0),
                 "icons": (89.0, 91.0),
                 "assets": (91.0, 93.0),
-                "ext_packs": (93.0, 99.0),
-                "crosscheck": (99.0, 100.0),
+                "ext_packs": (45.0, 96.0),
+                "crosscheck": (96.0, 98.0),
                 "done": (100.0, 100.0),
             }
 
@@ -4731,18 +4931,163 @@ class OStimLauncherApp:
                 pct = s0 + frac * (s1 - s0)
                 self._emit("progress", (pct, self.tr("convert_status", msg=msg)))
 
+            def _prepare_pack_list(
+                target_ids: List[str],
+                *,
+                allow_preserve_missing_local: bool,
+            ) -> Tuple[Dict[str, str], Dict[str, str], Set[str]]:
+                """Prepare downloads/extracts for target_ids only.
+                Returns (source_path_by_pid, direct_external_files, preserved_missing_pids)."""
+                jobs: List[Tuple[DownloadItem, str, str, Optional[str]]] = []
+                source_by_pid: Dict[str, str] = {}
+                direct_ext: Dict[str, str] = {}
+                preserved_missing: Set[str] = set()
+
+                for pid in target_ids:
+                    pk = PACK_BY_ID[pid]
+                    dest = base_cache if pk.cache_folder == "__base__" else os.path.join(packs_cache, pk.cache_folder)
+                    local_arc = local_archives.get(pid)
+                    if local_arc is not None:
+                        if os.path.isfile(local_arc):
+                            if _is_direct_external_file(local_arc):
+                                self._emit(
+                                    "log",
+                                    f"[Local] {pid}: чтение файла напрямую без копирования в кэш ({os.path.basename(local_arc)})",
+                                )
+                                direct_ext[pid] = local_arc
+                                source_by_pid[pid] = local_arc
+                                continue
+                            jobs.append((pk.downloads[0], dest, pk.pack_id, local_arc))
+                            source_by_pid[pid] = dest
+                        elif os.path.isdir(dest) and any(os.scandir(dest)):
+                            self._emit(
+                                "log",
+                                f"[Cache] {pid}: исходный архив удалён/перемещён ({os.path.basename(local_arc)}); используется кэш.",
+                            )
+                            source_by_pid[pid] = dest
+                        elif allow_preserve_missing_local and pid in installed_packs:
+                            self._emit(
+                                "log",
+                                f"[WARN] {pid}: исходный архив не найден ({local_arc}) и кэш пуст — "
+                                "сохранён уже установленный пак.",
+                            )
+                            preserved_missing.add(pid)
+                        else:
+                            raise FileNotFoundError(
+                                f"Локальный архив не найден: {local_arc}\n"
+                                f"Удалите пак «{pid}» кнопкой ✕ и импортируйте его заново."
+                            )
+                    else:
+                        for dl_item in pk.downloads:
+                            jobs.append((dl_item, dest, pk.pack_id, None))
+                        source_by_pid[pid] = dest
+
+                total_jobs = max(1, len(jobs))
+                for idx, (dl_item, dest_dir, label, local_arc) in enumerate(jobs):
+                    if self.cancel_event.is_set():
+                        raise convert_ostim.ConversionCancelled("Cancelled")
+                    p0 = 5.0 + (idx / total_jobs) * 40.0
+                    p1 = 5.0 + ((idx + 1) / total_jobs) * 40.0
+                    self._ensure_download_and_extract(dl_item, dest_dir, label, zips_dir, p0, p1, local_arc)
+
+                return source_by_pid, direct_ext, preserved_missing
+
+            # Branch B: Incremental add / update (existing base OStim intact, reconvert=False)
+            if not reconvert and has_base and pending_ids:
+                kept_list = sorted((installed_packs | legacy_packs) - set(pending_ids))
+                self._emit(
+                    "log",
+                    f"[Packs] Инкрементальная установка: добавляем {', '.join(pending_ids)} "
+                    f"(существующие паки сохранены без перекачки: {', '.join(kept_list) or 'OStim'}).",
+                )
+                source_by_pid, direct_ext, _ = _prepare_pack_list(
+                    pending_ids, allow_preserve_missing_local=False
+                )
+
+                pending_external: List[Tuple[str, str]] = []
+                pending_skyrim: List[str] = []
+                for pid in pending_ids:
+                    src_p = source_by_pid[pid]
+                    if pid != "OStim" and convert_ostim.is_pure_external_pack_source(src_p):
+                        pending_external.append((pid, src_p))
+                    else:
+                        pending_skyrim.append(pid)
+
+                if not pending_skyrim:
+                    # Fast path: 100% Sims 4 WW / VaM packs -> zero GitHub downloads, zero Skyrim pipeline!
+                    result = convert_ostim.run_external_packs_incremental(
+                        out_dir=out_dir,
+                        pack_sources=pending_external,
+                        progress_cb=on_conv_progress,
+                        log_cb=lambda line: self._emit("log", line),
+                        cancel_event=self.cancel_event,
+                    )
+                else:
+                    # Incremental Skyrim OStim/SLAL (+ optional external) add:
+                    # Only download OStimNG base if OStim itself is pending OR neither cache nor bind_pose_cache.json exists.
+                    ref_data = find_ostimng_data_dir(base_cache)
+                    bind_cache_path = os.path.join(out_dir, "animations", "bind_pose_cache.json")
+                    has_bind_cache = convert_ostim.load_bind_pose_cache(bind_cache_path) is not None
+                    if ("OStim" in pending_skyrim or not has_bind_cache) and not ref_data:
+                        ostim_pk = PACK_BY_ID["OStim"]
+                        self._emit(
+                            "log",
+                            "[Cache] Требуется база OStimNG для расчёта скелета (другие установленные паки не перекачиваются)...",
+                        )
+                        for dl_item in ostim_pk.downloads:
+                            self._ensure_download_and_extract(dl_item, base_cache, "OStim", zips_dir, 40.0, 45.0, None)
+                        ref_data = find_ostimng_data_dir(base_cache)
+                        if not ref_data:
+                            raise RuntimeError(f"Could not locate OStimNG data/ folder under {base_cache}")
+
+                    result = convert_ostim.run_conversion(
+                        ref_data=ref_data,
+                        packs_dir=packs_cache,
+                        out_dir=out_dir,
+                        enabled_packs=set(pending_ids),
+                        progress_cb=on_conv_progress,
+                        log_cb=lambda line: self._emit("log", line),
+                        force=False,
+                        cancel_event=self.cancel_event,
+                        incremental=True,
+                        direct_external_files=direct_ext,
+                    )
+
+                self._bake_contacts(out_dir, only_packs=pending_ids)
+                save_installed_packs_manifest(out_dir, sorted(installed_packs | set(pending_ids)))
+                self._emit("done", (out_dir, result))
+                return
+
+            # Branch C: Full install (first-time base install) or explicit reconvert
+            if legacy_packs:
+                self._emit(
+                    "log",
+                    f"[Packs] Пересборка заменит паки предыдущей установки: {', '.join(sorted(legacy_packs))}",
+                )
+
+            _sources, direct_ext, preserved_missing = _prepare_pack_list(
+                selected_ids, allow_preserve_missing_local=True
+            )
+
+            ref_data = find_ostimng_data_dir(base_cache)
+            if not ref_data:
+                raise RuntimeError(f"Could not locate OStimNG data/ folder under {base_cache}")
+
+            build_packs = selected_set - preserved_missing
             result = convert_ostim.run_conversion(
                 ref_data=ref_data,
                 packs_dir=packs_cache,
                 out_dir=out_dir,
-                enabled_packs=selected_set,
+                enabled_packs=build_packs,
                 progress_cb=on_conv_progress,
                 log_cb=lambda line: self._emit("log", line),
                 force=reconvert,
                 cancel_event=self.cancel_event,
+                preserve_packs=preserved_missing if preserved_missing else None,
+                direct_external_files=direct_ext,
             )
             self._bake_contacts(out_dir)
-            save_installed_packs_manifest(out_dir, selected_ids)
+            save_installed_packs_manifest(out_dir, sorted(selected_set))
             self._emit("done", (out_dir, result))
 
         except convert_ostim.ConversionCancelled:
@@ -4770,24 +5115,23 @@ class OStimLauncherApp:
                     self.status_var.set(str(msg))
                 elif kind == "done_asi_only":
                     asi_updated, _out_dir = payload  # type: ignore
+                    self._dirty_packs.clear()
                     self.progress_var.set(100.0)
                     msg = self.tr("status_asi_only_done" if asi_updated else "status_asi_only_current")
                     self.status_var.set(msg)
                     self._append_log(f"[Done] {msg}")
                     self._set_controls_busy(False)
                     self._refresh_env_indicators()
-                    self._refresh_pack_statuses()
                     self._refresh_cache_button()
                 elif kind == "done":
                     out_dir, result = payload  # type: ignore
-                    self.session_local_overrides.clear()
+                    self._dirty_packs.clear()
                     self.progress_var.set(100.0)
                     scenes = int(result.get("total_playable", 0))
                     sec = float(result.get("elapsed", 0.0))
                     self.status_var.set(self.tr("status_done", scenes=scenes, sec=sec))
                     self._set_controls_busy(False)
                     self._refresh_env_indicators()
-                    self._refresh_pack_statuses()
                     self._refresh_cache_button()
                     messagebox.showinfo(
                         self.tr("done_dialog_title"),

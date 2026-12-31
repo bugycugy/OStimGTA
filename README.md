@@ -150,7 +150,7 @@ Menu navigation: Arrow keys, `Enter` — confirm, `Backspace` / `Esc` — back /
 - **Verified Redress & Manual Wardrobe Slot Hold:** Hardened post-scene and manual redress verification and kept manually toggled 1-by-1 Wardrobe slots held during active scenes without enforcement re-stripping them.
 - **Smooth Stage Crossfade & Auto-Next Navigation (Issue #12):** Added automatic Next stage progression and smoothstep crossfade blending between poses/stages.
 - **Scene Sequences Upgrades:** Added armed auto-trim recording, direct queue builder, clip progress HUD, and in-menu tooltips.
-- **Incremental Pack Installer & UX (Issue #14):** Added true incremental pack installs (direct Sims 4 WW / VaM reads without re-downloading OStimNG, incremental OCTK contact merge), installed pack badges, zero-jump anchored scroll, automatic sibling duplicate ASI cleanup, and kept imported packs intact when switching mods folders.
+- **Incremental Pack Installer & UX (Issue #14):** Added true incremental pack installs (direct Sims 4 WW / VaM reads without re-downloading OStimNG, incremental OCTK contact merge), zero-jump anchored scroll, automatic sibling duplicate ASI cleanup, and kept imported packs intact when switching mods folders.
 
 ### v5.8.0.1
 - **Gamepad Menu Selection (A / B / D-Pad) & DualSense Fix:** Switched polling priority to prefer ViceHook 0.3.3+'s getPadState() (never blocked by VH_BLOCK_PAD_NAV, merges XInput + SDL3/PlayStation pads under larp) ahead of direct XInputGetState(). Fixes Xbox controllers being able to open/scroll OStim menus while A/B/D-Pad were eaten by VH_BLOCK_PAD_NAV, and improves out-of-the-box DualSense support under larp.
@@ -164,6 +164,16 @@ Menu navigation: Arrow keys, `Enter` — confirm, `Backspace` / `Esc` — back /
 - **Manual Per-Actor Erection Override & Gamepad Quick-Align:** Added per-actor Erection override (Auto PPA / Force Erect / Force Flaccid) in Scene Characters for male actors (MxM-friendly), and VISF-style Gamepad Quick-Align while the OSD menu is closed (Settings -> Gamepad: Toggle LB+R3 by default, Hold LB, or Off).
 - **Suppress Wanted Level, 4P Saved Character Fix, Kind-3 Undress & 0.0x Excitement:** Added optional "Suppress wanted level during scenes" toggle (Settings -> General, ON by default), fixed duplicate Saved Character spawns & cleanup in 3P/4P scenes, resolved Kind-3 undress enforcement tug-of-war, and allowed 0.0x excitement multiplier.
 - **Menu Input, Installer & Linux PengVIn Docs:** Restored non-conflicting WASD movement while OStim menus are open (still suppressing phone/radar/HUD/combat), fixed Down-arrow hold auto-repeat scrolling, added data/installed_packs.json manifest in launcher.py so 0-scene animation dependency packs remain tracked when switching mods folders, and clarified Linux/PengVIn OStimGTA/ assets setup.
+
+---
+
+## External Integration API (Mod Compatibility Layer)
+
+OStimGTA ships a header-only, versioned **C ABI (`sdk/ostim_external_api.h`)** designed as an open integration standard for third-party GTA VI mods (**VISF**, **Intimacy**, **Adult Enterprise**, romance/crime/economy plugins, and companion bridges):
+
+- Zero link-time dependency (`GetProcAddress(GetModuleHandleW(L"OStimGTA.asi"), "OStimGTA_GetExternalApi")` on Windows / `dlsym` on Linux PengVIn).
+- Runtime capability negotiation (`GetCapabilities()`), scene catalog & live state queries, async event subscriptions (`scene.*`, `actor.*`, `environment.*`), and explicit **furniture & positioning anchor overrides** (`OSTIM_CAP_SCENE_ANCHOR` — world coordinates, heading, surface height, optional entity handle, and auto-detect override preserved across transitions).
+- Full specification & C++ bridge examples: [**`docs/EXTERNAL_API.md`**](docs/EXTERNAL_API.md).
 
 ---
 

@@ -1643,6 +1643,14 @@ inline bool disableMenuNavConflictActions(int padIndex = 0) {
 
     static constexpr uint32_t kDisableRelatedActions[] = {
         0x4CF871D0u, // INPUT_PHONE (DPAD_UP; matches VISE phone_comms.luau)
+        0xE31C6A41u, // INPUT_MAP (verified 1.0.2.1 RVA 0x061917E8; blocks LMB/TrueMap M map key)
+        0xD82E0BD2u, // INPUT_FRONTEND_PAUSE (verified 1.0.2.1 RVA 0x06191868)
+        0x4A903C11u, // INPUT_FRONTEND_PAUSE_ALTERNATE (verified 1.0.2.1 RVA 0x0619186C)
+        0x171910DCu, // INPUT_FRONTEND_SELECT (verified 1.0.2.1 RVA 0x061918B0)
+        0x80F28E95u, // INPUT_PLAYER_MENU (verified 1.0.2.1 RVA 0x06191430)
+        0xE2B557A3u, // INPUT_OPEN_EMOTE_WHEEL (verified 1.0.2.1 RVA 0x06191438)
+        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified 1.0.2.1 RVA 0x06191454)
+        0x580C4473u, // INPUT_HUD_SPECIAL (verified 1.0.2.1 RVA 0x061913B0)
         0xCF8A4ECAu, // INPUT_REVEAL_HUD (verified 1.0.2.1 DPAD_DOWN HUD/radar/markers reveal!)
         0x0F39B3D4u, // INPUT_SELECT_RADAR_MODE (DPAD_DOWN)
         0x548B5C3Fu, // 1.0.2.1 radar/HUD group (adjacent to INPUT_SELECT_RADAR_MODE)
@@ -1736,6 +1744,14 @@ inline bool disableAllControlActions(int padIndex = 0) {
     // CControl action hash table (0x061900E0..0x0619025C in game_scarlett_master.exe).
     static constexpr uint32_t kDisableRelatedActions[] = {
         0x4CF871D0u, // INPUT_PHONE (DPAD_UP; matches VISE phone_comms.luau)
+        0xE31C6A41u, // INPUT_MAP (verified 1.0.2.1 RVA 0x061917E8; blocks LMB/TrueMap M map key)
+        0xD82E0BD2u, // INPUT_FRONTEND_PAUSE (verified 1.0.2.1 RVA 0x06191868)
+        0x4A903C11u, // INPUT_FRONTEND_PAUSE_ALTERNATE (verified 1.0.2.1 RVA 0x0619186C)
+        0x171910DCu, // INPUT_FRONTEND_SELECT (verified 1.0.2.1 RVA 0x061918B0)
+        0x80F28E95u, // INPUT_PLAYER_MENU (verified 1.0.2.1 RVA 0x06191430)
+        0xE2B557A3u, // INPUT_OPEN_EMOTE_WHEEL (verified 1.0.2.1 RVA 0x06191438)
+        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified 1.0.2.1 RVA 0x06191454)
+        0x580C4473u, // INPUT_HUD_SPECIAL (verified 1.0.2.1 RVA 0x061913B0)
         0xCF8A4ECAu, // INPUT_REVEAL_HUD (verified 1.0.2.1 DPAD_DOWN HUD/radar/markers reveal!)
         0x0F39B3D4u, // INPUT_SELECT_RADAR_MODE (DPAD_DOWN)
         0x548B5C3Fu, // 1.0.2.1 radar/HUD group (adjacent to INPUT_SELECT_RADAR_MODE)

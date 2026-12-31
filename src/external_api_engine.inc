@@ -90,7 +90,10 @@ static std::string categoriesOf(const SceneNode& n) {
     return extapi::arrayOf(out);
 }
 
-static bool isVehicleFurniture(const std::string& t) { return t.rfind("car_", 0) == 0; }
+static bool isVehicleFurniture(const std::string& t) {
+    const std::string c = strutil::canonicalFurniture(t);
+    return c == "vehicle" || c == "car" || c.rfind("car_", 0) == 0;
+}
 
 static std::string nameOf(const SceneNode* n) { return !n ? "" : (n->displayName.empty() ? n->id : n->displayName); }
 
@@ -146,8 +149,11 @@ static std::string locationJson(const OStimThread& th) {
     return Obj().str("type", isVeh ? "vehicle" : (inter != 0 ? "interior" : "exterior"))
         .integer("interior", inter).integer("room", hasLead ? roomKey(lead) : 0u)
         .number("x", p.x).number("y", p.y).number("z", p.z)
+        .number("heading", th.anchorHeadingRad()).number("surfaceZ", f.surfaceZ)
         .str("furniture", f.type == "none" ? "" : f.type).boolean("vehicle", isVeh)
-        .str("furnitureEntity", f.entity.valid() ? hexOf(f.entity) : "").done();
+        .str("furnitureEntity", f.entity.valid() ? hexOf(f.entity) : "")
+        .boolean("externalAnchor", f.externalAnchor)
+        .boolean("overrideAutoDetect", f.overrideAutoDetect).done();
 }
 
 static const char* stateName(int g, const OStimThread& th) {
@@ -323,9 +329,17 @@ static void track(int g, ULONGLONG nowMs) {
         t.speed     = th.speedIndex();
         publishScene(g, nowMs);
         hub.emit("scene.started", ev(t).raw("scene", stateJson(g)).done());
-        if (t.furnEntity.valid())
+        if (t.furnEntity.valid() || th.furniture().externalAnchor) {
+            const auto& ff = th.furniture();
+            const Vector3 ap = th.anchorPos();
             hub.emit(isVehicleFurniture(t.furnType) ? "environment.vehicle_selected" : "environment.furniture_selected",
-                     ev(t).str("furniture", t.furnType).str("entity", hexOf(t.furnEntity)).done());
+                     ev(t).str("furniture", t.furnType == "none" ? "" : t.furnType)
+                          .str("entity", t.furnEntity.valid() ? hexOf(t.furnEntity) : "")
+                          .boolean("externalAnchor", ff.externalAnchor)
+                          .number("x", ap.x).number("y", ap.y).number("z", ap.z)
+                          .number("heading", th.anchorHeadingRad())
+                          .number("surfaceZ", ff.surfaceZ).done());
+        }
     }
 
     if (peds != t.peds) {
@@ -425,13 +439,157 @@ static void track(int g, ULONGLONG nowMs) {
 // ---- Commands --------------------------------------------------------------------------------------------------
 struct Resolved {
     std::vector<Ped> peds;
-    const SceneNode* node       = nullptr;
-    bool             hasPlayer  = false;
-    bool             slotsFixed = false;
+    const SceneNode* node                  = nullptr;
+    bool             hasPlayer             = false;
+    bool             slotsFixed            = false;
+    bool             hasAnchor             = false;
+    bool             suppressAutoFurniture = false;
+    FurnitureSpot    anchorSpot{};
     std::string      origin;
     std::string      code, message;
     bool fail(const char* c, std::string m) { code = c; message = std::move(m); return false; }
 };
+
+static bool resolveAnchor(const JsonValue& av, const Ped& leadPed, const Vector3& leadPos, Resolved& r) {
+    if (!av.isObject()) return r.fail("bad_anchor", "\"anchor\" must be a JSON object");
+
+    auto findKey = [&](const char* k) -> const JsonValue* {
+        const auto it = av.oVal.find(k);
+        return (it != av.oVal.end() && !it->second.isNull()) ? &it->second : nullptr;
+    };
+
+    bool overrideAuto = true;  // default true whenever an anchor object is supplied
+    if (const JsonValue* ov = findKey("overrideAutoDetect")) {
+        if (!ov->isBool()) return r.fail("bad_anchor", "\"anchor.overrideAutoDetect\" must be a boolean");
+        overrideAuto = ov->asBool();
+    }
+
+    std::string furnType;
+    bool hasFurnType = false;
+    if (const JsonValue* fv = findKey("furniture")) {
+        if (!fv->isString() || fv->sVal.size() > 48) {
+            return r.fail("bad_anchor", "\"anchor.furniture\" must be a short string");
+        }
+        furnType    = strutil::canonicalFurniture(fv->sVal);
+        hasFurnType = !furnType.empty();
+    }
+
+    Entity furnEntity{};
+    if (const JsonValue* ev = findKey("entity")) {
+        if (!ev->isString()) return r.fail("bad_anchor", "\"anchor.entity\" must be a 32-hex string");
+        if (!ev->sVal.empty()) {
+            if (!extapi::parseEntityHex(ev->sVal, furnEntity.a, furnEntity.b)) {
+                return r.fail("bad_anchor", "invalid \"anchor.entity\" hex handle");
+            }
+            if (!nat::doesEntityExist(furnEntity)) {
+                return r.fail("furniture_not_found", ev->sVal);
+            }
+        }
+    }
+
+    const JsonValue* xv = findKey("x");
+    const JsonValue* yv = findKey("y");
+    const JsonValue* zv = findKey("z");
+    const bool anyCoord = (xv != nullptr) || (yv != nullptr) || (zv != nullptr);
+    const bool allCoord = (xv != nullptr) && (yv != nullptr) && (zv != nullptr);
+    if (anyCoord && !allCoord) {
+        return r.fail("bad_anchor", "\"anchor\" coordinates require x, y, and z together");
+    }
+
+    Vector3 pos{};
+    bool hasPos = false;
+    if (allCoord) {
+        if (!xv->isNumber() || !yv->isNumber() || !zv->isNumber() ||
+            !std::isfinite(xv->nVal) || !std::isfinite(yv->nVal) || !std::isfinite(zv->nVal)) {
+            return r.fail("bad_anchor", "\"anchor\" x, y, z must be finite numbers");
+        }
+        pos    = {static_cast<float>(xv->nVal), static_cast<float>(yv->nVal), static_cast<float>(zv->nVal)};
+        hasPos = true;
+    } else if (furnEntity.valid()) {
+        pos    = nat::getEntityCoords(furnEntity);
+        hasPos = true;
+    }
+
+    if (hasPos) {
+        const float dx = pos.x - leadPos.x, dy = pos.y - leadPos.y, dz = pos.z - leadPos.z;
+        if (dx * dx + dy * dy + dz * dz > kMaxStartDistance * kMaxStartDistance) {
+            return r.fail("anchor_too_far", "anchor exceeds maxStartDistance from participants");
+        }
+    }
+
+    const JsonValue* hdgRadV = findKey("heading");
+    const JsonValue* hdgDegV = findKey("headingDeg");
+    bool hasHeading = false;
+    float headingRad = 0.0f;
+    if (hdgRadV) {
+        if (!hdgRadV->isNumber() || !std::isfinite(hdgRadV->nVal)) {
+            return r.fail("bad_anchor", "\"anchor.heading\" must be a finite number (radians)");
+        }
+        headingRad = static_cast<float>(hdgRadV->nVal);
+        hasHeading = true;
+    } else if (hdgDegV) {
+        if (!hdgDegV->isNumber() || !std::isfinite(hdgDegV->nVal)) {
+            return r.fail("bad_anchor", "\"anchor.headingDeg\" must be a finite number (degrees)");
+        }
+        headingRad = static_cast<float>(hdgDegV->nVal) * FurnitureScanner::kDegToRad;
+        hasHeading = true;
+    }
+
+    const JsonValue* surfZV = findKey("surfaceZ");
+    const JsonValue* surfHV = findKey("surfaceHeight");
+    bool hasExplicitSurf = false;
+    float surfaceZ = 0.0f;
+    float surfaceOffset = 0.0f;
+    if (surfZV) {
+        if (!surfZV->isNumber() || !std::isfinite(surfZV->nVal)) {
+            return r.fail("bad_anchor", "\"anchor.surfaceZ\" must be a finite number");
+        }
+        surfaceZ        = static_cast<float>(surfZV->nVal);
+        hasExplicitSurf = true;
+    } else if (surfHV) {
+        if (!surfHV->isNumber() || !std::isfinite(surfHV->nVal) || std::fabs(surfHV->nVal) > 5.0) {
+            return r.fail("bad_anchor", "\"anchor.surfaceHeight\" must be a finite offset in [-5, 5] meters");
+        }
+        surfaceOffset   = static_cast<float>(surfHV->nVal);
+        hasExplicitSurf = true;
+    }
+
+    const bool hasAnyExplicitPlacement = hasPos || hasHeading || hasFurnType || furnEntity.valid() || hasExplicitSurf;
+    r.suppressAutoFurniture = overrideAuto;
+    if (!hasAnyExplicitPlacement) {
+        // e.g. {"overrideAutoDetect": true} disables FurnitureScanner without overriding ground coords.
+        r.hasAnchor = false;
+        return true;
+    }
+
+    if (!hasPos) {
+        float gZ = leadPos.z - 0.95f;
+        nat::getGroundZAndNormal({leadPos.x, leadPos.y, leadPos.z + 0.5f}, gZ);
+        pos = {leadPos.x, leadPos.y, gZ};
+    }
+    if (!hasHeading) {
+        headingRad = furnEntity.valid() ? nat::getEntityHeading(furnEntity) : nat::getEntityHeading(leadPed);
+    }
+    if (!surfZV) {
+        surfaceZ = pos.z + surfaceOffset;
+    }
+
+    FurnitureSpot spot{};
+    spot.type                = hasFurnType ? furnType : "none";
+    spot.label               = hasFurnType ? ("External (" + furnType + ")") : "External Anchor";
+    spot.entity              = furnEntity;
+    spot.pos                 = pos;
+    spot.headingRad          = headingRad;
+    spot.surfaceZ            = surfaceZ;
+    spot.valid               = true;
+    spot.externalAnchor      = true;
+    spot.overrideAutoDetect  = overrideAuto;
+    spot.hasExplicitSurfaceZ = hasExplicitSurf;
+
+    r.anchorSpot = std::move(spot);
+    r.hasAnchor  = true;
+    return true;
+}
 
 static bool resolve(const std::string& json, Resolved& r) {
     JsonValue v;
@@ -493,6 +651,10 @@ static bool resolve(const std::string& json, Resolved& r) {
         r.peds       = slot;
         r.slotsFixed = true;
     }
+    const auto aIt = v.oVal.find("anchor");
+    if (aIt != v.oVal.end() && !aIt->second.isNull()) {
+        if (!resolveAnchor(aIt->second, r.peds[0], c, r)) return false;
+    }
     r.origin = v["origin"].asString();
     if (r.origin.empty() || r.origin.size() > 48) r.origin = "api";
     return true;
@@ -508,7 +670,9 @@ static void run(const extapi::Command& c) {
         if (!resolve(c.arg, r)) return no(r.code.c_str(), r.message);
         if (c.op == Op::Validate) return hub.complete(c, true, "", "", "");
         g_nextOrigin[0] = r.origin;
-        if (!startSceneWithPeds(r.peds, r.node, r.slotsFixed)) {
+        if (!startSceneWithPeds(r.peds, r.node, r.slotsFixed,
+                                r.hasAnchor ? &r.anchorSpot : nullptr,
+                                r.suppressAutoFurniture)) {
             g_nextOrigin[0].clear();
             return no("start_failed", g_statusBanner);
         }
@@ -566,7 +730,7 @@ static std::string infoJson() {
         for (size_t i = 1; i < g_availablePacks->size(); ++i)
             packs.push_back(Obj().str("name", (*g_availablePacks)[i].label).integer("scenes", (*g_availablePacks)[i].sceneCount).done());
     }
-    return Obj().str("plugin", "5.0.0").integer("apiVersion", OSTIM_EXTERNAL_API_VERSION)
+    return Obj().str("plugin", kOStimPluginVersion).integer("apiVersion", OSTIM_EXTERNAL_API_VERSION)
         .boolean("ready", g_engineReady && g_graph.playableSceneCount() > 0).boolean("engineReady", g_engineReady)
         .integer("scenes", static_cast<long long>(g_graph.playableSceneCount())).raw("packs", extapi::arrayOf(packs))
         .integer("maxActors", skel::kMaxActors).integer("maxBackgroundScenes", 0)
@@ -595,7 +759,7 @@ static void onLoaded() {
     g_bootTag = GetTickCount64() % 100000000ULL;
     uint64_t caps = OSTIM_CAP_READ_SCENES | OSTIM_CAP_CATALOG | OSTIM_CAP_EVENTS | OSTIM_CAP_ACTOR_STATES;
     if (g_engineReady)
-        caps |= OSTIM_CAP_START | OSTIM_CAP_STOP | OSTIM_CAP_TRANSITION | OSTIM_CAP_PAUSE;
+        caps |= OSTIM_CAP_START | OSTIM_CAP_STOP | OSTIM_CAP_TRANSITION | OSTIM_CAP_PAUSE | OSTIM_CAP_SCENE_ANCHOR;
     if (nativeExists(kNidLosEntity)) caps |= OSTIM_CAP_OBSERVERS;
     if (nativeExists(kNidRoomKey)) caps |= OSTIM_CAP_ROOMS;
     extapi::hub().setReady(caps, infoJson(), catalogJson());
