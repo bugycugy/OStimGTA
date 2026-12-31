@@ -1391,8 +1391,12 @@ public:
         if (holdMode) {
             const float crx = curve(rx);
             const float cry = curve(ry);
+            const float clx = curve(lx);
+            const float cly = curve(ly);
             if (crx != 0.0f) emitAxis(0, crx * posRate * dtSec);
             if (cry != 0.0f) emitAxis(1, cry * posRate * dtSec);
+            if (clx != 0.0f) emitAxis(3, clx * rotRate * dtSec);
+            if (!wholeScene && cly != 0.0f) emitAxis(6, cly * rotRate * dtSec);  // Pitch / Tilt Fwd
             const float trig = rt - lt;
             if (std::fabs(trig) > 0.06f) {
                 if (rbHeld) emitAxis(3, trig * rotRate * dtSec);
@@ -1433,8 +1437,8 @@ public:
         char buf[220];
         if (holdMode) {
             std::snprintf(buf, sizeof(buf),
-                          ru ? "Выравнивание (LB): %s | RS: X/Y | LT/RT: Z | RB+LT/RT: Поворот | D-L/R: Цель"
-                             : "Quick Align (LB): %s | RS: X/Y | LT/RT: Z | RB+LT/RT: Rot | D-L/R: Target",
+                          ru ? "Выравнивание (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Поворот | D-L/R: Цель"
+                             : "Quick Align (LB): %s | RS: X/Y | LT/RT: Z | LS-X / RB+LT/RT: Rot | D-L/R: Target",
                           targetNm.c_str());
         } else {
             std::snprintf(buf, sizeof(buf),

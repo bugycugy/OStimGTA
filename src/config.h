@@ -191,6 +191,7 @@ struct OStimConfig {
 
     // ---- Gamepad / Controller ----
     bool  gamepadEnabled          = true;   // Enable dynamic XInput / ViceHook controller support
+    bool  gamepadBlockGameInMenu  = true;   // Suppress game controls (incl. LB/RB via GameInput) while menu is open
     int   gamepadMenuChord        = 0;      // 0=LB+RB, 1=LB+D-Pad Down, 2=LB+View, 3=L3+R3
     float gamepadStickSensitivity = 1.0f;   // 0.25 .. 3.0 (FreeCam & POV right-stick sensitivity)
     float gamepadDeadzone         = 1.0f;   // 0.25 .. 2.0 (multiplier on XInput default stick deadzone)
@@ -867,6 +868,7 @@ struct OStimConfig {
                 else if (key == "SHOWKEYHINTS")          showKeyHints          = parseBool(val, showKeyHints);
             } else if (section == "GAMEPAD") {
                 if      (key == "GAMEPADENABLED")          gamepadEnabled          = parseBool(val, gamepadEnabled);
+                else if (key == "GAMEPADBLOCKGAMEINMENU")  gamepadBlockGameInMenu  = parseBool(val, gamepadBlockGameInMenu);
                 else if (key == "GAMEPADMENUCHORD")        gamepadMenuChord        = gamepad::parseMenuChord(val, gamepadMenuChord);
                 else if (key == "GAMEPADSTICKSENSITIVITY") gamepadStickSensitivity = parseFloat(val, gamepadStickSensitivity, 0.25f, 3.0f);
                 else if (key == "GAMEPADDEADZONE")         gamepadDeadzone         = parseFloat(val, gamepadDeadzone, 0.25f, 2.0f);
@@ -1127,6 +1129,7 @@ struct OStimConfig {
 
         f << "[Gamepad]\n";
         f << "gamepadEnabled="          << bstr(gamepadEnabled) << "\n";
+        f << "gamepadBlockGameInMenu="  << bstr(gamepadBlockGameInMenu) << "\n";
         f << "gamepadMenuChord="        << gamepad::menuChordIniToken(gamepadMenuChord)
           << " ; LB+RB | LB+DPAD_DOWN | LB+BACK | L3+R3\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(gamepadStickSensitivity, 0.25f, 3.0f));

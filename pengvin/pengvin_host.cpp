@@ -348,6 +348,7 @@ void applyCombinedBlockMask() {
     uint32_t pvMask   = g_kb_filter_block_mask.load(std::memory_order_relaxed);
     if (vh & VH_BLOCK_KEYBOARD) pvMask |= PENGVIN_BLOCK_KEYBOARD;
     if (vh & VH_BLOCK_PAD_NAV)  pvMask |= PENGVIN_BLOCK_PAD_NAV;
+    if (vh & 4u)                pvMask |= PENGVIN_BLOCK_ALL_PAD;
     h->input.block_title(h->input.ctx, pvMask);
 }
 
@@ -959,6 +960,7 @@ DWORD GetModuleFileNameW(HMODULE hMod, LPWSTR buf, DWORD cap) {
 FARPROC GetProcAddress(HMODULE hMod, LPCSTR name) {
     if (hMod == &g_vh_sentinel && name) {
         if (std::strcmp(name, "getPadState") == 0)         return reinterpret_cast<FARPROC>(&getPadState);
+        if (std::strcmp(name, "blockGameInput") == 0)      return reinterpret_cast<FARPROC>(&blockGameInput);
         if (std::strcmp(name, "gameInView") == 0)          return reinterpret_cast<FARPROC>(&gameInView);
         if (std::strcmp(name, "getHookKey") == 0)          return reinterpret_cast<FARPROC>(&getHookKey);
         if (std::strcmp(name, "setHookKey") == 0)          return reinterpret_cast<FARPROC>(&setHookKey);

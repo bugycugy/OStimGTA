@@ -5557,15 +5557,63 @@ static void tickGamepad(uint64_t nowMs) {
     if (blockFullKeyboard) {
         g_gamepad.blockViceHookInput(1u | 2u);  // VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV
         nat::disableAllControlActions(0);
+        if (gf.connected) g_gamepad.suppressGameInputMenu(250ULL);
     } else if (menuOpen || inCloseGrace) {
         // Keep keyboard movement keys (WASD, sprint, jump, driving) free while browsing OStim menus;
         // only block pad-nav (phone/radar/HUD) + conflicting combat/interact actions (or full pad if a controller is connected).
         g_gamepad.blockViceHookInput(2u);  // VH_BLOCK_PAD_NAV only (do NOT set VH_BLOCK_KEYBOARD!)
-        if (gf.connected) {
+        if (gf.connected && g_cfg.gamepadBlockGameInMenu) {
             nat::disableAllControlActions(0);
+            g_gamepad.suppressGameInputMenu(250ULL);
         } else {
             nat::disableMenuNavConflictActions(0);
         }
+    }
+
+    static bool     s_gpQuickAlignActive    = false;
+    static bool     s_wasQuickAlignActive   = false;
+    static uint64_t s_qaCloseBlockUntilMs   = 0;
+    static uint64_t s_lastGpQaMs            = 0;
+    static uint64_t s_qaHoldStartMs         = 0;
+    static bool     s_qaHoldLocked          = false;
+
+    const bool inFreeCam = g_freeCam.isActive();
+    if (!inScene || menuOpen || inFreeCam || g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignHold) {
+        s_qaHoldStartMs = 0;
+        s_qaHoldLocked  = false;
+    }
+    if (!inScene || inFreeCam || g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignToggle) {
+        s_gpQuickAlignActive = false;
+    }
+
+    bool suppressMenuChordForQa = false;
+    if (gf.connected && inScene && !menuOpen && !inFreeCam &&
+        g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignHold) {
+        const bool lbHeldNow = (gf.held & gamepad::kBtnLeftShoulder) != 0;
+        const bool rbHeldNow = (gf.held & gamepad::kBtnRightShoulder) != 0;
+        if (!lbHeldNow) {
+            s_qaHoldStartMs = 0;
+            s_qaHoldLocked  = false;
+        } else {
+            if (!rbHeldNow && s_qaHoldStartMs == 0) {
+                s_qaHoldStartMs = nowMs;
+            }
+            const bool stickOrTrig = (std::fabs(gf.lx) > 0.12f || std::fabs(gf.ly) > 0.12f ||
+                                      std::fabs(gf.rx) > 0.12f || std::fabs(gf.ry) > 0.12f ||
+                                      gf.lt > 0.10f || gf.rt > 0.10f);
+            if (!rbHeldNow && ((s_qaHoldStartMs != 0 && (nowMs - s_qaHoldStartMs) >= 160ULL) || stickOrTrig)) {
+                s_qaHoldLocked = true;
+            } else if (s_qaHoldLocked && stickOrTrig) {
+                // Keep Hold-LB lock engaged while rotating with LB + RB + LT/RT
+            }
+            suppressMenuChordForQa = s_qaHoldLocked;
+        }
+    }
+
+    if (gf.connected && gf.menuChordHeld && !suppressMenuChordForQa) {
+        // Suppress GameInput shoulder buttons while LB+RB chord is held to open/close menu
+        g_gamepad.suppressGameInputMenu(200ULL);
+        nat::disableAllControlActions(0);
     }
 
     if (!gf.connected) {
@@ -5576,25 +5624,27 @@ static void tickGamepad(uint64_t nowMs) {
     }
 
     // ---- 2. Menu Open Chord (default LB+RB; configurable in OStimGTA.ini) ----
-    if (gf.menuChordHoldFired && !inScene && !menuOpen) {
-        start1PSolo(nullptr);
-        g_viewDirty = true;
-    } else if (gf.menuChordJustPressed && (menuOpen || inScene)) {
-        const bool wasOpen = menuOpen;
-        g_ui.toggleMainMenu();
-        if (!wasOpen && g_ui.isMenuOpen()) {
-            g_needLangRefresh.store(true, std::memory_order_release);
+    if (!suppressMenuChordForQa) {
+        if (gf.menuChordHoldFired && !inScene && !menuOpen) {
+            start1PSolo(nullptr);
+            g_viewDirty = true;
+        } else if (gf.menuChordJustPressed && (menuOpen || inScene)) {
+            const bool wasOpen = menuOpen;
+            g_ui.toggleMainMenu();
+            if (!wasOpen && g_ui.isMenuOpen()) {
+                g_needLangRefresh.store(true, std::memory_order_release);
+            }
+            syncKbFilterMode();
+            g_viewDirty = true;
+            if (cam_hook::isInstalled()) {
+                cam_hook::publishGamepadAxes(false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, g_cfg.gamepadStickSensitivity);
+            }
+            return;
+        } else if (gf.menuChordTap && !inScene && !menuOpen) {
+            g_sigOpenStartMenu.store(true, std::memory_order_relaxed);
+            g_viewDirty = true;
+            return;
         }
-        syncKbFilterMode();
-        g_viewDirty = true;
-        if (cam_hook::isInstalled()) {
-            cam_hook::publishGamepadAxes(false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, g_cfg.gamepadStickSensitivity);
-        }
-        return;
-    } else if (gf.menuChordTap && !inScene && !menuOpen) {
-        g_sigOpenStartMenu.store(true, std::memory_order_relaxed);
-        g_viewDirty = true;
-        return;
     }
 
     // ---- 3. Blind scene-transition navigation while Hide-All-UI is active in-scene ----
@@ -5671,10 +5721,10 @@ static void tickGamepad(uint64_t nowMs) {
     }
 
     // ---- 5. Active Scene Controls (STRICTLY when menu is CLOSED) ----
-    static bool     s_gpQuickAlignActive = false;
-    static uint64_t s_lastGpQaMs         = 0;
     if (!inScene) {
         s_gpQuickAlignActive = false;
+        s_wasQuickAlignActive = false;
+        s_qaCloseBlockUntilMs = 0;
         if (cam_hook::isInstalled()) {
             cam_hook::publishGamepadAxes(false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, g_cfg.gamepadStickSensitivity);
         }
@@ -5684,17 +5734,17 @@ static void tickGamepad(uint64_t nowMs) {
     // Deliberate End Scene: LB+B chord OR View/Back hold >= 0.8s
     if (gf.endSceneChordPressed || gf.backHoldFired) {
         s_gpQuickAlignActive = false;
+        s_wasQuickAlignActive = false;
+        s_qaHoldStartMs = 0;
+        s_qaHoldLocked  = false;
+        s_qaCloseBlockUntilMs = nowMs + 150ULL;
         g_ui.pushCommand({ui::UiCommandType::END_SCENE});
         g_viewDirty = true;
         return;
     }
 
-    const bool inFreeCam = g_freeCam.isActive();
-
     // ---- 5a. VISF-Style Quick-Alignment while OSD menu is closed ----
-    if (inFreeCam || g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignToggle) {
-        s_gpQuickAlignActive = false;
-    }
+    bool qaActiveThisTick = false;
     if (!inFreeCam && g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignOff) {
         const float qaDtSec = (s_lastGpQaMs > 0 && nowMs > s_lastGpQaMs && (nowMs - s_lastGpQaMs) < 250ULL)
                                   ? (static_cast<float>(nowMs - s_lastGpQaMs) * 0.001f)
@@ -5704,18 +5754,43 @@ static void tickGamepad(uint64_t nowMs) {
         if (g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignToggle) {
             if (gf.quickAlignChordPressed) {
                 s_gpQuickAlignActive = !s_gpQuickAlignActive;
+                logf("Quick Align Toggle: %s", s_gpQuickAlignActive ? "ON" : "OFF");
                 const bool ru = (i18n::getLang() == i18n::Lang::RU);
                 if (!s_gpQuickAlignActive) {
+                    s_wasQuickAlignActive = false;
+                    s_qaCloseBlockUntilMs = nowMs + 150ULL;
                     setBanner(ru ? "Быстрое выравнивание выкл." : "Quick Align OFF", 1600ULL, false);
+                    g_gamepad.blockViceHookInput(2u);
+                    nat::disableAllControlActions(0);
+                    g_gamepad.suppressGameInputQuickAlign(200ULL);
+                    return;
+                } else {
+                    setBanner(ru ? "Быстрое выравнивание ВКЛ. | LS: X/Y | LT/RT: Z | RS: Поворот | LB+R3/B: Выход"
+                                 : "Quick Align ON | LS: X/Y | LT/RT: Z | RS: Rot | LB+R3/B: Exit",
+                              1600ULL, false);
+                    g_gamepad.blockViceHookInput(2u);
+                    nat::disableAllControlActions(0);
+                    g_gamepad.suppressGameInputQuickAlign(200ULL);
                 }
             } else if (s_gpQuickAlignActive && (gf.justPressed & gamepad::kBtnB)) {
                 s_gpQuickAlignActive = false;
+                s_wasQuickAlignActive = false;
+                s_qaCloseBlockUntilMs = nowMs + 150ULL;
+                logf("Quick Align Toggle: OFF (B)");
                 const bool ru = (i18n::getLang() == i18n::Lang::RU);
                 setBanner(ru ? "Быстрое выравнивание выкл." : "Quick Align OFF", 1600ULL, false);
+                g_gamepad.blockViceHookInput(2u);
+                nat::disableAllControlActions(0);
+                g_gamepad.suppressGameInputQuickAlign(150ULL);
                 return;
             }
             if (s_gpQuickAlignActive) {
+                qaActiveThisTick      = true;
+                s_wasQuickAlignActive = true;
+                s_qaCloseBlockUntilMs = 0;
                 g_gamepad.blockViceHookInput(2u);
+                nat::disableAllControlActions(0);
+                g_gamepad.suppressGameInputQuickAlign(200ULL);
                 std::string status;
                 const bool rbHeld = (gf.held & gamepad::kBtnRightShoulder) != 0;
                 const bool dL = (gf.justPressed & gamepad::kBtnDpadLeft) != 0;
@@ -5737,8 +5812,13 @@ static void tickGamepad(uint64_t nowMs) {
             }
         } else if (g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignHold) {
             const bool lbHeld = (gf.held & gamepad::kBtnLeftShoulder) != 0;
-            if (lbHeld && !gf.menuChordHeld) {
+            if (lbHeld && (!gf.menuChordHeld || suppressMenuChordForQa)) {
+                qaActiveThisTick      = true;
+                s_wasQuickAlignActive = true;
+                s_qaCloseBlockUntilMs = 0;
                 g_gamepad.blockViceHookInput(2u);
+                nat::disableAllControlActions(0);
+                g_gamepad.suppressGameInputQuickAlign(150ULL);
                 std::string status;
                 const bool rbHeld = (gf.held & gamepad::kBtnRightShoulder) != 0;
                 const bool dL = (gf.justPressed & gamepad::kBtnDpadLeft) != 0;
@@ -5755,6 +5835,15 @@ static void tickGamepad(uint64_t nowMs) {
                 return;
             }
         }
+    }
+    if (!qaActiveThisTick && s_wasQuickAlignActive) {
+        s_wasQuickAlignActive = false;
+        s_qaCloseBlockUntilMs = nowMs + 150ULL;
+    }
+    if (!qaActiveThisTick && s_qaCloseBlockUntilMs != 0 && nowMs < s_qaCloseBlockUntilMs) {
+        g_gamepad.blockViceHookInput(2u);
+        nat::disableAllControlActions(0);
+        g_gamepad.suppressGameInputQuickAlign(150ULL);
     }
 
     // Speed Down / Up (or frame step in frozen PhotoMode)

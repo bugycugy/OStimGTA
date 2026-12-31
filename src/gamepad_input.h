@@ -12,7 +12,7 @@
 //     detection (with single-button suppression), and accelerated UI auto-repeat.
 #pragma once
 
-#if !defined(OSTIM_GAMEPAD_TEST_ONLY) && !defined(OSTIM_PENGVIN)
+#if !defined(OSTIM_GAMEPAD_TEST_ONLY)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -20,6 +20,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#if !defined(OSTIM_PENGVIN)
+#include <mmsystem.h>
+#endif
 #endif
 
 #include <algorithm>
@@ -428,6 +431,132 @@ inline float applyTriggerDeadzone(uint8_t rawTrigger, int threshold = kTriggerTh
 }
 
 // ============================================================================
+//  Physical Sony DualSense / DualShock 4 (winmm HID) Translation & Pad Merging
+// ============================================================================
+// Uses standard Windows Multimedia Joystick API (winmm.dll: joyGetDevCapsW /
+// joyGetPosEx) filtered strictly to physical Sony PlayStation VID 0x054C pads.
+// Never reads virtual in-process GameInput keyboard-to-pad devices and avoids
+// RawInput/WM_INPUT/hook APIs completely.
+inline bool isSonyPlayStationPad(uint16_t vid, uint16_t pid) {
+    if (vid != 0x054Cu) return false;
+    switch (pid) {
+        case 0x05C4u:  // DualShock 4 v1 (CUH-ZCT1)
+        case 0x09CCu:  // DualShock 4 v2 (CUH-ZCT2)
+        case 0x0BA0u:  // DualShock 4 USB Wireless Adaptor
+        case 0x0CE6u:  // DualSense (PS5)
+        case 0x0DF2u:  // DualSense Edge (PS5)
+            return true;
+        default:
+            return false;
+    }
+}
+
+struct RawWinmmJoyCaps {
+    uint32_t xMin   = 0;
+    uint32_t xMax   = 65535;
+    uint32_t yMin   = 0;
+    uint32_t yMax   = 65535;
+    uint32_t zMin   = 0;
+    uint32_t zMax   = 65535;
+    uint32_t rMin   = 0;
+    uint32_t rMax   = 65535;
+    uint32_t uMin   = 0;
+    uint32_t uMax   = 65535;
+    uint32_t vMin   = 0;
+    uint32_t vMax   = 65535;
+    bool     hasZ   = true;
+    bool     hasR   = true;
+    bool     hasU   = true;
+    bool     hasV   = true;
+    bool     hasPov = true;
+};
+
+struct RawWinmmJoyState {
+    uint32_t xPos    = 32768;
+    uint32_t yPos    = 32768;
+    uint32_t zPos    = 32768;
+    uint32_t rPos    = 32768;
+    uint32_t uPos    = 0;
+    uint32_t vPos    = 0;
+    uint32_t buttons = 0;
+    uint32_t pov     = 65535;  // JOY_POVCENTERED
+};
+
+inline PadGamepad translateSonyWinmmState(const RawWinmmJoyState& st,
+                                          const RawWinmmJoyCaps& caps = RawWinmmJoyCaps{}) {
+    PadGamepad out{};
+    uint16_t btns = 0;
+    const uint32_t b = st.buttons;
+    if (b & 0x0001u) btns |= kBtnX;              // Square
+    if (b & 0x0002u) btns |= kBtnA;              // Cross
+    if (b & 0x0004u) btns |= kBtnB;              // Circle
+    if (b & 0x0008u) btns |= kBtnY;              // Triangle
+    if (b & 0x0010u) btns |= kBtnLeftShoulder;   // L1
+    if (b & 0x0020u) btns |= kBtnRightShoulder;  // R1
+    if (b & 0x0100u) btns |= kBtnBack;           // Share / Create
+    if (b & 0x0200u) btns |= kBtnStart;          // Options
+    if (b & 0x0400u) btns |= kBtnLeftThumb;      // L3
+    if (b & 0x0800u) btns |= kBtnRightThumb;     // R3
+
+    // 8-way POV Hat Switch (hundredths of a degree: 0=Up, 9000=Right, 18000=Down, 27000=Left)
+    if (caps.hasPov && st.pov < 36000u) {
+        if (st.pov <= 6750u || st.pov >= 29250u) btns |= kBtnDpadUp;
+        if (st.pov >= 2250u && st.pov <= 15750u) btns |= kBtnDpadRight;
+        if (st.pov >= 11250u && st.pov <= 24750u) btns |= kBtnDpadDown;
+        if (st.pov >= 20250u && st.pov <= 33750u) btns |= kBtnDpadLeft;
+    }
+    out.buttons = btns;
+
+    auto normStick = [](uint32_t val, uint32_t lo, uint32_t hi, bool invert) -> int16_t {
+        if (hi <= lo) return 0;
+        const uint32_t c = std::clamp(val, lo, hi);
+        const double   t = static_cast<double>(c - lo) / static_cast<double>(hi - lo);
+        double         s = t * 2.0 - 1.0;
+        if (invert) s = -s;
+        return static_cast<int16_t>(std::lround(std::clamp(s, -1.0, 1.0) * 32767.0));
+    };
+    auto normTrig = [](uint32_t val, uint32_t lo, uint32_t hi) -> uint8_t {
+        if (hi <= lo) return 0;
+        const uint32_t c = std::clamp(val, lo, hi);
+        const double   t = static_cast<double>(c - lo) / static_cast<double>(hi - lo);
+        return static_cast<uint8_t>(std::lround(std::clamp(t, 0.0, 1.0) * 255.0));
+    };
+
+    // Windows HID->winmm Sony layout: X=LX, Y=LY(inv), Z=RX, R(Rz)=RY(inv), U(Rx)=L2, V(Ry)=R2
+    out.thumbLX      = normStick(st.xPos, caps.xMin, caps.xMax, false);
+    out.thumbLY      = normStick(st.yPos, caps.yMin, caps.yMax, true);
+    out.thumbRX      = caps.hasZ ? normStick(st.zPos, caps.zMin, caps.zMax, false) : 0;
+    out.thumbRY      = caps.hasR ? normStick(st.rPos, caps.rMin, caps.rMax, true) : 0;
+    out.leftTrigger  = caps.hasU ? normTrig(st.uPos, caps.uMin, caps.uMax) : 0;
+    out.rightTrigger = caps.hasV ? normTrig(st.vPos, caps.vMin, caps.vMax) : 0;
+
+    // Digital L2/R2 fallback (bits 6 & 7) when basic Bluetooth HID omits analog U/V axes
+    if ((b & 0x0040u) && out.leftTrigger <= kTriggerThreshold)  out.leftTrigger  = 255u;
+    if ((b & 0x0080u) && out.rightTrigger <= kTriggerThreshold) out.rightTrigger = 255u;
+    return out;
+}
+
+inline bool hasNonZeroPadInput(const PadGamepad& g) {
+    return g.buttons != 0u ||
+           g.leftTrigger > kTriggerThreshold ||
+           g.rightTrigger > kTriggerThreshold ||
+           std::abs(static_cast<int>(g.thumbLX)) > kLeftThumbDeadzone / 2 ||
+           std::abs(static_cast<int>(g.thumbLY)) > kLeftThumbDeadzone / 2 ||
+           std::abs(static_cast<int>(g.thumbRX)) > kRightThumbDeadzone / 2 ||
+           std::abs(static_cast<int>(g.thumbRY)) > kRightThumbDeadzone / 2;
+}
+
+inline void mergePadGamepad(PadGamepad& dst, const PadGamepad& src) {
+    dst.buttons      = static_cast<uint16_t>(dst.buttons | src.buttons);
+    dst.leftTrigger  = std::max(dst.leftTrigger, src.leftTrigger);
+    dst.rightTrigger = std::max(dst.rightTrigger, src.rightTrigger);
+    if (std::abs(static_cast<int>(src.thumbLX)) > std::abs(static_cast<int>(dst.thumbLX))) dst.thumbLX = src.thumbLX;
+    if (std::abs(static_cast<int>(src.thumbLY)) > std::abs(static_cast<int>(dst.thumbLY))) dst.thumbLY = src.thumbLY;
+    if (std::abs(static_cast<int>(src.thumbRX)) > std::abs(static_cast<int>(dst.thumbRX))) dst.thumbRX = src.thumbRX;
+    if (std::abs(static_cast<int>(src.thumbRY)) > std::abs(static_cast<int>(dst.thumbRY))) dst.thumbRY = src.thumbRY;
+}
+
+// ============================================================================
 //  Analog Axes Passed to FreeCam & CamPerFrameHook
 // ============================================================================
 struct GamepadCamAxes {
@@ -732,6 +861,21 @@ public:
                           injectPath_.empty() ? "" : injectPath_.c_str());
             logCb_(buf);
         }
+#elif defined(OSTIM_PENGVIN) && !defined(OSTIM_GAMEPAD_TEST_ONLY)
+        HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+        if (vh) {
+            vhGetPadState_    = reinterpret_cast<VhGetPadStateFn>(GetProcAddress(vh, "getPadState"));
+            vhBlockGameInput_ = reinterpret_cast<VhBlockGameInputFn>(GetProcAddress(vh, "blockGameInput"));
+        }
+        if (logCb_) {
+            char buf[256];
+            std::snprintf(buf, sizeof(buf),
+                          "Gamepad init: pengvin vhPad=%d vhBlock=%d inject='%s'",
+                          vhGetPadState_ ? 1 : 0,
+                          vhBlockGameInput_ ? 1 : 0,
+                          injectPath_.empty() ? "" : injectPath_.c_str());
+            logCb_(buf);
+        }
 #endif
         return (xinputGetState_ != nullptr) || (vhGetPadState_ != nullptr) || !injectPath_.empty();
     }
@@ -742,6 +886,10 @@ public:
             FreeLibrary(xinputMod_);
             xinputMod_ = nullptr;
         }
+        winmmJoyId_      = -1;
+        winmmPid_        = 0;
+        winmmNextScanMs_ = 0;
+        winmmLogged_     = false;
 #endif
         xinputGetState_   = nullptr;
         vhGetPadState_    = nullptr;
@@ -771,11 +919,12 @@ public:
         }
     }
 
-    // Calls ViceHook's blockGameInput(mask) if available (1 = VH_BLOCK_KEYBOARD, 2 = VH_BLOCK_PAD_NAV).
+    // Calls ViceHook's blockGameInput(mask) if available (1 = VH_BLOCK_KEYBOARD, 2 = VH_BLOCK_PAD_NAV, 4 = PengVIn ALL_PAD).
     void blockViceHookInput(uint32_t mask) const {
-#if !defined(OSTIM_GAMEPAD_TEST_ONLY) && !defined(OSTIM_PENGVIN)
+#if !defined(OSTIM_GAMEPAD_TEST_ONLY)
         if (vhBlockGameInput_ && mask != 0u) {
             vhBlockGameInput_(mask);
+            if (mask & 2u) vhPadBlockThisTick_ = true;
         }
 #else
         (void)mask;
@@ -785,6 +934,32 @@ public:
     // Calls ViceHook's blockGameInput(VH_BLOCK_PAD_NAV) if available.
     void blockViceHookPadNav() const {
         blockViceHookInput(2u);  // VH_BLOCK_PAD_NAV
+    }
+
+    // ---- Low-level Xbox GameInput Reading Filter (reloads safely, chains cleanly over Kerosene) ----
+    // Strips face, D-pad, shoulder (LB/RB), and thumbstick-click buttons + zeros triggers/sticks in
+    // IGameInputReading::GetGamepadState (vtable slot 22) so LB/RB never draw/holster weapons or rotate
+    // the camera while OStim menu or Quick Align is active.
+    static constexpr uint32_t kGiBtnMenuMask    = 0x00003FFCu;  // A/B/X/Y + D-pad + LB/RB + L3/R3
+    static constexpr uint32_t kGiKeepMenuOpen   = ~kGiBtnMenuMask;
+    static constexpr uint32_t kGiKeepQuickAlign = ~kGiBtnMenuMask;
+
+    void suppressGameInputMenu(uint64_t durationMs) {
+#if defined(OSTIM_PENGVIN) && !defined(OSTIM_GAMEPAD_TEST_ONLY)
+        (void)durationMs;
+        blockViceHookInput(2u | 4u);  // PENGVIN_BLOCK_PAD_NAV | PENGVIN_BLOCK_ALL_PAD
+#else
+        giSuppress(kGiKeepMenuOpen, durationMs, /*zeroTrigLStick=*/true, /*zeroRStick=*/true);
+#endif
+    }
+
+    void suppressGameInputQuickAlign(uint64_t durationMs) {
+#if defined(OSTIM_PENGVIN) && !defined(OSTIM_GAMEPAD_TEST_ONLY)
+        (void)durationMs;
+        blockViceHookInput(2u | 4u);  // PENGVIN_BLOCK_PAD_NAV | PENGVIN_BLOCK_ALL_PAD
+#else
+        giSuppress(kGiKeepQuickAlign, durationMs, /*zeroTrigLStick=*/true, /*zeroRStick=*/true);
+#endif
     }
 
     // ---- In-Process Synthetic Injection API (unit tests & programmatic control) ----
@@ -810,6 +985,8 @@ public:
     GamepadFrame poll(uint64_t nowMs, bool enabled, int menuChord,
                       float deadzoneScale = 1.0f, bool invertY = false,
                       int endSceneBind = kEndLbBOrBackHold) {
+        vhPadBlockActive_   = vhPadBlockThisTick_;
+        vhPadBlockThisTick_ = false;
         if (!enabled) {
             if (connected_ || prevButtons_ != 0) resetState();
             return GamepadFrame{};
@@ -1022,35 +1199,65 @@ private:
 
     bool pollHardware(PadGamepad& outGp) {
 #if !defined(OSTIM_GAMEPAD_TEST_ONLY) && !defined(OSTIM_PENGVIN)
-        // 1. Prefer ViceHook 0.3.3+ merged pad (XInput + SDL3/PlayStation pads under larp).
-        //    CRITICAL: getPadState() is NEVER blocked by blockGameInput(VH_BLOCK_PAD_NAV),
-        //    whereas calling XInputGetState() directly while VH_BLOCK_PAD_NAV is active gets
-        //    A, B, and D-Pad stripped by ViceHook's own XInput hook (leaving only Left Stick
-        //    and LB+RB working in OStim menus).
+        PadGamepad merged{};
+        bool connected = false;
+
+        // 1. ViceHook 0.3.3+ merged pad (XInput + SDL3/PlayStation pads under larp).
+        //    CRITICAL: getPadState() is NEVER blocked by blockGameInput(VH_BLOCK_PAD_NAV).
+        if (vhGetPadState_) {
+            PadGamepad vh{};
+            if (vhGetPadState_(&vh) != 0) {
+                connected = true;
+                mergePadGamepad(merged, vh);
+            }
+        }
+
+        // 2. Physical Sony DualSense / DualShock 4 via standard winmm joystick API (VID 0x054C).
+        //    Fixes native PS5/PS4 pads on VISE 1.2.2 where compat getPadState() returns all-zeros,
+        //    while NEVER reading VODKA/LARP's virtual keyboard-to-GameInput gamepad.
+        PadGamepad sony{};
+        if (pollPhysicalSonyWinmm(sony)) {
+            connected = true;
+            mergePadGamepad(merged, sony);
+        }
+
+        // 3. Fallback: Dynamic XInput (VISE / older ViceHook <= 0.3.2, or when vhPad returned all-zero
+        //    while ViceHook's XInput blocker is NOT active).
+        if (xinputGetState_ && (!connected || (!hasNonZeroPadInput(merged) && !vhPadBlockActive_))) {
+            PadState st{};
+            bool gotXi = false;
+            if (activeUser_ >= 0 && activeUser_ < 4) {
+                if (xinputGetState_(static_cast<uint32_t>(activeUser_), &st) == 0u) {
+                    gotXi = true;
+                } else {
+                    activeUser_ = -1;
+                }
+            }
+            if (!gotXi) {
+                for (uint32_t i = 0; i < 4; ++i) {
+                    if (xinputGetState_(i, &st) == 0u) {
+                        activeUser_ = static_cast<int>(i);
+                        gotXi       = true;
+                        break;
+                    }
+                }
+            }
+            if (gotXi) {
+                connected = true;
+                mergePadGamepad(merged, st.gamepad);
+            }
+        }
+
+        if (connected) {
+            outGp = merged;
+            return true;
+        }
+#elif defined(OSTIM_PENGVIN) && !defined(OSTIM_GAMEPAD_TEST_ONLY)
         if (vhGetPadState_) {
             PadGamepad vh{};
             if (vhGetPadState_(&vh) != 0) {
                 outGp = vh;
                 return true;
-            }
-        }
-
-        // 2. Fallback: Dynamic XInput (VISE / older ViceHook <= 0.3.2 without getPadState)
-        if (xinputGetState_) {
-            PadState st{};
-            if (activeUser_ >= 0 && activeUser_ < 4) {
-                if (xinputGetState_(static_cast<uint32_t>(activeUser_), &st) == 0u) {
-                    outGp = st.gamepad;
-                    return true;
-                }
-                activeUser_ = -1;
-            }
-            for (uint32_t i = 0; i < 4; ++i) {
-                if (xinputGetState_(i, &st) == 0u) {
-                    activeUser_ = static_cast<int>(i);
-                    outGp       = st.gamepad;
-                    return true;
-                }
             }
         }
 #else
@@ -1114,21 +1321,395 @@ private:
     }
 
 #if !defined(OSTIM_GAMEPAD_TEST_ONLY) && !defined(OSTIM_PENGVIN)
+    // Persistent, reload-safe IGameInputReading::GetGamepadState (slot 22) stub ("OSTM").
+    // Reuses the exact verified x64 byte sequence from Kerosene (pads.cpp) minus trigger injection,
+    // keeping a 100% reload-safe stub in executable memory (never unpatched or freed).
+    struct GiStubData {
+        void*              orig;       // +0
+        volatile ULONGLONG untilBtn;   // +8
+        void*              nowFn;      // +16 GetTickCount64
+        volatile uint32_t  keepMask;   // +24
+        uint32_t           magic;      // +28 0x4D54534F ("OSTM")
+        volatile ULONGLONG untilZeroL; // +32 zero triggers + left stick (+4..+16)
+        volatile ULONGLONG untilZeroR; // +40 zero right stick (+20..+24)
+    };
+    static_assert(offsetof(GiStubData, orig) == 0 && offsetof(GiStubData, untilBtn) == 8 &&
+                  offsetof(GiStubData, nowFn) == 16 && offsetof(GiStubData, keepMask) == 24 &&
+                  offsetof(GiStubData, magic) == 28 && offsetof(GiStubData, untilZeroL) == 32 &&
+                  offsetof(GiStubData, untilZeroR) == 40,
+                  "GiStubData offsets must match x64 stub");
+    static constexpr uint32_t kGiStubMagic        = 0x4D54534Fu;  // "OSTM"
+    static constexpr uint32_t kGiKindGamepad      = 0x40000u;
+    static constexpr int      kGiSlotGamepadState = 22;
+
+    static bool giReadable(const void* p, size_t n) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (!p || !VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return false;
+        if (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) return false;
+        return static_cast<const uint8_t*>(p) + n <= static_cast<const uint8_t*>(mbi.BaseAddress) + mbi.RegionSize;
+    }
+
+    static GiStubData* giFindOwnStub(void* code) {
+        // Check header bytes + imm64 data pointer magic
+        static constexpr uint8_t kHead[11] = {
+            0x56, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xD6, 0x49, 0xBA
+        };
+        if (!giReadable(code, 114)) return nullptr;
+        const uint8_t* c = static_cast<const uint8_t*>(code);
+        if (std::memcmp(c, kHead, sizeof(kHead)) != 0) return nullptr;
+        void* d = nullptr;
+        std::memcpy(&d, c + 11, sizeof(d));
+        if (!giReadable(d, sizeof(GiStubData))) return nullptr;
+        auto* sd = static_cast<GiStubData*>(d);
+        return (sd->magic == kGiStubMagic) ? sd : nullptr;
+    }
+
+    using GiCreateFn  = HRESULT(WINAPI*)(void** out);
+    using GiCurrentFn = HRESULT(WINAPI*)(void* self, uint32_t kind, void* device, void** out);
+    using GiReleaseFn = ULONG(WINAPI*)(void* self);
+
+    static GiCreateFn giFindCreateInImports(uint8_t* base) {
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return nullptr;
+        const DWORD imgSz = nt->OptionalHeader.SizeOfImage;
+        const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+        if (dir.VirtualAddress && dir.VirtualAddress < imgSz) {
+            for (auto* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress); d->Name; ++d) {
+                if (d->Name >= imgSz) break;
+                if (_stricmp(reinterpret_cast<const char*>(base + d->Name), "gameinput.dll") != 0) continue;
+                auto* names = d->OriginalFirstThunk ? reinterpret_cast<IMAGE_THUNK_DATA64*>(base + d->OriginalFirstThunk) : nullptr;
+                auto* iat   = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + d->FirstThunk);
+                for (size_t i = 0; iat[i].u1.Function; ++i) {
+                    bool match = !names;
+                    if (names) {
+                        if (IMAGE_SNAP_BY_ORDINAL64(names[i].u1.Ordinal)) {
+                            match = IMAGE_ORDINAL64(names[i].u1.Ordinal) == 1;
+                        } else {
+                            const auto* ibn = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + names[i].u1.AddressOfData);
+                            match = std::strcmp(reinterpret_cast<const char*>(ibn->Name), "GameInputCreate") == 0;
+                        }
+                    }
+                    if (match) return reinterpret_cast<GiCreateFn>(iat[i].u1.Function);
+                }
+                return nullptr;
+            }
+        }
+        // Fallback when loader repoints import dir at empty sentinel (matches Larp / VISE / Kerosene)
+        const auto* sec = IMAGE_FIRST_SECTION(nt);
+        static const char kName[] = "GameInput.dll";
+        for (WORD si = 0; si < nt->FileHeader.NumberOfSections; ++si) {
+            const DWORD ch = sec[si].Characteristics;
+            if ((ch & IMAGE_SCN_MEM_EXECUTE) || !(ch & IMAGE_SCN_MEM_READ) || sec[si].VirtualAddress >= imgSz) continue;
+            uint8_t* lo = base + sec[si].VirtualAddress;
+            const size_t len = std::min<size_t>(sec[si].Misc.VirtualSize, imgSz - sec[si].VirtualAddress);
+            if (!giReadable(lo, len)) continue;
+            for (size_t i = 0; i + sizeof(kName) <= len; ++i) {
+                if (lo[i] != 'G' || std::memcmp(lo + i, kName, sizeof(kName)) != 0) continue;
+                const DWORD nameRva = static_cast<DWORD>(lo + i - base);
+                for (size_t j = 12; j + 8 <= len; j += 4) {
+                    DWORD v = 0;
+                    std::memcpy(&v, lo + j, 4);
+                    if (v != nameRva) continue;
+                    IMAGE_IMPORT_DESCRIPTOR d{};
+                    std::memcpy(&d, lo + j - 12, sizeof(d));
+                    if (!d.FirstThunk || d.FirstThunk >= imgSz) continue;
+                    const auto* iat = reinterpret_cast<const IMAGE_THUNK_DATA64*>(base + d.FirstThunk);
+                    const uintptr_t fn = static_cast<uintptr_t>(iat[0].u1.Function);
+                    const uintptr_t b  = reinterpret_cast<uintptr_t>(base);
+                    if (fn && (fn < b || fn >= b + imgSz) && !(fn >> 63)) {
+                        return reinterpret_cast<GiCreateFn>(fn);
+                    }
+                    return nullptr;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    static bool giInstallStubOnReading(void* reading, std::vector<GiStubData*>& outStubs) {
+        void** vt = *static_cast<void***>(reading);
+        if (!vt || !giReadable(vt, (kGiSlotGamepadState + 1) * sizeof(void*))) return false;
+        void* cur = vt[kGiSlotGamepadState];
+        if (GiStubData* existing = giFindOwnStub(cur)) {
+            for (GiStubData* s : outStubs) {
+                if (s == existing) return true;
+            }
+            outStubs.push_back(existing);
+            return true;
+        }
+        auto* sd = static_cast<GiStubData*>(VirtualAlloc(nullptr, sizeof(GiStubData), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        if (!sd) return false;
+        sd->orig       = cur;
+        sd->untilBtn   = 0;
+        sd->nowFn      = reinterpret_cast<void*>(&GetTickCount64);
+        sd->keepMask   = 0xFFFFFFFFu;
+        sd->magic      = kGiStubMagic;
+        sd->untilZeroL = 0;
+        sd->untilZeroR = 0;
+
+        // Verified 114-byte x64 stub:
+        //  [0]     56                       push rsi
+        //  [1]     53                       push rbx
+        //  [2]     48 83 EC 28              sub rsp, 0x28
+        //  [6]     48 89 D6                 mov rsi, rdx
+        //  [9]     49 BA <sd>               mov r10, sd              (imm64 @ 11)
+        //  [19]    41 FF 12                 call [r10]               (orig)
+        //  [22]    89 C3                    mov ebx, eax
+        //  [24]    84 DB                    test bl, bl
+        //  [26]    74 4C                    je done (+104 -> 104-28=76=0x4C)
+        //  [28]    48 85 F6                 test rsi, rsi
+        //  [31]    74 47                    je done (+104 -> 104-33=71=0x47)
+        //  [33]    49 BA <sd>               mov r10, sd              (imm64 @ 35)
+        //  [43]    41 FF 52 10              call [r10+0x10]          (GetTickCount64)
+        //  [47]    49 BA <sd>               mov r10, sd              (imm64 @ 49)
+        //  [57]    49 3B 42 08              cmp rax, [r10+0x08]      (untilBtn)
+        //  [61]    73 07                    jae zL (+70 -> 70-63=7)
+        //  [63]    45 8B 5A 18              mov r11d, [r10+0x18]     (keepMask)
+        //  [67]    44 21 1E                 and [rsi], r11d
+        // zL:
+        //  [70]    49 3B 42 20              cmp rax, [r10+0x20]      (untilZeroL)
+        //  [74]    73 0B                    jae zR (+87 -> 87-76=11=0x0B)
+        //  [76]    45 31 DB                 xor r11d, r11d
+        //  [79]    4C 89 5E 04              mov [rsi+0x04], r11      (LT, RT)
+        //  [83]    4C 89 5E 0C              mov [rsi+0x0C], r11      (LX, LY)
+        // zR:
+        //  [87]    49 3B 42 28              cmp rax, [r10+0x28]      (untilZeroR)
+        //  [91]    73 0B                    jae done (+104 -> 104-93=11=0x0B)
+        //  [93]    45 31 DB                 xor r11d, r11d
+        //  [96]    4C 89 5E 14              mov [rsi+0x14], r11      (RX, RY)
+        //  [100]   90 90 90 90              nop x4
+        // done:
+        //  [104]   89 D8                    mov eax, ebx
+        //  [106]   48 83 C4 28              add rsp, 0x28
+        //  [110]   5B                       pop rbx
+        //  [111]   5E                       pop rsi
+        //  [112]   C3                       ret
+        //  [113]   90                       nop
+        static const uint8_t kTmpl[114] = {
+            0x56, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xD6,
+            0x49, 0xBA, 0,0,0,0,0,0,0,0,
+            0x41, 0xFF, 0x12,
+            0x89, 0xC3, 0x84, 0xDB, 0x74, 0x4C,
+            0x48, 0x85, 0xF6, 0x74, 0x47,
+            0x49, 0xBA, 0,0,0,0,0,0,0,0,
+            0x41, 0xFF, 0x52, 0x10,
+            0x49, 0xBA, 0,0,0,0,0,0,0,0,
+            0x49, 0x3B, 0x42, 0x08, 0x73, 0x07,
+            0x45, 0x8B, 0x5A, 0x18, 0x44, 0x21, 0x1E,
+            0x49, 0x3B, 0x42, 0x20, 0x73, 0x0B,
+            0x45, 0x31, 0xDB, 0x4C, 0x89, 0x5E, 0x04, 0x4C, 0x89, 0x5E, 0x0C,
+            0x49, 0x3B, 0x42, 0x28, 0x73, 0x0B,
+            0x45, 0x31, 0xDB, 0x4C, 0x89, 0x5E, 0x14, 0x90, 0x90, 0x90, 0x90,
+            0x89, 0xD8, 0x48, 0x83, 0xC4, 0x28, 0x5B, 0x5E, 0xC3, 0x90,
+        };
+        auto* code = static_cast<uint8_t*>(VirtualAlloc(nullptr, sizeof(kTmpl), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        if (!code) {
+            VirtualFree(sd, 0, MEM_RELEASE);
+            return false;
+        }
+        std::memcpy(code, kTmpl, sizeof(kTmpl));
+        void* pSd = sd;
+        std::memcpy(code + 11, &pSd, sizeof(pSd));
+        std::memcpy(code + 35, &pSd, sizeof(pSd));
+        std::memcpy(code + 49, &pSd, sizeof(pSd));
+        DWORD oldProt = 0;
+        if (!VirtualProtect(code, sizeof(kTmpl), PAGE_EXECUTE_READ, &oldProt)) {
+            VirtualFree(code, 0, MEM_RELEASE);
+            VirtualFree(sd, 0, MEM_RELEASE);
+            return false;
+        }
+        FlushInstructionCache(GetCurrentProcess(), code, sizeof(kTmpl));
+        DWORD oldVt = 0;
+        if (!VirtualProtect(&vt[kGiSlotGamepadState], sizeof(void*), PAGE_READWRITE, &oldVt)) {
+            return false;
+        }
+        vt[kGiSlotGamepadState] = code;
+        DWORD tmp = 0;
+        VirtualProtect(&vt[kGiSlotGamepadState], sizeof(void*), oldVt, &tmp);
+        outStubs.push_back(sd);
+        return true;
+    }
+
+    static bool giTryInitAndHook(void*& ioInput, bool& ioUnreachable, std::vector<GiStubData*>& outStubs, bool& outDone) {
+        if (outDone || ioUnreachable) return outDone;
+        __try {
+            if (!ioInput) {
+                auto* base = static_cast<uint8_t*>(::getGameBase());
+                if (!base) return false;
+                GiCreateFn createFn = giFindCreateInImports(base);
+                if (!createFn) {
+                    ioUnreachable = true;
+                    return false;
+                }
+                void* inp = nullptr;
+                if (FAILED(createFn(&inp)) || !inp) {
+                    ioUnreachable = true;
+                    return false;
+                }
+                ioInput = inp;
+            }
+            void** ivt = *static_cast<void***>(ioInput);
+            if (!ivt || !giReadable(ivt, 5 * sizeof(void*))) return false;
+            auto getCur = reinterpret_cast<GiCurrentFn>(ivt[4]);
+            void* reading = nullptr;
+            if (FAILED(getCur(ioInput, kGiKindGamepad, nullptr, &reading)) || !reading) return false;
+            const bool ok = giInstallStubOnReading(reading, outStubs);
+            void** rvt = *static_cast<void***>(reading);
+            if (rvt && giReadable(rvt, 3 * sizeof(void*))) {
+                auto rel = reinterpret_cast<GiReleaseFn>(rvt[2]);
+                rel(reading);
+            }
+            if (ok) outDone = true;
+            return ok;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            ioUnreachable = true;
+            return false;
+        }
+    }
+
+    static RawWinmmJoyCaps extractWinmmCaps(const JOYCAPSW& jc) {
+        RawWinmmJoyCaps c{};
+        c.xMin   = jc.wXmin;
+        c.xMax   = jc.wXmax;
+        c.yMin   = jc.wYmin;
+        c.yMax   = jc.wYmax;
+        c.zMin   = jc.wZmin;
+        c.zMax   = jc.wZmax;
+        c.rMin   = jc.wRmin;
+        c.rMax   = jc.wRmax;
+        c.uMin   = jc.wUmin;
+        c.uMax   = jc.wUmax;
+        c.vMin   = jc.wVmin;
+        c.vMax   = jc.wVmax;
+        c.hasZ   = (jc.wCaps & JOYCAPS_HASZ) != 0u;
+        c.hasR   = (jc.wCaps & JOYCAPS_HASR) != 0u;
+        c.hasU   = (jc.wCaps & JOYCAPS_HASU) != 0u;
+        c.hasV   = (jc.wCaps & JOYCAPS_HASV) != 0u;
+        c.hasPov = (jc.wCaps & JOYCAPS_HASPOV) != 0u;
+        return c;
+    }
+
+    static RawWinmmJoyState extractWinmmState(const JOYINFOEX& ji) {
+        RawWinmmJoyState st{};
+        st.xPos    = ji.dwXpos;
+        st.yPos    = ji.dwYpos;
+        st.zPos    = ji.dwZpos;
+        st.rPos    = ji.dwRpos;
+        st.uPos    = ji.dwUpos;
+        st.vPos    = ji.dwVpos;
+        st.buttons = ji.dwButtons;
+        st.pov     = ji.dwPOV;
+        return st;
+    }
+
+    bool pollPhysicalSonyWinmm(PadGamepad& outGp) {
+        if (winmmJoyId_ >= 0) {
+            JOYINFOEX ji{};
+            ji.dwSize  = sizeof(ji);
+            ji.dwFlags = JOY_RETURNALL;
+            if (joyGetPosEx(static_cast<UINT>(winmmJoyId_), &ji) == JOYERR_NOERROR) {
+                outGp = translateSonyWinmmState(extractWinmmState(ji), winmmCaps_);
+                return true;
+            }
+            // Disconnected — clear cached slot and wait for next throttled scan
+            winmmJoyId_      = -1;
+            winmmPid_        = 0;
+            winmmLogged_     = false;
+            winmmNextScanMs_ = GetTickCount64() + 2000ULL;
+            return false;
+        }
+
+        const ULONGLONG tNow = GetTickCount64();
+        if (tNow < winmmNextScanMs_) return false;
+        winmmNextScanMs_ = tNow + 2000ULL;
+
+        const UINT nDevs = std::min<UINT>(joyGetNumDevs(), 16u);
+        for (UINT id = 0; id < nDevs; ++id) {
+            JOYCAPSW jc{};
+            if (joyGetDevCapsW(id, &jc, sizeof(jc)) != JOYERR_NOERROR) continue;
+            if (!isSonyPlayStationPad(static_cast<uint16_t>(jc.wMid), static_cast<uint16_t>(jc.wPid))) continue;
+            JOYINFOEX ji{};
+            ji.dwSize  = sizeof(ji);
+            ji.dwFlags = JOY_RETURNALL;
+            if (joyGetPosEx(id, &ji) != JOYERR_NOERROR) continue;
+
+            winmmJoyId_ = static_cast<int>(id);
+            winmmPid_   = static_cast<uint16_t>(jc.wPid);
+            winmmCaps_  = extractWinmmCaps(jc);
+            outGp       = translateSonyWinmmState(extractWinmmState(ji), winmmCaps_);
+            if (!winmmLogged_) {
+                winmmLogged_ = true;
+                if (logCb_) {
+                    char buf[160];
+                    std::snprintf(buf, sizeof(buf),
+                                  "Gamepad input: physical Sony HID pad active (winmm vid=0x054C pid=0x%04X id=%u)",
+                                  static_cast<unsigned>(winmmPid_), static_cast<unsigned>(id));
+                    logCb_(buf);
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    void giSuppress(uint32_t keepMask, uint64_t durationMs, bool zeroTrigLStick, bool zeroRStick) {
+        if (!giHookDone_ && !giUnreachable_) {
+            const ULONGLONG tNow = GetTickCount64();
+            if (tNow >= giNextAttemptMs_) {
+                giNextAttemptMs_ = tNow + 1000ULL;
+                if (giTryInitAndHook(giInput_, giUnreachable_, giStubs_, giHookDone_)) {
+                    if (logCb_) logCb_("GameInput pad filter hooked (slot 22, reload-safe, chained)");
+                }
+            }
+        }
+        if (giStubs_.empty()) return;
+        const ULONGLONG until = GetTickCount64() + durationMs;
+        for (GiStubData* sd : giStubs_) {
+            sd->keepMask = keepMask;
+            sd->untilBtn = until;
+            if (zeroTrigLStick) sd->untilZeroL = until;
+            if (zeroRStick)     sd->untilZeroR = until;
+        }
+    }
+
     using XInputGetStateFn   = uint32_t(__stdcall*)(uint32_t, PadState*);
     using VhGetPadStateFn    = int(__cdecl*)(PadGamepad*);
     using VhBlockGameInputFn = void(__cdecl*)(uint32_t);
 
-    HMODULE            xinputMod_        = nullptr;
-    XInputGetStateFn   xinputGetState_   = nullptr;
+    HMODULE                 xinputMod_        = nullptr;
+    XInputGetStateFn        xinputGetState_   = nullptr;
+    VhGetPadStateFn         vhGetPadState_    = nullptr;
+    VhBlockGameInputFn      vhBlockGameInput_ = nullptr;
+    uint64_t                lastInjectMtime_  = 0;
+    uint32_t                lastInjectSize_   = 0;
+    void*                   giInput_          = nullptr;
+    bool                    giUnreachable_    = false;
+    bool                    giHookDone_       = false;
+    ULONGLONG               giNextAttemptMs_  = 0;
+    std::vector<GiStubData*> giStubs_;
+    int                     winmmJoyId_       = -1;
+    uint16_t                winmmPid_         = 0;
+    RawWinmmJoyCaps         winmmCaps_{};
+    ULONGLONG               winmmNextScanMs_  = 0;
+    bool                    winmmLogged_      = false;
+#elif defined(OSTIM_PENGVIN) && !defined(OSTIM_GAMEPAD_TEST_ONLY)
+    using VhGetPadStateFn    = int(__cdecl*)(PadGamepad*);
+    using VhBlockGameInputFn = void(__cdecl*)(uint32_t);
+    void giSuppress(uint32_t, uint64_t, bool, bool) {}
+    void*              xinputGetState_   = nullptr;
     VhGetPadStateFn    vhGetPadState_    = nullptr;
     VhBlockGameInputFn vhBlockGameInput_ = nullptr;
-    uint64_t           lastInjectMtime_  = 0;
-    uint32_t           lastInjectSize_   = 0;
 #else
+    void giSuppress(uint32_t, uint64_t, bool, bool) {}
     void*              xinputGetState_   = nullptr;
     void*              vhGetPadState_    = nullptr;
     void*              vhBlockGameInput_ = nullptr;
 #endif
+
+    mutable bool vhPadBlockThisTick_ = false;
+    bool         vhPadBlockActive_   = false;
 
     std::string xinputDllName_;
     std::string injectPath_;
