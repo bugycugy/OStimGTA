@@ -1967,6 +1967,34 @@ def convert_dds_icons_multi(
                 total_bytes += os.path.getsize(dst_path)
                 converted += 1
 
+    # Brand OStimGTA's own logo (replacing legacy upstream OStimNG heart logo)
+    _ico_candidates = []
+    _meipass = getattr(sys, "_MEIPASS", None)
+    if _meipass:
+        _ico_candidates.append(os.path.join(_meipass, "ostim_icon.ico"))
+    _ico_candidates.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ostim_icon.ico"))
+    _ico_src = next((p for p in _ico_candidates if os.path.isfile(p)), None)
+    if _ico_src:
+        try:
+            with Image.open(_ico_src) as _im:
+                _logo = _im.convert("RGBA")
+                if _logo.size != (max_size, max_size):
+                    _logo = _logo.resize((max_size, max_size), Image.Resampling.LANCZOS)
+                _logo_targets = [os.path.join(dst_root, "logo.png")]
+                _nested_logo = os.path.join(dst_root, "icons", "logo.png")
+                if os.path.isfile(_nested_logo):
+                    _logo_targets.append(_nested_logo)
+                for _t in _logo_targets:
+                    os.makedirs(os.path.dirname(_t), exist_ok=True)
+                    if os.path.exists(_t):
+                        try:
+                            os.chmod(_t, 0o666)
+                        except OSError:
+                            pass
+                    _logo.save(_t, format="PNG", optimize=True)
+        except Exception:
+            pass
+
     return converted, resized, skipped_dups, total_bytes
 
 

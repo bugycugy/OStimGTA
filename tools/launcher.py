@@ -2725,6 +2725,15 @@ class OStimLauncherApp:
                 self.root.iconbitmap(default=icon_path)
             except Exception:
                 pass
+            if _PilImage is not None and _PilImageTk is not None:
+                try:
+                    with _PilImage.open(icon_path) as _ico:
+                        _ico_rgba = _ico.convert("RGBA")
+                        _ico64 = _ico_rgba.resize((64, 64), _PilImage.Resampling.LANCZOS)
+                        self._win_icon_photo = _PilImageTk.PhotoImage(_ico64)
+                        self.root.iconphoto(True, self._win_icon_photo)
+                except Exception:
+                    pass
         apply_dark_titlebar(self.root)
 
     def _setup_styles(self) -> None:
@@ -2817,6 +2826,23 @@ class OStimLauncherApp:
         # ---- Header ----
         hdr = tk.Frame(outer, bg=BG_MAIN)
         hdr.pack(fill="x", pady=(0, 12))
+
+        self._header_logo_photo = None
+        _hdr_icon_path = find_app_icon()
+        if _hdr_icon_path and _PilImage is not None and _PilImageTk is not None:
+            try:
+                with _PilImage.open(_hdr_icon_path) as _im:
+                    _logo_img = _im.convert("RGBA").resize((42, 42), _PilImage.Resampling.LANCZOS)
+                    self._header_logo_photo = _PilImageTk.PhotoImage(_logo_img)
+                tk.Label(
+                    hdr,
+                    image=self._header_logo_photo,
+                    bg=BG_MAIN,
+                    bd=0,
+                    highlightthickness=0,
+                ).pack(side="left", padx=(0, 12), pady=(2, 0))
+            except Exception:
+                self._header_logo_photo = None
 
         title_box = tk.Frame(hdr, bg=BG_MAIN)
         title_box.pack(side="left", fill="x", expand=True)
