@@ -34,6 +34,7 @@
 #include "main.h"
 #include "ostim_graph.h"  // scene_search (SEARCH_MENU word matching)
 #include "saved_characters.h"
+#include "scancode_map.h"
 #include "vsu_undress.h"
 
 namespace ostim::ui {
@@ -1044,7 +1045,7 @@ public:
         const bool isNavRight = (vk == VK_RIGHT || vk == VK_GAMEPAD_DPAD_RIGHT);
         const bool isSelect   = (vk == VK_RETURN || vk == VK_SPACE || vk == VK_GAMEPAD_A);
         const bool isBack     = (vk == VK_ESCAPE || vk == VK_BACK || vk == VK_GAMEPAD_B);
-        const bool shiftDown  = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+        const bool shiftDown  = scancode::rawKeyDown(VK_SHIFT);
 
         // SCENE_MENU compact mode toggle (Tab): keeps only the scene transitions list
         if (panel_ == UiPanel::SCENE_MENU && vk == VK_TAB) {
@@ -3241,7 +3242,7 @@ private:
         }
 
         if (vk == VK_BACK) {
-            const bool ctrlDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+            const bool ctrlDown = scancode::rawKeyDown(VK_CONTROL);
             if (ctrlDown) {
                 if (searchQueryLen_ > 0) {
                     clearSearchQueryLocked();
@@ -3293,7 +3294,7 @@ private:
         } else if (vk == VK_SPACE) {
             ch = ' ';
         } else if (vk == VK_OEM_MINUS) {
-            const bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+            const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
             ch = shiftDown ? '_' : '-';
         } else if (vk == VK_SUBTRACT) {
             ch = '-';
@@ -4136,7 +4137,7 @@ private:
             return;
         }
         if (vk == VK_BACK) {
-            const bool ctrlDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+            const bool ctrlDown = scancode::rawKeyDown(VK_CONTROL);
             if (ctrlDown) {
                 renameBuf_[0] = '\0';
                 renameBufLen_ = 0;
@@ -4155,7 +4156,7 @@ private:
         // Map printable ASCII: A-Z (with Shift/CapsLock), 0-9, Space, '-', '_'
         char ch = 0;
         if (vk >= 'A' && vk <= 'Z') {
-            const bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+            const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
             const bool capsOn    = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
             const bool upper     = (shiftDown != capsOn);
             ch = upper ? static_cast<char>(vk) : static_cast<char>(vk - 'A' + 'a');
@@ -4166,7 +4167,7 @@ private:
         } else if (vk == VK_SPACE) {
             ch = ' ';
         } else if (vk == VK_OEM_MINUS) {
-            const bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+            const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
             ch = shiftDown ? '_' : '-';
         } else if (vk == VK_SUBTRACT) {
             ch = '-';

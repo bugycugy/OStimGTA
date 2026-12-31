@@ -196,4 +196,22 @@ inline int usVkFromLayoutVk(int layoutVk) {
     return layoutVk;
 }
 
+// Bypasses user32!GetAsyncKeyState hooks (e.g. ViceHook VH_BLOCK_KEYBOARD during FreeCam / text input)
+// via win32u!NtUserGetAsyncKeyState so UI auto-repeat and modifier polling stay reliable.
+inline bool rawKeyDown(int vk) {
+    if (vk <= 0 || vk >= 256) return false;
+#ifndef OSTIM_PENGVIN
+    using NtKeyFn = SHORT(WINAPI*)(int);
+    static NtKeyFn s_ntKey = []() -> NtKeyFn {
+        HMODULE w32u = GetModuleHandleW(L"win32u.dll");
+        if (!w32u) w32u = LoadLibraryW(L"win32u.dll");
+        return w32u ? reinterpret_cast<NtKeyFn>(GetProcAddress(w32u, "NtUserGetAsyncKeyState")) : nullptr;
+    }();
+    const SHORT state = s_ntKey ? s_ntKey(vk) : GetAsyncKeyState(vk);
+    return (state & 0x8000) != 0;
+#else
+    return false;
+#endif
+}
+
 }  // namespace scancode

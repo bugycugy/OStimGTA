@@ -5136,8 +5136,8 @@ static void pollNavAutoRepeat() {
     }
     // Key released (or we missed the key-up edge): stop repeating.
     const DWORD pollVk = g_navRepeatRawKey.load(std::memory_order_relaxed);
-    const bool rawDown = (pollVk != 0) && ((GetAsyncKeyState(static_cast<int>(pollVk)) & 0x8000) != 0);
-    const bool keyDown = (rk != 0) && ((GetAsyncKeyState(static_cast<int>(rk)) & 0x8000) != 0);
+    const bool rawDown = (pollVk != 0) && scancode::rawKeyDown(static_cast<int>(pollVk));
+    const bool keyDown = (rk != 0) && scancode::rawKeyDown(static_cast<int>(rk));
     if (!rawDown && !keyDown) {
         g_navRepeatKey.store(0, std::memory_order_relaxed);
         g_navRepeatRawKey.store(0, std::memory_order_relaxed);
@@ -5293,7 +5293,7 @@ static void onKey(DWORD key, WORD /*repeats*/, BYTE scanCode, BOOL isExtended,
         if (wasDownBefore) return;
 
         // Right Alt + keyMenuStart -> Dump live player skeleton JSON
-        const bool rAltDown = (GetAsyncKeyState(VK_RMENU) & 0x8000) != 0;
+        const bool rAltDown = scancode::rawKeyDown(VK_RMENU);
         if (isWithAlt || rAltDown) {
             g_ui.pushCommand({ui::UiCommandType::DUMP_SKELETON});
             return;
@@ -5368,7 +5368,7 @@ static void onKey(DWORD key, WORD /*repeats*/, BYTE scanCode, BOOL isExtended,
         return;
     }
     if (kCinematicCam != 0 && key == kCinematicCam && !wasDownBefore) {
-        const bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+        const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
         ui::UiCommand cmd{};
         cmd.type     = ui::UiCommandType::TOGGLE_CINEMATIC_CAM;
         cmd.intValue = shiftDown ? -1 : +1;
@@ -5380,7 +5380,7 @@ static void onKey(DWORD key, WORD /*repeats*/, BYTE scanCode, BOOL isExtended,
         return;
     }
     if (kAutoLight != 0 && key == kAutoLight && !wasDownBefore) {
-        const bool shiftDown = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+        const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
         if (shiftDown) {
             g_sigTogglePhotoStudio.store(true, std::memory_order_relaxed);
         } else {
