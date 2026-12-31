@@ -1534,7 +1534,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "\"%s\"에 맞는 장면 없음",
      "「%s」に一致するシーンなし",
      "未找到匹配“%s”的场景",
-     "找不到符合「%s」的場景", "\\\"%s\\\" ile eşleşen sahne yok"},
+     "找不到符合「%s」的場景", "\"%s\" ile eşleşen sahne yok"},
     /* SearchEmptyFilter */
     {"No scenes for selected pack & category",
      "Aucune scène pour ce pack et catégorie",
@@ -2009,7 +2009,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA: 로드된 장면 없음 (OStimGTA\\data\\scenes 확인)",
      "OStimGTA: シーン未読込 (OStimGTA\\data\\scenes を確認)",
      "OStimGTA: 未加载场景 (请检查 OStimGTA\\data\\scenes)",
-     "OStimGTA: 未載入場景 (請檢查 OStimGTA\\data\\scenes)", "OStimGTA: Sahne yüklenmedi (OStimGTA\\\\data\\\\scenes klasörünü denetleyin)"},
+     "OStimGTA: 未載入場景 (請檢查 OStimGTA\\data\\scenes)", "OStimGTA: Sahne yüklenmedi (OStimGTA\\data\\scenes klasörünü denetleyin)"},
     /* MsgPoseHookErr */
     {"OStimGTA: Failed to install skeleton hook (0x04DA5740)",
      "OStimGTA : Échec du hook squelette (0x04DA5740)",
@@ -2170,7 +2170,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OStimGTA: OStimGTA\\ 에셋을 찾을 수 없음 (OStimGTA.ini 확인)",
      "OStimGTA: OStimGTA\\ アセット未検出 (OStimGTA.ini を確認)",
      "OStimGTA: 未找到 OStimGTA\\ 资源目录 (请检查 OStimGTA.ini)",
-     "OStimGTA: 找不到 OStimGTA\\ 資源目錄 (請檢查 OStimGTA.ini)", "OStimGTA: OStimGTA\\\\ varlıkları bulunamadı (OStimGTA.ini'yi denetleyin)"},
+     "OStimGTA: 找不到 OStimGTA\\ 資源目錄 (請檢查 OStimGTA.ini)", "OStimGTA: OStimGTA\\ varlıkları bulunamadı (OStimGTA.ini'yi denetleyin)"},
     /* MsgThreadNoActors */
     {"OStim: No actors selected.", "OStim : Aucun acteur sélectionné.", "OStim: Keine Akteure gewählt.", "OStim: Nessun attore selezionato.", "OStim: Sin actores seleccionados.", "OStim: Nenhum ator selecionado.", "OStim: Nie wybrano aktorów.", "OStim: Актёры не выбраны.", "OStim: 선택된 배우 없음.", "OStim: アクター未選択。", "OStim: 未选择角色。", "OStim: 未選擇角色。", "OStim: Oyuncu seçilmedi."},
     /* MsgThreadSceneStarted */
@@ -4275,7 +4275,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "%s님을 돌려보냈습니다",
      "%sを解散しました",
      "已解散 %s",
-     "已解散 %s", "Yoldaş gönderildi: %s"},
+     "已解散 %s", "Yoldaşlıktan çıkarıldı: %s"},
 
     /* MsgCompanionLost */
     {"Companion is no longer nearby",
@@ -4373,7 +4373,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "동료 돌려보내기",
      "同行者を解散",
      "解散同伴",
-     "解散同伴", "Yoldaşı gönder"},
+     "解散同伴", "Yoldaşlıktan çıkar"},
 
     /* PhoneDelete */
     {"Delete Contact",
@@ -4465,7 +4465,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     /* HintsFull */
     {"Full", "Complet", "Voll", "Completo", "Completo", "Completo", "Pełny", "Полный", "전체", "フル", "完整", "完整", "Tam"},
     /* HudHideUi */
-    {"Hide UI", "Masq. UI", "UI aus", "Nascondi UI", "Ocultar UI", "Ocultar UI", "Ukryj UI", "Скрыть UI", "UI 숨김", "UI非表示", "隐藏UI", "隱藏UI", "Arayüz gizle"},
+    {"Hide UI", "Masq. UI", "UI aus", "Nascondi UI", "Ocultar UI", "Ocultar UI", "Ukryj UI", "Скрыть UI", "UI 숨김", "UI非表示", "隐藏UI", "隱藏UI", "Arayüzü gizle"},
     /* HudPhoto */
     {"Photo", "Photo", "Foto", "Foto", "Foto", "Foto", "Foto", "Фото", "포토", "フォト", "拍照", "拍照", "Foto"},
     /* HudLight */
@@ -5055,9 +5055,9 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     /* ActorsErectAuto */
     {"◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Auto (PPA) ►", "◄ Авто (PPA) ►", "◄ 자동 (PPA) ►", "◄ 自動 (PPA) ►", "◄ 自动 (PPA) ►", "◄ 自動 (PPA) ►", "◄ Otomatik (PPA) ►"},
     /* ActorsErectOn */
-    {"◄ Erect (forced) ►", "◄ Érigé (forcé) ►", "◄ Erigiert (fest) ►", "◄ Eretto (forz.) ►", "◄ Erecto (forz.) ►", "◄ Ereto (forç.) ►", "◄ Erekcja (wym.) ►", "◄ Вкл (принуд.) ►", "◄ 발기 (강제) ►", "◄ 勃起 (強制) ►", "◄ 勃起 (强制) ►", "◄ 勃起 (強制) ►", "◄ Sert (zorla) ►"},
+    {"◄ Erect (forced) ►", "◄ Érigé (forcé) ►", "◄ Erigiert (fest) ►", "◄ Eretto (forz.) ►", "◄ Erecto (forz.) ►", "◄ Ereto (forç.) ►", "◄ Erekcja (wym.) ►", "◄ Вкл (принуд.) ►", "◄ 발기 (강제) ►", "◄ 勃起 (強制) ►", "◄ 勃起 (强制) ►", "◄ 勃起 (強制) ►", "◄ Dik (sabit) ►"},
     /* ActorsErectOff */
-    {"◄ Flaccid (forced) ►", "◄ Flasque (forcé) ►", "◄ Schlaff (fest) ►", "◄ Flaccido (forz.) ►", "◄ Flácido (forz.) ►", "◄ Flácido (forç.) ►", "◄ Brak (wym.) ►", "◄ Выкл (принуд.) ►", "◄ 이완 (강제) ►", "◄ 弛緩 (強制) ►", "◄ 软态 (强制) ►", "◄ 軟態 (強制) ►", "◄ Yumuşak (zorla) ►"},
+    {"◄ Flaccid (forced) ►", "◄ Flasque (forcé) ►", "◄ Schlaff (fest) ►", "◄ Flaccido (forz.) ►", "◄ Flácido (forz.) ►", "◄ Flácido (forç.) ►", "◄ Brak (wym.) ►", "◄ Выкл (принуд.) ►", "◄ 이완 (강제) ►", "◄ 弛緩 (強制) ►", "◄ 软态 (强制) ►", "◄ 軟態 (強制) ►", "◄ Gevşek (sabit) ►"},
     /* ActorsDescCastPreset */
     {"◄/► select cast preset • Enter load/start", "◄/► choisir casting • Entrée charger", "◄/► Preset wählen • Enter laden", "◄/► scegli cast • Invio carica", "◄/► elegir elenco • Enter cargar", "◄/► escolher elenco • Enter carregar", "◄/► wybierz obsadę • Enter wczytaj", "◄/► выбор пресета • Enter загрузить/запустить", "◄/► 프리셋 선택 • Enter 불러오기", "◄/► プリセット選択 • Enter 読込", "◄/► 选择阵容预设 • Enter 加载/开始", "◄/► 選擇陣容預設 • Enter 載入/開始", "◄/► kadro ön ayarı seç • Enter yükle/başlat"},
     /* ActorsDescLoadCast */
@@ -5073,7 +5073,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     /* ActorsDescVoiceVol */
     {"◄/► per-actor voice volume • Enter reset to Default", "◄/► volume voix acteur • Entrée défaut", "◄/► Stimmlautstärke Akteur • Enter Standard", "◄/► volume voce attore • Invio predef.", "◄/► volumen voz actor • Enter predet.", "◄/► volume voz ator • Enter padrão", "◄/► głośność głosu aktora • Enter domyślna", "◄/► громкость этого актёра • Enter — по умолчанию", "◄/► 배우별 음성 볼륨 • Enter 기본값", "◄/► 個別ボイス音量 • Enter 標準に戻す", "◄/► 单角色语音音量 • Enter 恢复默认", "◄/► 單角色語音音量 • Enter 恢復預設", "◄/► oyuncuya özel ses düzeyi • Enter varsayılana sıfırlar"},
     /* ActorsDescErection */
-    {"◄/► manual erection override (Auto PPA / Erect / Flaccid)", "◄/► contrôle manuel d'érection (Auto / Érigé / Flasque)", "◄/► manuelle Erektion (Auto / Erigiert / Schlaff)", "◄/► erezione manuale (Auto / Eretto / Flaccido)", "◄/► erección manual (Auto / Erecto / Flácido)", "◄/► ereção manual (Auto / Ereto / Flácido)", "◄/► ręczna erekcja (Auto / Wł. / Wył.)", "◄/► ручная эрекция актёра (Авто PPA / Вкл / Выкл)", "◄/► 수동 발기 제어 (자동 PPA / 발기 / 이완)", "◄/► 手動勃起切替 (自動 / 勃起 / 弛緩)", "◄/► 手动勃起覆盖 (自动 PPA / 勃起 / 软态)", "◄/► 手動勃起覆蓋 (自動 PPA / 勃起 / 軟態)", "◄/► elle ereksiyon geçersiz kılma (Oto PPA / Sert / Yumuşak)"},
+    {"◄/► manual erection override (Auto PPA / Erect / Flaccid)", "◄/► contrôle manuel d'érection (Auto / Érigé / Flasque)", "◄/► manuelle Erektion (Auto / Erigiert / Schlaff)", "◄/► erezione manuale (Auto / Eretto / Flaccido)", "◄/► erección manual (Auto / Erecto / Flácido)", "◄/► ereção manual (Auto / Ereto / Flácido)", "◄/► ręczna erekcja (Auto / Wł. / Wył.)", "◄/► ручная эрекция актёра (Авто PPA / Вкл / Выкл)", "◄/► 수동 발기 제어 (자동 PPA / 발기 / 이완)", "◄/► 手動勃起切替 (自動 / 勃起 / 弛緩)", "◄/► 手动勃起覆盖 (自动 PPA / 勃起 / 软态)", "◄/► 手動勃起覆蓋 (自動 PPA / 勃起 / 軟態)", "◄/► elle ereksiyon ayarı (Oto PPA / Dik / Gevşek)"},
     /* ActorsDescGender */
     {"Toggle saved character gender (M/F) and save", "Inverser le genre (H/F) et sauvegarder", "Geschlecht (M/W) umschalten und speichern", "Cambia genere (M/F) e salva", "Cambiar género (H/M) y guardar", "Alternar gênero (M/F) e salvar", "Zmień płeć (M/K) i zapisz", "Переключить пол персонажа (М/Ж) и сохранить", "저장된 캐릭터 성별(남/여) 전환 및 저장", "保存キャラの性別(男/女)を切替・保存", "切换已保存角色性别 (男/女) 并保存", "切換已儲存角色性別 (男/女) 並儲存", "Kayıtlı karakter cinsiyetini değiştir (E/K) ve kaydet"},
 
@@ -5218,7 +5218,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     /* LightModeOn */
     {"Always On", "Toujours actif", "Immer an", "Sempre acceso", "Siempre activo", "Sempre ligado", "Zawsze wł.", "Всегда Вкл", "항상 켜짐", "常時オン", "常开", "常開", "Her Zaman Açık"},
     /* LightPresetNeutral */
-    {"Neutral (5600K)", "Neutre (5600K)", "Neutral (5600K)", "Neutro (5600K)", "Neutro (5600K)", "Neutro (5600K)", "Neutralny (5600K)", "Нейтральный (5600K)", "중립 (5600K)", "標準 (5600K)", "中性 (5600K)", "中性 (5600K)", "Doğal (5600K)"},
+    {"Neutral (5600K)", "Neutre (5600K)", "Neutral (5600K)", "Neutro (5600K)", "Neutro (5600K)", "Neutro (5600K)", "Neutralny (5600K)", "Нейтральный (5600K)", "중립 (5600K)", "標準 (5600K)", "中性 (5600K)", "中性 (5600K)", "Nötr (5600K)"},
     /* LightPresetSunset */
     {"Warm Sunset (3200K)", "Coucher chaud (3200K)", "Sonnenunterg. (3200K)", "Tramonto caldo (3200K)", "Atardecer (3200K)", "Pôr do sol (3200K)", "Ciepły zachód (3200K)", "Тёплый закат (3200K)", "따뜻한 석양 (3200K)", "夕焼け (3200K)", "暖日落 (3200K)", "暖日落 (3200K)", "Sıcak Gün Batımı (3200K)"},
     /* LightPresetNeon */
@@ -5254,7 +5254,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     /* FacialAhegao */
     {"Ahegao", "Ahegao", "Ahegao", "Ahegao", "Ahegao", "Ahegao", "Ahegao", "Ахегао", "아헤가오", "アヘ顔", "阿黑颜", "阿黑顏", "Ahegao"},
     /* FacialAfterglow */
-    {"Afterglow", "Rémanence", "Nachglühen", "Afterglow", "Resplandor", "Pós-clímax", "Błogostan", "Послевкусие", "여운", "余韻", "余韵", "餘韻", "Sonrası"},
+    {"Afterglow", "Rémanence", "Nachglühen", "Afterglow", "Resplandor", "Pós-clímax", "Błogostan", "Послевкусие", "여운", "余韻", "余韵", "餘韻", "Doruk sonrası"},
     /* FacialKiss */
     {"Kiss", "Baiser", "Kuss", "Bacio", "Beso", "Beijo", "Pocałunek", "Поцелуй", "키스", "キス", "亲吻", "親吻", "Öpüşme"},
     /* FacialOpenMouth */
@@ -5318,7 +5318,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     /* SeqEventsShort */
     {"ev", "év.", "Er.", "ev.", "ev.", "ev.", "zd.", "соб.", "이벤", "イベ", "事件", "事件", "olay"},
     /* SeqMissingScenes */
-    {"scenes missing", "scènes manquantes", "Szenen fehlen", "scene mancanti", "faltan escenas", "cenas ausentes", "brak scen", "сцены не найдены", "장면 없음", "シーン不足", "缺少场景", "缺少場景", "eksik sahneler"},
+    {"scenes missing", "scènes manquantes", "Szenen fehlen", "scene mancanti", "faltan escenas", "cenas ausentes", "brak scen", "сцены не найдены", "장면 없음", "シーン不足", "缺少场景", "缺少場景", "sahneler eksik"},
     /* SeqEmptyList */
     {"Nothing here yet. Record one in a scene or build a queue.",
      "Vide pour l'instant. Enregistrez en scène ou créez une file.",
@@ -5413,7 +5413,7 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     /* WardrobeNotWorn */
     {"Not worn", "Non porté", "Nicht getragen", "Non indossato", "No llevado", "Não vestido", "Brak na postaci", "Нет на персонаже", "미착용", "未装着", "未穿戴", "未穿戴", "Giymiyor"},
     /* WardrobeSavePreset */
-    {"+ Save Current as Preset", "+ Sauver état en préréglage", "+ Aktuell als Preset speich.", "+ Salva stato come preset", "+ Guardar como preajuste", "+ Salvar como predefinição", "+ Zapisz jako preset", "+ Сохранить как пресет", "+ 현재 상태 프리셋 저장", "+ 現在をプリセット保存", "+ 保存当前状态为预设", "+ 儲存當前狀態為預設", "+ Mevcut Durumu Ön Ayar Kaydet"},
+    {"+ Save Current as Preset", "+ Sauver état en préréglage", "+ Aktuell als Preset speich.", "+ Salva stato come preset", "+ Guardar como preajuste", "+ Salvar como predefinição", "+ Zapisz jako preset", "+ Сохранить как пресет", "+ 현재 상태 프리셋 저장", "+ 現在をプリセット保存", "+ 保存当前状态为预设", "+ 儲存當前狀態為預設", "+ Ön Ayar Olarak Kaydet"},
     /* WardrobeSlotsCountFmt */
     {"[%d sl.] Enter", "[%d sl.] Entrée", "[%d Sl.] Enter", "[%d sl.] Invio", "[%d ran.] Enter", "[%d sl.] Enter", "[%d sl.] Enter", "[%d сл.] Enter", "[%d칸] Enter", "[%d部位] Enter", "[%d部位] Enter", "[%d部位] Enter", "[%d yuva] Enter"},
     /* WardrobeSlotsDelFmt */
