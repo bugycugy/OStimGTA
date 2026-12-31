@@ -730,13 +730,21 @@ enum class Str : uint16_t {
     SetCumViscosity,
     SetCumSpurtCount,
     SetCumDuration,
+    ValNever,
     SetSweat,
+    SetSweatStyle,
+    SweatStyleClassic,
+    SweatStyleGlossy,
     SetSweatStrength,
+    SetSweatDropsStrength,
+    SetSweatPoreScale,
     SetBlush,
     SetBlushStrength,
     SetInflation,
     SetInflationStrength,
     SetInflationDuration,
+    SetPenisLength,
+    SetPenisGirth,
     SceneCleanActors,
     MsgActorsCleaned,
     MsgWaterWashed,
@@ -794,6 +802,7 @@ enum class Str : uint16_t {
     KbHideAllUi,
     KbPhotoMode,
     KbAutoLight,
+    KbSeqNext,
     HudCompactPhotoFmt,
     HudCompactFreeCamPad,
     HudCompactFreeCamFmt,
@@ -1049,6 +1058,8 @@ enum class Str : uint16_t {
     SeqPlaySeq,
     SeqLoopSaved,
     SeqScaleAll,
+    SeqRename,
+    SeqRenamePrompt,
     SeqOnePass,
     SeqEmptyQueue,
     SeqFooterEdit,
@@ -3670,6 +3681,19 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "OCum 持続時間",
      "OCum 干燥时间",
      "OCum 乾燥時間", "OCum kuruma süresi"},
+    /* ValNever */
+    {"Never",
+     "Jamais",
+     "Nie",
+     "Mai",
+     "Nunca",
+     "Nunca",
+     "Nigdy",
+     "Никогда",
+     "안 함",
+     "なし",
+     "永不",
+     "永不", "Asla"},
     /* SetSweat */
     {"Dynamic Skin Sweat (OSweat)",
      "Sueur Dynamique (OSweat)",
@@ -3683,6 +3707,45 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "動的スキン発汗 (OSweat)",
      "动态皮肤汗湿 (OSweat)",
      "動態皮膚汗濕 (OSweat)", "Dinamik ten teri (OSweat)"},
+    /* SetSweatStyle */
+    {"Sweat Surface Style",
+     "Style de Surface Sueur",
+     "Schweiß-Oberflächenstil",
+     "Stile Superficie Sudore",
+     "Estilo de Superficie Sudor",
+     "Estilo de Superfície Suor",
+     "Styl Powierzchni Potu",
+     "Стиль поверхности пота",
+     "땀 표면 스타일",
+     "発汗サーフェススタイル",
+     "汗湿表面风格",
+     "汗濕表面風格", "Ter yüzeyi stili"},
+    /* SweatStyleClassic */
+    {"Classic (Pores)",
+     "Classique (Pores)",
+     "Klassisch (Poren)",
+     "Classico (Pori)",
+     "Clásico (Poros)",
+     "Clássico (Poros)",
+     "Klasyczny (Pory)",
+     "Классика (поры)",
+     "클래식 (모공)",
+     "クラシック (毛穴)",
+     "经典 (毛孔微浮雕)",
+     "經典 (毛孔微浮雕)", "Klasik (Gözenek)"},
+    /* SweatStyleGlossy */
+    {"Glossy (Latex)",
+     "Brillant (Latex)",
+     "Glänzend (Latex)",
+     "Lucido (Lattice)",
+     "Brillante (Látex)",
+     "Brilhante (Látex)",
+     "Połysk (Lateks)",
+     "Глянец (латекс)",
+     "광택 (라텍스)",
+     "グロッシー (ラテックス)",
+     "高光 (乳胶光泽)",
+     "高光 (乳膠光澤)", "Parlak (Lateks)"},
     /* SetSweatStrength */
     {"Sweat & Wetness Strength",
      "Intensité Sueur & Humidité",
@@ -3696,6 +3759,32 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "発汗・濡れ強度",
      "汗湿光泽强度",
      "汗濕光澤強度", "Ter ve ıslaklık gücü"},
+    /* SetSweatDropsStrength */
+    {"Sweat Droplets & Trickles",
+     "Gouttes & Filets de Sueur",
+     "Schweißtropfen & Rinnsale",
+     "Gocce e Rivoli di Sudore",
+     "Gotas y Regueros de Sudor",
+     "Gotas e Filetes de Suor",
+     "Krople i Strużki Potu",
+     "Капли и подтёки пота",
+     "땀방울 및 흐름",
+     "汗の粒と垂れ",
+     "汗珠与流淌水痕",
+     "汗珠與流淌水痕", "Ter damlaları ve akıntı"},
+    /* SetSweatPoreScale */
+    {"Pore Micro-Relief",
+     "Micro-Relief des Pores",
+     "Poren-Mikrorelief",
+     "Micro-Rilievo Pori",
+     "Micro-Relieve de Poros",
+     "Micro-Relevo dos Poros",
+     "Mikrorelief Porów",
+     "Микрорельеф пор",
+     "모공 미세 요철",
+     "毛穴微細レリーフ",
+     "毛孔微浮雕强度",
+     "毛孔微浮雕強度", "Gözenek kabartması"},
     /* SetBlush */
     {"Dynamic Facial Blush (OBlush)",
      "Rougeur du Visage (OBlush)",
@@ -3761,6 +3850,32 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "腹部復元時間",
      "腹部恢复时间",
      "腹部恢復時間", "Karnın inme süresi"},
+    /* SetPenisLength */
+    {"Penis Length",
+     "Longueur du Pénis",
+     "Penislänge",
+     "Lunghezza Pene",
+     "Longitud del Pene",
+     "Comprimento do Pênis",
+     "Długość Penisa",
+     "Длина пениса",
+     "음경 길이",
+     "ペニスの長さ",
+     "阴茎长度",
+     "陰莖長度", "Penis Uzunluğu"},
+    /* SetPenisGirth */
+    {"Penis Girth",
+     "Épaisseur du Pénis",
+     "Penisumfang",
+     "Spessore Pene",
+     "Grosor del Pene",
+     "Grossura do Pênis",
+     "Grubość Penisa",
+     "Толщина пениса",
+     "음경 굵기",
+     "ペニスの太さ",
+     "阴茎粗细",
+     "陰莖粗細", "Penis Kalınlığı"},
     /* SceneCleanActors */
     {"Clean / Wash Actors",
      "Nettoyer / Laver les Acteurs",
@@ -4348,6 +4463,8 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     {"PhotoMode (Freeze-Frame)", "Mode Photo (Arrêt)", "Fotomodus (Standbild)", "Modalità Foto (Fermo)", "Modo Foto (Pausa)", "Modo Foto (Congelar)", "Tryb Foto (Stop-klatka)", "Фоторежим (Стоп-кадр)", "포토 모드 (정지 화면)", "フォトモード (静止)", "拍照模式 (定格)", "拍照模式 (定格)", "Fotoğraf Modu (Dondur)"},
     /* KbAutoLight */
     {"AutoLight / Studio", "AutoLight / Studio", "AutoLight / Studio", "AutoLight / Studio", "AutoLight / Estudio", "AutoLight / Estúdio", "AutoLight / Studio", "Авто-свет / Студия", "자동 조명 / 스튜디오", "オートライト / スタジオ", "自动补光 / 影棚", "自動補光 / 影棚", "Oto Işık / Stüdyo"},
+    /* KbSeqNext */
+    {"Sequence Next Step", "Étape suiv. séquence", "Sequenz nächster Schritt", "Passo succ. sequenza", "Siguiente paso secuencia", "Próximo passo sequência", "Następny krok sekwencji", "След. шаг последовательности", "시퀀스 다음 단계", "シーケンス次へ", "序列下一步", "序列下一步", "Sıra Sonraki Adım"},
     /* HudCompactPhotoFmt */
     {"FREEZE:  [,/.] ±0.05s  [N/M] Roll  [%s] Hide UI  [%s] Resume",
      "ARRÊT :  [,/.] ±0.05s  [N/M] Incl.  [%s] Masq. UI  [%s] Reprendre",
@@ -5233,6 +5350,10 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     {"Loop (saved to file)", "Boucler (sauvé)", "Schleife (gespeichert)", "Ripeti (salvato)", "Repetir (guardado)", "Repetir (salvo)", "Zapętl (zapisane)", "Повторять (в файл)", "반복 (파일 저장)", "ループ (保存)", "循环 (写入文件)", "循環 (寫入檔案)", "Döngü (dosyaya kaydedilir)"},
     /* SeqScaleAll */
     {"Scale All Durations", "Échelle des durées", "Alle Zeiten skalieren", "Scala tutte le durate", "Escalar duraciones", "Escalar durações", "Skaluj wszystkie czasy", "Длительность всех шагов", "모든 시간 배율 조정", "全ステップ時間調整", "缩放全部时长", "縮放全部時長", "Tüm Süreleri Ölçekle"},
+    /* SeqRename */
+    {"Rename Sequence", "Renommer séquence", "Sequenz umbenennen", "Rinomina sequenza", "Renombrar secuencia", "Renomear sequência", "Zmień nazwę sekwencji", "Переименовать", "시퀀스 이름 변경", "シーケンス名変更", "重命名序列", "重新命名序列", "Sırayı Yeniden Adlandır"},
+    /* SeqRenamePrompt */
+    {"Rename sequence:", "Renommer la séquence :", "Sequenz umbenennen:", "Rinomina sequenza:", "Renombrar secuencia:", "Renomear sequência:", "Zmień nazwę sekwencji:", "Новое имя последовательности:", "시퀀스 이름:", "シーケンス名:", "重命名序列：", "重新命名序列：", "Yeni sıra adı:"},
     /* SeqOnePass */
     {"1 pass", "1 cycle", "1 Durchl.", "1 ciclo", "1 ciclo", "1 ciclo", "1 cykl", "1 цикл", "1회", "1周", "1遍", "1遍", "1 tur"},
     /* SeqEmptyQueue */
@@ -5645,14 +5766,23 @@ inline const char* settingDesc(Str id) {
             return ru ? "Количество выстрелов за оргазм (Авто = по силе OCum, или 1..15 вручную)."
                       : "Number of ejaculation spurts per climax (Auto = by OCum intensity, or 1..15).";
         case Str::SetCumDuration:
-            return ru ? "Через сколько секунд следы высыхают сами (в воде смываются сразу)."
-                      : "Seconds before stains dry naturally (entering water washes them instantly).";
+            return ru ? "Через сколько секунд следы высыхают сами (Никогда = не высыхают до воды/очистки; до 7200с)."
+                      : "Seconds before stains dry naturally (Never = stay indefinitely until washed in water/cleaned; up to 7200s).";
         case Str::SetSweat:
             return ru ? "Постепенный пот и влажный блеск кожи от возбуждения, темпа и усталости."
                       : "Progressive skin sweat and glossy wetness driven by excitement, tempo, and fatigue.";
+        case Str::SetSweatStyle:
+            return ru ? "Переключение стиля OSweat: Классика (влажные поры, по умолчанию) или Глянец (гладкий латекс/масло). Румянец, капли и подтёки работают в обоих режимах."
+                      : "Switch OSweat surface style: Classic (dewy pore micro-relief, default) or Glossy (smooth oiled/latex clearcoat). Flush, droplets, and trickles work in both modes.";
         case Str::SetSweatStrength:
             return ru ? "Множитель скорости и силы появления пота и блеска кожи."
                       : "Multiplier for sweat buildup speed and wet specular sheen.";
+        case Str::SetSweatDropsStrength:
+            return ru ? "Интенсивность 3D-микрокапель пота и стекающих дорожек (0.0x = выкл; работает и в Классике, и в Глянце)."
+                      : "Intensity of 3D sweat micro-beads and gravity trickles (0.0x = off; active in both Classic and Glossy styles).";
+        case Str::SetSweatPoreScale:
+            return ru ? "Масштаб микрорельефа пор кожи (0.0x = идеально гладкий блеск; работает и в Классике, и в Глянце)."
+                      : "Scale of dermal pore micro-relief (0.0x = mirror-smooth sheen; active in both Classic and Glossy styles).";
         case Str::SetBlush:
             return ru ? "Живой румянец на щеках от возбуждения, усиливающийся на оргазме и в Afterglow."
                       : "Dynamic facial blush rising with arousal and peaking during climax & afterglow.";
@@ -5668,6 +5798,12 @@ inline const char* settingDesc(Str id) {
         case Str::SetInflationDuration:
             return ru ? "Время плавного возврата живота к исходной форме актёра после оргазма."
                       : "Seconds for belly inflation to deflate smoothly back to the actor's baseline.";
+        case Str::SetPenisLength:
+            return ru ? "Множитель длины мужского пениса в сценах (0.50x..2.00x; сохраняется в INI)."
+                      : "Male penis length multiplier in scenes (0.50x..2.00x; saved in INI).";
+        case Str::SetPenisGirth:
+            return ru ? "Множитель толщины (обхвата) мужского пениса в сценах (0.50x..2.00x; сохраняется в INI)."
+                      : "Male penis thickness/girth multiplier in scenes (0.50x..2.00x; saved in INI).";
         case Str::SetGamepadEnabled:
             return ru ? "Включает/отключает встроенную поддержку геймпада (XInput / PlayStation через ViceHook)."
                       : "Enable or disable built-in controller support (XInput / PlayStation via ViceHook).";

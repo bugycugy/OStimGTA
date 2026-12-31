@@ -54,6 +54,7 @@ struct OStimConfig {
     DWORD keyHideAllUi     = 'H';            // H (toggle hiding ALL OStim UI: menus + HUD + hints)
     DWORD keyPhotoMode     = 'J';            // J (in-scene: instant Freeze-Frame PhotoMode toggle)
     DWORD keyAutoLight     = 'U';            // U (in-scene: cycle AutoLight Off/Auto/On; Shift+U: Photo & Lighting Studio)
+    DWORD keySeqNext       = VK_OEM_6;       // ']' (RU 'Ъ') — advance active Sequence to next step (works without HUD; Shift = prev)
 
     // ---- Gameplay ----
     char  language[16]          = "auto"; // "auto", "en", "fr", "de", "it", "es", "pt", "pl", "ru", "ko", "ja", "zh-cn", "zh-tw"
@@ -101,14 +102,19 @@ struct OStimConfig {
     float cumThickness          = 1.0f;   // 0.2 .. 3.0 (how wide, raised and rounded the fluid is (1 = original))
     float cumViscosity          = 1.0f;   // 0.25 .. 4.0 (runs slower and drips later when higher (1 = original))
     int   cumSpurtCount         = 0;      // 0 = Auto (by cumStrength), 1..15 = explicit spurt shots per climax
-    float cumDurationSec        = 180.0f; // 30.0 .. 600.0 (drying timer; washed earlier in water)
+    float cumDurationSec        = 180.0f; // 0 = Never dry, or 30.0 .. 7200.0 (drying timer; washed earlier in water)
     bool  enableSweat           = true;   // Continuous sweat & glossy skin wetness driven by arousal/stamina
-    float sweatStrength         = 2.0f;   // 0.0 .. 3.0 (2.0 = default glossy sheen; 0.0 = off, 3.0 = heavy wet shine & beads)
+    int   sweatStyle            = 0;      // 0 = Classic (dewy pore micro-relief, default), 1 = Glossy (smooth oiled/latex clearcoat)
+    float sweatStrength         = 2.0f;   // 0.0 .. 3.0 (2.0 = default wet sheen; 0.0 = off, 3.0 = heavy wet shine)
+    float sweatDropsStrength    = 1.5f;   // 0.0 .. 3.0 (3D sweat micro-beads & gravity trickles in both Classic and Glossy styles)
+    float sweatPoreScale        = 1.0f;   // 0.0 .. 3.0 (dermal pore micro-relief intensity in Classic style)
     bool  enableBlush           = true;   // Dynamic facial blush overlay peaking at climax/afterglow
     float blushStrength         = 1.0f;   // 0.0 .. 2.0
     bool  enableInflation       = false;  // Smooth CrExpressions belly morph inflation on internal climaxes (off by default)
     float inflationStrength     = 1.0f;   // 0.0 .. 2.0 (1.0x = subtle halved default)
     float inflationDurationSec  = 120.0f; // 20.0 .. 600.0 (smooth deflation back to ped baseline)
+    float penisLengthScale      = 1.0f;   // 0.50 .. 2.00 (male penis length multiplier; saved)
+    float penisGirthScale       = 1.0f;   // 0.50 .. 2.00 (male penis thickness/girth multiplier; saved)
 
     // ---- Appearance ----
     bool             rememberAppearance = false;
@@ -266,12 +272,17 @@ struct OStimConfig {
         cumSpurtCount               = def.cumSpurtCount;
         cumDurationSec              = def.cumDurationSec;
         enableSweat                 = def.enableSweat;
+        sweatStyle                  = def.sweatStyle;
         sweatStrength               = def.sweatStrength;
+        sweatDropsStrength          = def.sweatDropsStrength;
+        sweatPoreScale              = def.sweatPoreScale;
         enableBlush                 = def.enableBlush;
         blushStrength               = def.blushStrength;
         enableInflation             = def.enableInflation;
         inflationStrength           = def.inflationStrength;
         inflationDurationSec        = def.inflationDurationSec;
+        penisLengthScale            = def.penisLengthScale;
+        penisGirthScale             = def.penisGirthScale;
 
         rememberAppearance          = def.rememberAppearance;
         defaultFemale               = def.defaultFemale;
@@ -766,6 +777,7 @@ struct OStimConfig {
                 else if (key == "KEYHIDEALLUI")    keyHideAllUi    = parseVk(val, keyHideAllUi);
                 else if (key == "KEYPHOTOMODE")     keyPhotoMode     = parseVk(val, keyPhotoMode);
                 else if (key == "KEYAUTOLIGHT")     keyAutoLight     = parseVk(val, keyAutoLight);
+                else if (key == "KEYSEQNEXT")       keySeqNext       = parseVk(val, keySeqNext);
                 // Legacy keyInstantInvite ignored gracefully (superseded by [HUD] instantInvitePromptAction)
             } else if (section == "GAMEPLAY") {
                 if      (key == "LANGUAGE") {
@@ -822,14 +834,22 @@ struct OStimConfig {
                 else if (key == "CUMTHICKNESS") cumThickness = parseFloat(val, cumThickness, 0.2f, 3.0f);
                 else if (key == "CUMVISCOSITY") cumViscosity = parseFloat(val, cumViscosity, 0.25f, 4.0f);
                 else if (key == "CUMSPURTCOUNT")        cumSpurtCount        = parseInt(val, cumSpurtCount, 0, 15);
-                else if (key == "CUMDURATIONSEC")       cumDurationSec       = parseFloat(val, cumDurationSec, 30.0f, 600.0f);
+                else if (key == "CUMDURATIONSEC") {
+                    const float v = parseFloat(val, cumDurationSec, 0.0f, 7200.0f);
+                    cumDurationSec = (v <= 0.5f) ? 0.0f : std::clamp(v, 30.0f, 7200.0f);
+                }
                 else if (key == "ENABLESWEAT")          enableSweat          = parseBool(val, enableSweat);
+                else if (key == "SWEATSTYLE")           sweatStyle           = parseInt(val, sweatStyle, 0, 1);
                 else if (key == "SWEATSTRENGTH")        sweatStrength        = parseFloat(val, sweatStrength, 0.0f, 3.0f);
+                else if (key == "SWEATDROPSSTRENGTH")   sweatDropsStrength   = parseFloat(val, sweatDropsStrength, 0.0f, 3.0f);
+                else if (key == "SWEATPORESCALE")       sweatPoreScale       = parseFloat(val, sweatPoreScale, 0.0f, 3.0f);
                 else if (key == "ENABLEBLUSH")          enableBlush          = parseBool(val, enableBlush);
                 else if (key == "BLUSHSTRENGTH")        blushStrength        = parseFloat(val, blushStrength, 0.0f, 2.0f);
                 else if (key == "ENABLEINFLATION")      enableInflation      = parseBool(val, enableInflation);
                 else if (key == "INFLATIONSTRENGTH")    inflationStrength    = parseFloat(val, inflationStrength, 0.0f, 2.0f);
                 else if (key == "INFLATIONDURATIONSEC") inflationDurationSec = parseFloat(val, inflationDurationSec, 20.0f, 600.0f);
+                else if (key == "PENISLENGTHSCALE")     penisLengthScale     = parseFloat(val, penisLengthScale, 0.50f, 2.00f);
+                else if (key == "PENISGIRTHSCALE")      penisGirthScale      = parseFloat(val, penisGirthScale,  0.50f, 2.00f);
             } else if (section == "APPEARANCE") {
                 if      (key == "REMEMBERAPPEARANCE") rememberAppearance         = parseBool(val, rememberAppearance);
                 else if (key == "FEMALENIPPLES")      defaultFemale.nipples      = parseBool(val, defaultFemale.nipples);
@@ -981,7 +1001,8 @@ struct OStimConfig {
         f << "keyCinematicCam=" << vkToIniToken(keyCinematicCam) << " ; C - cycle Cinematic Camera Director / First-Person POV (in-scene)\n";
         f << "keyHideAllUi="    << vkToIniToken(keyHideAllUi)    << " ; H - hide/show ALL OStim UI (menus + HUD + hints)\n";
         f << "keyPhotoMode="     << vkToIniToken(keyPhotoMode)     << " ; J - instant Freeze-Frame PhotoMode toggle (in-scene)\n";
-        f << "keyAutoLight="     << vkToIniToken(keyAutoLight)     << " ; U - cycle AutoLight Off/Auto/On (Shift+U: Photo & Lighting Studio)\n\n";
+        f << "keyAutoLight="     << vkToIniToken(keyAutoLight)     << " ; U - cycle AutoLight Off/Auto/On (Shift+U: Photo & Lighting Studio)\n";
+        f << "keySeqNext="       << vkToIniToken(keySeqNext)       << " ; ']' (RU 'Ъ') - advance active Sequence to next step (works without HUD; Shift = prev)\n\n";
 
         f << "[Gameplay]\n";
         f << "language="              << (language[0] ? language : "auto") << "\n";
@@ -1045,11 +1066,16 @@ struct OStimConfig {
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(cumViscosity, 0.25f, 4.0f));
         f << "cumViscosity=" << fbuf << " ; runs slower and drips later when higher (1 = original)\n";
         f << "cumSpurtCount="    << std::clamp(cumSpurtCount, 0, 15) << " ; 0=Auto, 1..15=explicit spurt count per climax\n";
-        std::snprintf(fbuf, sizeof(fbuf), "%.1f", std::clamp(cumDurationSec, 30.0f, 600.0f));
-        f << "cumDurationSec="   << fbuf << "\n";
+        std::snprintf(fbuf, sizeof(fbuf), "%.1f", (cumDurationSec <= 0.5f) ? 0.0f : std::clamp(cumDurationSec, 30.0f, 7200.0f));
+        f << "cumDurationSec="   << fbuf << " ; 0=Never dry, 30..7200=seconds\n";
         f << "enableSweat="      << bstr(enableSweat)      << "\n";
+        f << "sweatStyle="       << std::clamp(sweatStyle, 0, 1) << " ; 0=Classic (dewy pores), 1=Glossy (smooth latex)\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(sweatStrength, 0.0f, 3.0f));
         f << "sweatStrength="    << fbuf << "\n";
+        std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(sweatDropsStrength, 0.0f, 3.0f));
+        f << "sweatDropsStrength=" << fbuf << "\n";
+        std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(sweatPoreScale, 0.0f, 3.0f));
+        f << "sweatPoreScale="   << fbuf << "\n";
         f << "enableBlush="      << bstr(enableBlush)      << "\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(blushStrength, 0.0f, 2.0f));
         f << "blushStrength="    << fbuf << "\n";
@@ -1057,7 +1083,11 @@ struct OStimConfig {
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(inflationStrength, 0.0f, 2.0f));
         f << "inflationStrength=" << fbuf << "\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.1f", std::clamp(inflationDurationSec, 20.0f, 600.0f));
-        f << "inflationDurationSec=" << fbuf << "\n\n";
+        f << "inflationDurationSec=" << fbuf << "\n";
+        std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(penisLengthScale, 0.50f, 2.00f));
+        f << "penisLengthScale=" << fbuf << "\n";
+        std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(penisGirthScale, 0.50f, 2.00f));
+        f << "penisGirthScale="  << fbuf << "\n\n";
 
         {
             FemaleAppearance fem = defaultFemale;

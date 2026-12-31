@@ -2363,7 +2363,12 @@ private:
     // Initializes device-wide objects shared by BOTH Pre-DoF HDR path and Present fallback path
     bool ensureCoreGpuReadyLocked(ID3D12Device* dev) {
         if (!dev || !vsDropBlob_ || !psDropBlob_ || !vsDecalBlob_ || !psDecalBlob_) return false;
-        if (device_ && device_ != dev) return false;
+        if (device_ && !sameComIdentity(device_, dev)) {
+            // Startup race recovery: background pre-warm initialized `device_` on a SwapChain
+            // proxy device (e.g. DLSS 5 / Streamline / FG injector) before the real Direct queue
+            // device arrived. Rebind seamlessly instead of failing every HDR draw forever!
+            return rebindToDeviceLocked(dev);
+        }
         if (!device_) {
             device_ = dev;
             device_->AddRef();
@@ -3759,11 +3764,13 @@ private:
                     if (SUCCEEDED(lockedRT->GetDevice(IID_PPV_ARGS(&rtDev))) && rtDev) {
                         if (sameComIdentity(rtDev, qDev)) {
                             if (!deviceRebound_.exchange(true, std::memory_order_acq_rel)) {
-                                if (shadersReady_.load(std::memory_order_acquire)) {
+                                {
                                     std::lock_guard<std::mutex> lk(gpuMtx_);
-                                    rebindToDeviceLocked(qDev);
-                                } else {
-                                    targetDevice_.store(qDev, std::memory_order_release);
+                                    if (device_ && !sameComIdentity(device_, qDev)) {
+                                        rebindToDeviceLocked(qDev);
+                                    } else {
+                                        targetDevice_.store(qDev, std::memory_order_release);
+                                    }
                                 }
                                 directQueue_.store(q, std::memory_order_release);
                                 char buf[192];

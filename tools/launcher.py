@@ -91,7 +91,7 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 APP_TITLE = "OStimGTA Installer"
-APP_VERSION = "6.0.0.1"
+APP_VERSION = "6.0.1"
 VICEHOOK_RELEASES_URL = "https://github.com/0x000NULL/vicehook/releases"
 OSTIMGTA_RELEASES_API = "https://api.github.com/repos/charleskleinman/OStimGTA/releases/latest"
 SUPPORT_FUNDING_YML_URL = "https://raw.githubusercontent.com/charleskleinman/OStimGTA/main/.github/FUNDING.yml"
@@ -1433,43 +1433,32 @@ def _is_active_loader_dir(path: str) -> bool:
     return False
 
 
+def _has_script_loader(mods_dir: str) -> Tuple[bool, bool]:
+    """Return (loader_exists, vise_exists) for a target mods\\ or plugins\\ directory."""
+    if not mods_dir:
+        return False, False
+    parent_dir = os.path.dirname(mods_dir)
+    vise_exists = bool(parent_dir) and (
+        os.path.isfile(os.path.join(parent_dir, "vise_core.dll"))
+        or os.path.isfile(os.path.join(parent_dir, "vise.ini"))
+    )
+    vh_exists = (
+        os.path.isfile(os.path.join(mods_dir, "ViceHook.dll"))
+        or (bool(parent_dir) and os.path.isfile(os.path.join(parent_dir, "ViceHook.dll")))
+        or (bool(parent_dir) and os.path.isfile(os.path.join(parent_dir, "compat", "ViceHook.dll")))
+        or vise_exists
+    )
+    return vh_exists, vise_exists
+
+
 def detect_default_mods_dir() -> str:
-    """Auto-detect VODKA / Larp / VIctory / VISE mods folder.
+    """Restore only the last mods/plugins folder explicitly selected by the user.
 
-    Priority:
-      1. LARP_MODS_DIR environment variable (if set and exists)
-      2. Active ViceHook/VISE loader folder where the installer itself was placed
-      3. Last mods folder explicitly selected or installed to (settings.json)
-      4. Default %LOCALAPPDATA%\\VODKA\\mods
-      5. Nearby mods\\ folder next to the installer
+    Automatic runner/VODKA folder detection is intentionally disabled so users with
+    multiple runners (VODKA, LMB, VIctory, VISE, etc.) always pick their target folder
+    explicitly on first launch.
     """
-    larp_env = os.environ.get("LARP_MODS_DIR", "").strip()
-    if larp_env and os.path.isdir(larp_env):
-        return os.path.abspath(larp_env)
-
-    app_dir = get_app_dir()
-    for base in (app_dir, os.path.dirname(app_dir)):
-        if _is_active_loader_dir(base):
-            return os.path.abspath(base)
-        resolved, kind = resolve_loader_subdir(base)
-        if kind is not None and os.path.isdir(resolved):
-            return os.path.abspath(resolved)
-
-    saved = load_last_mods_dir()
-    if saved:
-        return saved
-
-    local_app = os.environ.get("LOCALAPPDATA", "")
-    vodka_mods = os.path.join(local_app, "VODKA", "mods") if local_app else ""
-    if vodka_mods and os.path.isdir(vodka_mods):
-        return os.path.abspath(vodka_mods)
-
-    for base in (app_dir, os.path.dirname(app_dir)):
-        cand = os.path.join(base, "mods")
-        if os.path.isdir(cand):
-            return os.path.abspath(cand)
-
-    return os.path.abspath(vodka_mods) if vodka_mods else os.path.join(app_dir, "mods")
+    return load_last_mods_dir()
 
 
 def find_app_icon() -> Optional[str]:
@@ -4256,33 +4245,40 @@ class OStimLauncherApp:
 
     def _refresh_env_indicators(self) -> None:
         mods_dir = self.mods_dir_var.get().strip()
-        parent_dir = os.path.dirname(mods_dir) if mods_dir else ""
         _, root_redirect_kind = resolve_loader_subdir(mods_dir)
-        vise_exists = bool(parent_dir) and (
-            os.path.isfile(os.path.join(parent_dir, "vise_core.dll"))
-            or os.path.isfile(os.path.join(parent_dir, "vise.ini"))
-        )
-        vh_exists = bool(mods_dir) and (
-            os.path.isfile(os.path.join(mods_dir, "ViceHook.dll"))
-            or os.path.isfile(os.path.join(parent_dir, "ViceHook.dll"))
-            or os.path.isfile(os.path.join(parent_dir, "compat", "ViceHook.dll"))
-            or vise_exists
-        )
-        if root_redirect_kind is not None:
+        vh_exists, vise_exists = _has_script_loader(mods_dir)
+        if not mods_dir:
+            self.ent_mods.configure(highlightbackground=COLOR_RED)
+            self.lbl_vh_dot.configure(fg=COLOR_RED)
+            self.lbl_vh_text.configure(
+                text=self.tr("vh_select_folder"),
+                fg=COLOR_RED,
+                font=("Segoe UI Semibold", 9),
+            )
+            self.lbl_vh_link.pack_forget()
+        elif root_redirect_kind is not None:
             warn_key = "vise_root_warn" if root_redirect_kind == "vise_plugins" else "mods_root_warn"
+            self.ent_mods.configure(highlightbackground=COLOR_AMBER)
             self.lbl_vh_dot.configure(fg=COLOR_AMBER)
-            self.lbl_vh_text.configure(text=self.tr(warn_key), fg=COLOR_AMBER)
+            self.lbl_vh_text.configure(text=self.tr(warn_key), fg=COLOR_AMBER, font=("Segoe UI", 9))
             self.lbl_vh_link.pack_forget()
         elif vh_exists:
+            self.ent_mods.configure(highlightbackground=BORDER)
             self.lbl_vh_dot.configure(fg=COLOR_GREEN)
             self.lbl_vh_text.configure(
                 text=self.tr("vise_found" if vise_exists else "vh_found"),
                 fg=COLOR_GREEN,
+                font=("Segoe UI", 9),
             )
             self.lbl_vh_link.pack_forget()
         else:
-            self.lbl_vh_dot.configure(fg=COLOR_AMBER)
-            self.lbl_vh_text.configure(text=self.tr("vh_missing"), fg=COLOR_AMBER)
+            self.ent_mods.configure(highlightbackground=COLOR_RED)
+            self.lbl_vh_dot.configure(fg=COLOR_RED)
+            self.lbl_vh_text.configure(
+                text=self.tr("vh_missing"),
+                fg=COLOR_RED,
+                font=("Segoe UI Semibold", 9),
+            )
             if not self.lbl_vh_link.winfo_ismapped():
                 self.lbl_vh_link.pack(side="left", padx=(0, 18))
 
@@ -4631,6 +4627,13 @@ class OStimLauncherApp:
         if redirect_kind is not None:
             mods_dir = resolved_dir
             self.mods_dir_var.set(mods_dir)
+        loader_ok, _ = _has_script_loader(mods_dir)
+        if not loader_ok:
+            if not messagebox.askyesno(
+                self.tr("confirm_no_loader_title"),
+                self.tr("confirm_no_loader_body", path=mods_dir),
+            ):
+                return
         save_last_mods_dir(mods_dir)
 
         selected_ids = [p.pack_id for p in self._active_packs()]

@@ -274,6 +274,7 @@ public:
     float           elapsed() const { return elapsed_; }
     bool            loop() const { return seq_.loop; }
     void            setLoop(bool v) { seq_.loop = v; }
+    void            setName(const std::string& n) { seq_.name = n; }
     float           durationScale() const { return durationScale_; }
     void            setDurationScale(float s) {
         if (std::isfinite(s)) durationScale_ = std::clamp(s, 0.25f, 3.0f);

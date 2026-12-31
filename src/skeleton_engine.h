@@ -4179,6 +4179,13 @@ struct ExtPenisScaleCache {
     bool      captured      = false;
 };
 inline ExtPenisScaleCache g_extPenisScale[kMaxActors];
+inline std::atomic<float> g_userPenisLengthScale{1.0f};
+inline std::atomic<float> g_userPenisGirthScale{1.0f};
+
+inline void setPenisScale(float lengthScale, float girthScale) {
+    g_userPenisLengthScale.store(std::clamp(lengthScale, 0.50f, 2.00f), std::memory_order_relaxed);
+    g_userPenisGirthScale.store(std::clamp(girthScale, 0.50f, 2.00f), std::memory_order_relaxed);
+}
 
 // Called from script thread (10 Hz or on morph/undress/OInflation change)
 inline void setActorMorphInputs(int actorIdx, const float expr36[36], uint32_t wornSlotMask) {
@@ -4385,13 +4392,17 @@ inline void refreshLiveMorphSnapshot(const ActorPoseSlot& actor, int actorIdx, u
     ms.seq.store((s + 1u) | 1u, std::memory_order_release);
     ms.skelObj = skelObj;
     ms.p       = p;
-    ms.extPenisLenMult = g_extPenisScale[actorIdx].captured && g_extPenisScale[actorIdx].skelObj == skelObj
-                             ? g_extPenisScale[actorIdx].lenMult : 1.0f;
+    const float uPenisLen   = g_userPenisLengthScale.load(std::memory_order_relaxed);
+    const float uPenisGirth = g_userPenisGirthScale.load(std::memory_order_relaxed);
+    ms.extPenisLenMult = (g_extPenisScale[actorIdx].captured && g_extPenisScale[actorIdx].skelObj == skelObj
+                              ? g_extPenisScale[actorIdx].lenMult : 1.0f) * uPenisLen;
     if (g_extPenisScale[actorIdx].captured && g_extPenisScale[actorIdx].skelObj == skelObj) {
         std::memcpy(ms.extPenisGirth, g_extPenisScale[actorIdx].girth, sizeof(ms.extPenisGirth));
     } else {
         ms.extPenisGirth[0] = ms.extPenisGirth[1] = ms.extPenisGirth[2] = 1.0f;
     }
+    ms.extPenisGirth[1] *= uPenisGirth;
+    ms.extPenisGirth[2] *= uPenisGirth;
     ms.seq.store((s + 2u) & ~1u, std::memory_order_release);
 }
 
@@ -10407,9 +10418,13 @@ inline void applyPoseToActor(const ActivePoseState* state,
             std::memcpy(extGirth, ec.girth, sizeof(extGirth));
         }
 
+        const float uPenisLen   = g_userPenisLengthScale.load(std::memory_order_relaxed);
+        const float uPenisGirth = g_userPenisGirthScale.load(std::memory_order_relaxed);
         ppaOut = ostim::ppa::updateActor(actorIdx, ppaIn);
-        for (int k = 1; k < PenisRig::kBoneCount; ++k) ppaOut.segLenMult[k] *= extLenMult;
-        for (int c = 0; c < 3; ++c) ppaOut.girthScale[c] *= extGirth[c];
+        for (int k = 1; k < PenisRig::kBoneCount; ++k) ppaOut.segLenMult[k] *= extLenMult * uPenisLen;
+        ppaOut.girthScale[0] *= extGirth[0];
+        ppaOut.girthScale[1] *= extGirth[1] * uPenisGirth;
+        ppaOut.girthScale[2] *= extGirth[2] * uPenisGirth;
         std::memcpy(prevAppliedBaseShift, ppaOut.baseShiftPar, sizeof(prevAppliedBaseShift));
         std::memcpy(prevAppliedSegP,      ppaOut.segPitchRad,  sizeof(prevAppliedSegP));
         std::memcpy(prevAppliedSegY,      ppaOut.segYawRad,    sizeof(prevAppliedSegY));

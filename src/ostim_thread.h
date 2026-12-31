@@ -446,7 +446,11 @@ public:
         }
         rebuildComboKey();
 
-        // Setup furniture anchor
+        // Setup furniture anchor (or dynamic vehicle/boat deck anchor if standing on a boat/yacht)
+        anchorVehicle_        = Entity{};
+        anchorVehLocalPos_    = Vector3{};
+        anchorVehLocalYawRad_ = 0.0f;
+        anchorVehRotIsDeg_    = true;
         if (furn && furn->valid) {
             furniture_        = *furn;
             anchorPos_        = {furn->pos.x, furn->pos.y, furn->surfaceZ};
@@ -454,10 +458,17 @@ public:
         } else {
             const ThreadActorState& lead = actors_[0];
             float gZ = lead.savedPos.z - lead.originZOffset;
-            nat::getGroundZAndNormal({lead.savedPos.x, lead.savedPos.y, lead.savedPos.z + 0.5f}, gZ);
+            Entity hitVeh{};
+            Vector3 deckHit{};
+            if (probeVehicleUnderFoot(lead.savedPos, lead.ped, deckHit, hitVeh)) {
+                gZ = deckHit.z;
+                anchorVehicle_ = hitVeh;
+            } else {
+                nat::getGroundZAndNormal({lead.savedPos.x, lead.savedPos.y, lead.savedPos.z + 0.5f}, gZ);
+            }
             furniture_            = FurnitureSpot{};
             furniture_.type       = "none";
-            furniture_.label      = "Current Ground";
+            furniture_.label      = anchorVehicle_.valid() ? "Boat / Vehicle Deck" : "Current Ground";
             furniture_.pos        = {lead.savedPos.x, lead.savedPos.y, gZ};
             // Note: GET_ENTITY_HEADING returns RADIANS in GTA VI 1.0.2.1.
             furniture_.headingRad = lead.savedHeading;
@@ -465,6 +476,9 @@ public:
             furniture_.valid      = true;
             anchorPos_            = furniture_.pos;
             anchorHeadingRad_     = furniture_.headingRad;
+            if (anchorVehicle_.valid()) {
+                captureVehicleAnchorLocal(anchorVehicle_, anchorPos_, anchorHeadingRad_);
+            }
         }
         baseAnchorPos_        = anchorPos_;
         baseAnchorHeadingRad_ = anchorHeadingRad_;
@@ -557,6 +571,10 @@ public:
     void stop(bool redress = true) {
         if (!active_ && actors_.empty()) return;
 
+        const bool onDynamicVeh = anchorVehicle_.valid() && nat::doesEntityExist(anchorVehicle_);
+        const Vector3 exitAnchor = anchorPos_;
+        std::vector<Vector3> releasedPositions;
+        releasedPositions.reserve(actors_.size());
         for (ThreadActorState& a : actors_) {
             if (nat::doesEntityExist(a.ped)) {
                 if (cb_.onReleaseAnim) cb_.onReleaseAnim(a.ped);
@@ -569,10 +587,12 @@ public:
                     if (redress && cb_.onRedress) {
                         cb_.onRedress(a.ped);
                     }
-                    unlockPedAfterScene(a, resetPositionOnEnd_, furniture_);
+                    unlockPedAfterScene(a, resetPositionOnEnd_, furniture_, releasedPositions,
+                                        onDynamicVeh, exitAnchor);
                 }
             }
         }
+        anchorVehicle_ = Entity{};
         washActorsDirt("scene end", /*sceneEnd=*/true);  // after redress; deleted spawns are skipped
         resetNoDirtStats();
 
@@ -615,6 +635,9 @@ public:
                 return;
             }
         }
+
+        // 1a. Follow dynamic vehicle/boat deck if anchored to a moving vessel
+        updateVehicleAnchor();
 
         // 1b. One-shot Auto Ground-Floor Lift (measured once after all transitions + pose crossfade settle, then locked!)
         updateAutoFloorLift(dtSec);
@@ -1051,6 +1074,7 @@ public:
 
     void setFurniture(const FurnitureSpot& spot) {
         if (!active_ || !spot.valid) return;
+        anchorVehicle_        = Entity{};
         furniture_            = spot;
         anchorPos_            = {spot.pos.x, spot.pos.y, spot.surfaceZ};
         anchorHeadingRad_     = spot.headingRad;
@@ -1645,6 +1669,10 @@ private:
     Vector3                       baseAnchorPos_{};
     float                         baseAnchorHeadingRad_ = 0.0f;
     float                         sceneShiftRotDeg_     = 0.0f;
+    Entity                        anchorVehicle_{};
+    Vector3                       anchorVehLocalPos_{};
+    float                         anchorVehLocalYawRad_ = 0.0f;
+    bool                          anchorVehRotIsDeg_    = true;
 
     const SceneNode*              currentNode_      = nullptr;
     std::deque<const SceneNode*>  nodeQueue_;
@@ -1891,16 +1919,144 @@ private:
         nat::taskStandStill(ped, -1);
     }
 
-    static void unlockPedAfterScene(const ThreadActorState& a, bool resetPosition, const FurnitureSpot& furn) {
+    static void buildEntityBasis(float pitchRad, float rollRad, float yawRad,
+                                 Vector3& outRight, Vector3& outFwd, Vector3& outUp) {
+        const float cx = std::cos(pitchRad), sx = std::sin(pitchRad);
+        const float cy = std::cos(rollRad),  sy = std::sin(rollRad);
+        const float cz = std::cos(yawRad),   sz = std::sin(yawRad);
+        outFwd   = {-sz * cx, cz * cx, sx};
+        outRight = {cz * cy - sz * sx * sy, sz * cy + cz * sx * sy, -cx * sy};
+        outUp    = {
+            outRight.y * outFwd.z - outRight.z * outFwd.y,
+            outRight.z * outFwd.x - outRight.x * outFwd.z,
+            outRight.x * outFwd.y - outRight.y * outFwd.x
+        };
+    }
+
+    static bool probeVehicleUnderFoot(Vector3 pedPos, Entity ignorePed, Vector3& outHitPos, Entity& outVeh) {
+        const Vector3 from{pedPos.x, pedPos.y, pedPos.z + 0.5f};
+        const Vector3 to{pedPos.x, pedPos.y, pedPos.z - 2.5f};
+        const int h = nat::startSyncLosProbe(from, to, 2 /* vehicles only */, ignorePed, 7);
+        if (h == 0) return false;
+        bool hit = false;
+        Vector3 endPos{}, norm{};
+        Entity hitEnt{};
+        nat::getShapeTestResult(h, hit, endPos, norm, hitEnt, false);
+        if (!hit || !hitEnt.valid() || !nat::doesEntityExist(hitEnt)) return false;
+        if (!std::isfinite(endPos.x + endPos.y + endPos.z)) return false;
+        outHitPos = endPos;
+        outVeh    = hitEnt;
+        return true;
+    }
+
+    void readVehiclePose(Entity veh, Vector3& outPos, Vector3& outRight, Vector3& outFwd, Vector3& outUp, float& outYawRad) const {
+        outPos    = nat::getEntityCoords(veh, false);
+        outYawRad = nat::getEntityHeading(veh);
+        if (!std::isfinite(outYawRad)) outYawRad = 0.0f;
+        const Vector3 r = nat::getEntityRotation(veh, 2);
+        float pitchRad = 0.0f, rollRad = 0.0f;
+        if (std::isfinite(r.x + r.y + r.z)) {
+            const float scale = anchorVehRotIsDeg_ ? kDegToRad : 1.0f;
+            pitchRad = std::clamp(r.x * scale, -0.60f, 0.60f);
+            rollRad  = std::clamp(r.y * scale, -0.60f, 0.60f);
+        }
+        buildEntityBasis(pitchRad, rollRad, outYawRad, outRight, outFwd, outUp);
+    }
+
+    void captureVehicleAnchorLocal(Entity veh, Vector3 worldAnchor, float worldHeadingRad) {
+        const Vector3 rRaw = nat::getEntityRotation(veh, 2);
+        const float   vHdg = nat::getEntityHeading(veh);
+        // Auto-detect whether GET_ENTITY_ROTATION returns degrees (standard RAGE) or radians.
+        anchorVehRotIsDeg_ = true;
+        if (std::isfinite(rRaw.x + rRaw.y + rRaw.z) && std::isfinite(vHdg)) {
+            if (std::fabs(rRaw.x) <= 3.2f && std::fabs(rRaw.y) <= 3.2f && std::fabs(rRaw.z) <= 3.2f &&
+                std::fabs(vHdg) > 0.25f) {
+                auto wrapPi = [](float a) {
+                    a = std::fmod(a + kPi, 2.0f * kPi);
+                    if (a < 0.0f) a += 2.0f * kPi;
+                    return a - kPi;
+                };
+                const float errRad = std::fabs(wrapPi(rRaw.z - vHdg));
+                const float errDeg = std::fabs(wrapPi(rRaw.z * kDegToRad - vHdg));
+                if (errRad + 0.05f < errDeg) anchorVehRotIsDeg_ = false;
+            }
+        }
+        Vector3 vPos{}, vR{}, vF{}, vU{};
+        float   yawRad = 0.0f;
+        readVehiclePose(veh, vPos, vR, vF, vU, yawRad);
+        const Vector3 d{worldAnchor.x - vPos.x, worldAnchor.y - vPos.y, worldAnchor.z - vPos.z};
+        anchorVehLocalPos_ = {
+            d.x * vR.x + d.y * vR.y + d.z * vR.z,
+            d.x * vF.x + d.y * vF.y + d.z * vF.z,
+            d.x * vU.x + d.y * vU.y + d.z * vU.z
+        };
+        anchorVehLocalYawRad_ = worldHeadingRad - yawRad;
+        char logBuf[256];
+        std::snprintf(logBuf, sizeof(logBuf),
+                      "[OStimGTA] Boat/Vehicle anchor: ent=%llu deckZ=%.3f vRot=(%.2f,%.2f,%.2f) vHdg=%.3f rotDeg=%d local=(%.2f,%.2f,%.2f)",
+                      static_cast<unsigned long long>(veh.a), worldAnchor.z,
+                      rRaw.x, rRaw.y, rRaw.z, vHdg, anchorVehRotIsDeg_ ? 1 : 0,
+                      anchorVehLocalPos_.x, anchorVehLocalPos_.y, anchorVehLocalPos_.z);
+        logLine(logBuf);
+    }
+
+    void updateVehicleAnchor() {
+        if (!anchorVehicle_.valid()) return;
+        if (!nat::doesEntityExist(anchorVehicle_)) {
+            anchorVehicle_ = Entity{};
+            return;
+        }
+        Vector3 vPos{}, vR{}, vF{}, vU{};
+        float   yawRad = 0.0f;
+        readVehiclePose(anchorVehicle_, vPos, vR, vF, vU, yawRad);
+        if (!std::isfinite(vPos.x + vPos.y + vPos.z)) return;
+
+        // Preserve any manual user shiftSceneWorld offset relative to the previous base anchor
+        const Vector3 userShift{
+            anchorPos_.x - baseAnchorPos_.x,
+            anchorPos_.y - baseAnchorPos_.y,
+            anchorPos_.z - baseAnchorPos_.z
+        };
+        const Vector3 newBase{
+            vPos.x + vR.x * anchorVehLocalPos_.x + vF.x * anchorVehLocalPos_.y + vU.x * anchorVehLocalPos_.z,
+            vPos.y + vR.y * anchorVehLocalPos_.x + vF.y * anchorVehLocalPos_.y + vU.y * anchorVehLocalPos_.z,
+            vPos.z + vR.z * anchorVehLocalPos_.x + vF.z * anchorVehLocalPos_.y + vU.z * anchorVehLocalPos_.z
+        };
+        const float dx = newBase.x - baseAnchorPos_.x;
+        const float dy = newBase.y - baseAnchorPos_.y;
+        const float dz = newBase.z - baseAnchorPos_.z;
+        if (dx * dx + dy * dy + dz * dz > 0.0004f) {
+            hairFloorDirty_ = true;
+        }
+        baseAnchorPos_        = newBase;
+        baseAnchorHeadingRad_ = yawRad + anchorVehLocalYawRad_;
+        anchorPos_            = {newBase.x + userShift.x, newBase.y + userShift.y, newBase.z + userShift.z};
+        anchorHeadingRad_     = baseAnchorHeadingRad_ + sceneShiftRotDeg_ * kDegToRad;
+        furniture_.pos        = anchorPos_;
+        furniture_.surfaceZ   = anchorPos_.z;
+        furniture_.headingRad = anchorHeadingRad_;
+    }
+
+    static void unlockPedAfterScene(const ThreadActorState& a, bool resetPosition, const FurnitureSpot& furn,
+                                    std::vector<Vector3>& releasedPositions,
+                                    bool onDynamicVehicle = false, Vector3 dynamicAnchorPos = {}) {
         // Restore ped to standing height at savedPos before re-enabling collision & gravity
         // (origBodySize has already been restored, so use original pre-scene originZOffset)
         const std::string fType = strutil::canonicalFurniture(furn.type);
         const bool usedFurniture = furn.valid && !fType.empty();
 
-        Vector3 targetPos = resetPosition
-                                ? Vector3{a.savedPos.x, a.savedPos.y, a.savedPos.z - a.originZOffset}
-                                : nat::getEntityCoords(a.ped);
+        Vector3 targetPos;
         bool needMove = resetPosition;
+        if (onDynamicVehicle) {
+            // Keep actors on the live moving boat/vehicle deck instead of teleporting back to stale savedPos in the ocean!
+            const Vector3 livePos = nat::getEntityCoords(a.ped);
+            targetPos = {livePos.x, livePos.y, dynamicAnchorPos.z + 0.05f};
+            needMove  = true;
+        } else {
+            targetPos = resetPosition
+                            ? Vector3{a.savedPos.x, a.savedPos.y, a.savedPos.z - a.originZOffset}
+                            : nat::getEntityCoords(a.ped);
+        }
 
         // Prevent the "invisible wall" trap after furniture scenes (e.g., safehouse couch/bed):
         // if the exit position overlaps the furniture footprint (either because resetPosition==false
@@ -1938,7 +2094,61 @@ private:
                     }
                 }
             }
+        } else if (!onDynamicVehicle) {
+            // Non-furniture scenes can leave actors sunken slightly below floor Z (e.g. kneeling/floor
+            // poses or uneven terrain) or overlapping each other's collision capsules at scene coords.
+            // Clamp to valid ground Z and separate overlapping actors before re-enabling collision.
+            float gz = targetPos.z;
+            if (nat::getGroundZAndNormal({targetPos.x, targetPos.y, targetPos.z + 1.0f}, gz) &&
+                std::fabs(gz - targetPos.z) <= 1.2f && targetPos.z < gz - 0.03f) {
+                targetPos.z = gz;
+                needMove    = true;
+            }
         }
+
+        // Separate overlapping actor exit capsules (prevents two actors locking inside each other
+        // on scene end when collision is re-enabled, regardless of furniture/resetPosition settings).
+        auto overlapsExisting = [&](float px, float py, float pz) -> bool {
+            constexpr float kMinActorSep = 0.72f;
+            for (const Vector3& prev : releasedPositions) {
+                const float ddx = px - prev.x;
+                const float ddy = py - prev.y;
+                if (std::fabs(pz - prev.z) < 1.4f && (ddx * ddx + ddy * ddy) < (kMinActorSep * kMinActorSep)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        if (overlapsExisting(targetPos.x, targetPos.y, targetPos.z)) {
+            const float hRad = a.savedHeading * 0.0174532925f;
+            const float fwdX = -std::sin(hRad);
+            const float fwdY =  std::cos(hRad);
+            const float dirs[4][2] = {
+                {-fwdY,  fwdX},
+                { fwdY, -fwdX},
+                { fwdX,  fwdY},
+                {-fwdX, -fwdY},
+            };
+            constexpr float kSepStep = 0.85f;
+            for (const auto& dir : dirs) {
+                const float cx = targetPos.x + dir[0] * kSepStep;
+                const float cy = targetPos.y + dir[1] * kSepStep;
+                float gz = targetPos.z;
+                const bool validSpot = onDynamicVehicle
+                    ? !overlapsExisting(cx, cy, gz)
+                    : (nat::getGroundZAndNormal({cx, cy, targetPos.z + 1.2f}, gz) &&
+                       std::fabs(gz - targetPos.z) <= 1.2f &&
+                       !overlapsExisting(cx, cy, gz));
+                if (validSpot) {
+                    targetPos = {cx, cy, gz};
+                    needMove  = true;
+                    break;
+                }
+            }
+        }
+
+        releasedPositions.push_back(targetPos);
 
         if (needMove) {
             nat::setEntityCoords(a.ped, targetPos, false, false, false, false, -1.0f);

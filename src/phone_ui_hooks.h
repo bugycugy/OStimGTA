@@ -2089,11 +2089,39 @@ private:
 
     static uint64_t hookTextLookup(void* ctx, uint32_t textHash, uint64_t emptyIfMissing,
                                    uint64_t, uint64_t, uint64_t) {
+        // Guard against re-entrancy / hook-chaining recursion cycles (e.g. sibling localization
+        // mods hooking UiTextLookup 0x00B85CF0), which otherwise overflow the stack (0xC00000FD).
+        static thread_local uint32_t s_depth    = 0;
+        static thread_local uint32_t s_lastHash = 0;
+        struct DepthGuard {
+            uint32_t prevHash;
+            explicit DepthGuard(uint32_t h) : prevHash(s_lastHash) {
+                ++s_depth;
+                s_lastHash = h;
+            }
+            ~DepthGuard() {
+                s_lastHash = prevHash;
+                --s_depth;
+            }
+        };
+
         auto& self = instance();
         using FnOrig = const char* (*)(void*, uint32_t, uint8_t);
         auto orig = reinterpret_cast<FnOrig>(self.slots_[5].stub->tramp);
 
-        if (self.arena_) {
+        if (s_depth > 0 && (textHash == s_lastHash || s_depth >= 6u)) {
+            static std::atomic<bool> s_loggedCycle{false};
+            if (!s_loggedCycle.exchange(true, std::memory_order_relaxed)) {
+                char lbuf[160];
+                std::snprintf(lbuf, sizeof(lbuf),
+                              "[OStimGTA] phone: hookTextLookup re-entrancy cycle broken (hash=0x%08X depth=%u)",
+                              textHash, s_depth);
+                self.enqueueDiagLog(lbuf);
+            }
+            return reinterpret_cast<uint64_t>("");
+        }
+
+        if (s_depth == 0 && self.arena_) {
             // 1. Disjoint OStim custom text hash range (0x50538000..0x5053807F)
             if (textHash >= ui_proto::kTxtBase &&
                 textHash < ui_proto::kTxtBase + static_cast<uint32_t>(ui_proto::kMaxPhoneTextSlots)) {
@@ -2114,6 +2142,7 @@ private:
             }
         }
 
+        DepthGuard dg(textHash);
         return reinterpret_cast<uint64_t>(orig(ctx, textHash, static_cast<uint8_t>(emptyIfMissing & 1u)));
     }
 

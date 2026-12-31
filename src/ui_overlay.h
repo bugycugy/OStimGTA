@@ -607,6 +607,7 @@ enum class UiCommandType : uint8_t {
     SEQ_RECORD,                 // start / stop and save
     SEQ_RELOAD,                 // read the files again
     SEQ_DELETE,                 // intArg = sequence index (deletes editable file)
+    SEQ_RENAME,                 // intArg = sequence index, strArg = new name
     SEQ_EDIT_LOOP,              // intArg = sequence index (toggles & saves loop)
     SEQ_EDIT_SCALE_ALL,         // intArg = sequence index, floatArg = multiplier (0.9 / 1.1)
     SEQ_EDIT_STEP_DUR,          // intArg = sequence index (-1=draft), subArg = step index, floatArg = deltaSec
@@ -1130,6 +1131,12 @@ public:
             return true;  // Always swallow all keys while renaming
         }
 
+        // ---- Active inline rename mode inside SEQUENCES_MENU ----
+        if (panel_ == UiPanel::SEQUENCES_MENU && renamingSeq_) {
+            handleSeqRenameKeyLocked(vk);
+            return true;  // Always swallow all keys while renaming
+        }
+
         const bool isNavUp    = (vk == VK_UP    || vk == VK_GAMEPAD_DPAD_UP);
         const bool isNavDown  = (vk == VK_DOWN  || vk == VK_GAMEPAD_DPAD_DOWN);
         const bool isNavLeft  = (vk == VK_LEFT  || vk == VK_GAMEPAD_DPAD_LEFT);
@@ -1609,6 +1616,7 @@ public:
         int         seqEdit      = kSeqEditNone;
         int         seqDelIdx    = -1;
         ULONGLONG   seqDelMs     = 0;
+        bool        renamingSeq  = false;
         int         searchQueueT = kSeqEditNone;
         char        renameBuf[kRenameBufCap] = {};
 
@@ -1665,6 +1673,7 @@ public:
             seqEdit       = seqEditIdx_;
             seqDelIdx     = seqDelConfirmIdx_;
             seqDelMs      = seqDelConfirmMs_;
+            renamingSeq   = renamingSeq_;
             searchQueueT  = searchQueueTarget_;
             std::memcpy(renameBuf, renameBuf_, sizeof(renameBuf));
         }
@@ -1734,7 +1743,7 @@ public:
                 drawPhotoStudioMenu(st, cursor, scroll, photoTab, photoActor, customLight);
                 break;
             case UiPanel::SEQUENCES_MENU:
-                drawSequencesMenu(st, cursor, scroll, seqEdit, seqDelIdx, seqDelMs, nowMs);
+                drawSequencesMenu(st, cursor, scroll, seqEdit, seqDelIdx, seqDelMs, renamingSeq, renameBuf, nowMs);
                 break;
             case UiPanel::WARDROBE_MENU:
                 drawWardrobeMenu(st, cursor, scroll, wardrobeTab, wardrobeAct, wardrobeDelIdx, wardrobeDelMs, nowMs);
@@ -1773,9 +1782,11 @@ private:
         KeyHintsMode, // 0=Off, 1=Compact, 2=Full
         LightMode,    // 0=Off, 1=Auto, 2=AlwaysOn
         LightPreset,  // 0=Neutral, 1=WarmSunset, 2=ViceNeon, 3=Moonlight, 4=Candle
+        SweatStyle,   // 0=Classic (dewy pores), 1=Glossy (smooth latex)
         FloatPct,     // 0.0..3.0 stored as ratio, shown as %
         FloatMult,    // e.g. 1.0x
         FloatSec,     // e.g. 5.0s
+        FloatSecOrNever, // 0 = Never, or 30..7200s (adaptive step)
         FloatMeters,  // e.g. 12m or 4.5m
         FloatSpeed,   // e.g. 3.0 m/s
         FloatDeg,     // e.g. 55°
@@ -1854,24 +1865,29 @@ private:
             {Str::SetEndOnPlayerOrgasm,SettingKind::Bool,        &OStimConfig::endOnPlayerOrgasm,   nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetEndOnAllOrgasm,   SettingKind::Bool,        &OStimConfig::endOnAllOrgasm,      nullptr, 0.0f, 0.0f, 0.0f},
         };
-        // 5a. Physiology -> Skin & Body (7)
+        // 5a. Physiology -> Skin & Body (10)
         static const SettingItemDesc kPhysSkin[] = {
-            {Str::SetSweat,            SettingKind::Bool,      &OStimConfig::enableSweat,     nullptr, 0.0f, 0.0f, 0.0f},
-            {Str::SetSweatStrength,    SettingKind::FloatMult, nullptr, &OStimConfig::sweatStrength,        0.0f,   3.0f,  0.1f},
-            {Str::SetBlush,            SettingKind::Bool,      &OStimConfig::enableBlush,     nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetSweat,             SettingKind::Bool,       &OStimConfig::enableSweat,     nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetSweatStyle,        SettingKind::SweatStyle, nullptr,                       nullptr, 0.0f, 1.0f, 1.0f, &OStimConfig::sweatStyle},
+            {Str::SetSweatStrength,     SettingKind::FloatMult,  nullptr, &OStimConfig::sweatStrength,        0.0f,   3.0f,  0.1f},
+            {Str::SetSweatDropsStrength,SettingKind::FloatMult,  nullptr, &OStimConfig::sweatDropsStrength,   0.0f,   3.0f,  0.1f},
+            {Str::SetSweatPoreScale,    SettingKind::FloatMult,  nullptr, &OStimConfig::sweatPoreScale,       0.0f,   3.0f,  0.1f},
+            {Str::SetBlush,             SettingKind::Bool,       &OStimConfig::enableBlush,     nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetBlushStrength,    SettingKind::FloatMult, nullptr, &OStimConfig::blushStrength,        0.0f,   2.0f,  0.1f},
             {Str::SetInflation,        SettingKind::Bool,      &OStimConfig::enableInflation, nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetInflationStrength,SettingKind::FloatMult, nullptr, &OStimConfig::inflationStrength,    0.0f,   2.0f,  0.1f},
             {Str::SetInflationDuration,SettingKind::FloatSec,  nullptr, &OStimConfig::inflationDurationSec, 20.0f, 600.0f, 15.0f},
+            {Str::SetPenisLength,      SettingKind::FloatMult, nullptr, &OStimConfig::penisLengthScale,     0.50f,  2.00f,  0.05f},
+            {Str::SetPenisGirth,       SettingKind::FloatMult, nullptr, &OStimConfig::penisGirthScale,      0.50f,  2.00f,  0.05f},
         };
         // 5b. Physiology -> OCum (9)
         static const SettingItemDesc kPhysCum[] = {
-            {Str::SetCumEffects,     SettingKind::Bool,         &OStimConfig::enableCumEffects, nullptr, 0.0f, 0.0f, 0.0f},
-            {Str::SetCumDecals,      SettingKind::Bool,         &OStimConfig::enableCumDecals,  nullptr, 0.0f, 0.0f, 0.0f},
-            {Str::SetCumStrength,    SettingKind::FloatMult,    nullptr, &OStimConfig::cumStrength,        0.0f,   2.0f,  0.1f},
-            {Str::SetCumJetIntensity,SettingKind::FloatMult,    nullptr, &OStimConfig::cumJetIntensity,    0.2f,   2.5f,  0.1f},
-            {Str::SetCumSpurtCount,  SettingKind::IntAutoCount, nullptr, nullptr,                          0.0f,  15.0f,  1.0f, &OStimConfig::cumSpurtCount},
-            {Str::SetCumDuration,    SettingKind::FloatSec,     nullptr, &OStimConfig::cumDurationSec,    30.0f, 600.0f, 15.0f},
+            {Str::SetCumEffects,     SettingKind::Bool,            &OStimConfig::enableCumEffects, nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetCumDecals,      SettingKind::Bool,            &OStimConfig::enableCumDecals,  nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetCumStrength,    SettingKind::FloatMult,       nullptr, &OStimConfig::cumStrength,        0.0f,    2.0f,  0.1f},
+            {Str::SetCumJetIntensity,SettingKind::FloatMult,       nullptr, &OStimConfig::cumJetIntensity,    0.2f,    2.5f,  0.1f},
+            {Str::SetCumSpurtCount,  SettingKind::IntAutoCount,    nullptr, nullptr,                          0.0f,   15.0f,  1.0f, &OStimConfig::cumSpurtCount},
+            {Str::SetCumDuration,    SettingKind::FloatSecOrNever, nullptr, &OStimConfig::cumDurationSec,     0.0f, 7200.0f, 30.0f},
             {Str::SetCumSprayHeight, SettingKind::FloatDeg,     nullptr, &OStimConfig::cumSprayHeightDeg,-60.0f,  60.0f,  5.0f},
             {Str::SetCumSpraySide,   SettingKind::FloatDeg,     nullptr, &OStimConfig::cumSpraySideDeg,  -60.0f,  60.0f,  5.0f},
             {Str::SetCumSprayWidth,  SettingKind::FloatDeg,     nullptr, &OStimConfig::cumSprayWidthDeg,   0.0f,  45.0f,  5.0f},
@@ -2023,7 +2039,7 @@ private:
     }
 
     // ---- Rebindable keys (Settings -> Controls -> Keyboard) ----
-    static constexpr int kKeybindCount            = 14;
+    static constexpr int kKeybindCount            = 15;
     static constexpr int kKeybindInstantInviteRow = kKeybindCount;      // native RMB/LT prompt button preset cycler
     static constexpr int kKeybindResetRow         = kKeybindCount + 1;  // reset all keybinds + invite button
     static constexpr int kKeybindTotalRows        = kKeybindCount + 2;
@@ -2048,6 +2064,7 @@ private:
             {Str::KbHideAllUi,     &OStimConfig::keyHideAllUi},
             {Str::KbPhotoMode,     &OStimConfig::keyPhotoMode},
             {Str::KbAutoLight,     &OStimConfig::keyAutoLight},
+            {Str::KbSeqNext,       &OStimConfig::keySeqNext},
         };
         return rows;
     }
@@ -2541,6 +2558,10 @@ private:
         }
         if (p != UiPanel::SEQUENCES_MENU) {
             seqEditIdx_ = kSeqEditNone;
+            if (renamingSeq_) {
+                renamingSeq_ = false;
+                setRenamingSavedLocked(false);
+            }
         }
         panel_ = p;
         if (p == UiPanel::SEARCH_MENU) {
@@ -2924,10 +2945,11 @@ private:
             const SequenceEntryView& e = isDraft ? view_.seqDraft
                                                  : (*view_.sequences)[static_cast<size_t>(seqEditIdx_)];
             const bool editable = isDraft || e.editable;
-            const int stepCount = static_cast<int>(e.stepViews.size());
-            const int total     = kSeqEditFirstRow + stepCount;
+            const int stepCount    = static_cast<int>(e.stepViews.size());
+            const int firstStepRow = isDraft ? kSeqEditFirstRow : (kSeqEditFirstRow + 1);
+            const int total        = firstStepRow + stepCount;
             if (up || down) {
-                const int secs[2] = {0, kSeqEditFirstRow};
+                const int secs[2] = {0, firstStepRow};
                 stepCursorSection(cursor_, scroll_, total, up, down, shiftDown, secs, stepCount > 0 ? 2 : 1);
                 return;
             }
@@ -3019,8 +3041,18 @@ private:
                         cmd.intArg   = seqEditIdx_;
                         cmd.floatArg = left ? (shiftDown ? 0.75f : 0.9f) : (shiftDown ? 1.25f : 1.1f);
                         break;
+                    case 4: {
+                        if (!select || !editable) return;
+                        const size_t copyLen = std::min<size_t>(e.name.size(), static_cast<size_t>(kRenameBufMaxLen));
+                        std::memcpy(renameBuf_, e.name.data(), copyLen);
+                        renameBuf_[copyLen] = '\0';
+                        renameBufLen_       = static_cast<int>(copyLen);
+                        renamingSeq_        = true;
+                        setRenamingSavedLocked(true);
+                        return;
+                    }
                     default: {
-                        const int sIdx = cursor_ - kSeqEditFirstRow;
+                        const int sIdx = cursor_ - firstStepRow;
                         if (sIdx < 0 || sIdx >= stepCount || !editable) return;
                         if (moveUp || moveDown) {
                             const int dir = moveUp ? -1 : +1;
@@ -3046,7 +3078,7 @@ private:
                             cmd.type   = UiCommandType::SEQ_EDIT_STEP_DEL;
                             cmd.intArg = seqEditIdx_;
                             cmd.subArg = sIdx;
-                            if (sIdx == stepCount - 1 && cursor_ > kSeqEditFirstRow) --cursor_;
+                            if (sIdx == stepCount - 1 && cursor_ > firstStepRow) --cursor_;
                         } else {
                             return;
                         }
@@ -3932,6 +3964,10 @@ private:
             const int d = (dir != 0) ? dir : +1;
             int curVal = std::clamp(c.*(desc.iField), 0, 4);
             c.*(desc.iField) = (curVal + d + 5) % 5;
+        } else if (desc.kind == SettingKind::SweatStyle && desc.iField != nullptr) {
+            const int d = (dir != 0) ? dir : +1;
+            int curVal = std::clamp(c.*(desc.iField), 0, 1);
+            c.*(desc.iField) = (curVal + d + 2) % 2;
         } else if (desc.kind == SettingKind::IntAutoCount && desc.iField != nullptr) {
             const int d = (dir != 0) ? dir : +1;
             const int lo = static_cast<int>(std::lround(desc.minVal));
@@ -3990,6 +4026,22 @@ private:
             c.*(desc.iField) = (curVal + d + n) % n;
         } else if (desc.kind == SettingKind::Bool && desc.bField != nullptr) {
             c.*(desc.bField) = !(c.*(desc.bField));
+        } else if (desc.kind == SettingKind::FloatSecOrNever && desc.fField != nullptr) {
+            const int d = (dir != 0) ? dir : +1;
+            const float cur = c.*(desc.fField);
+            float nextVal = cur;
+            if (d > 0) {
+                if (cur <= 0.5f)        nextVal = 30.0f;
+                else if (cur < 300.0f)  nextVal = cur + 30.0f;
+                else if (cur < 1200.0f) nextVal = cur + 60.0f;
+                else                    nextVal = std::min(desc.maxVal, cur + 300.0f);
+            } else {
+                if (cur <= 30.5f)        nextVal = 0.0f;
+                else if (cur <= 300.0f)  nextVal = cur - 30.0f;
+                else if (cur <= 1200.0f) nextVal = cur - 60.0f;
+                else                     nextVal = cur - 300.0f;
+            }
+            c.*(desc.fField) = (nextVal <= 0.5f) ? 0.0f : std::clamp(std::round(nextVal), 30.0f, desc.maxVal);
         } else if (desc.fField != nullptr) {
             const int d = (dir != 0) ? dir : +1;
             const float nextVal = std::clamp(c.*(desc.fField) + desc.step * static_cast<float>(d),
@@ -4603,6 +4655,72 @@ private:
             }
         }
         return n;
+    }
+
+    void handleSeqRenameKeyLocked(DWORD vk) {
+        if (vk == VK_ESCAPE) {
+            renamingSeq_ = false;
+            setRenamingSavedLocked(false);
+            return;
+        }
+        if (vk == VK_RETURN) {
+            std::string trimmed(renameBuf_, static_cast<size_t>(renameBufLen_));
+            while (!trimmed.empty() && trimmed.front() == ' ') trimmed.erase(trimmed.begin());
+            while (!trimmed.empty() && trimmed.back() == ' ') trimmed.pop_back();
+            const int listCount = view_.sequences ? static_cast<int>(view_.sequences->size()) : 0;
+            if (!trimmed.empty() && seqEditIdx_ >= 0 && seqEditIdx_ < listCount) {
+                UiCommand cmd{};
+                cmd.type   = UiCommandType::SEQ_RENAME;
+                cmd.intArg = seqEditIdx_;
+                cmd.strArg = trimmed;
+                pushCommand(std::move(cmd));
+            }
+            renamingSeq_ = false;
+            setRenamingSavedLocked(false);
+            return;
+        }
+        if (vk == VK_DELETE) {
+            renameBuf_[0] = '\0';
+            renameBufLen_ = 0;
+            return;
+        }
+        if (vk == VK_BACK) {
+            const bool ctrlDown = scancode::rawKeyDown(VK_CONTROL);
+            if (ctrlDown) {
+                renameBuf_[0] = '\0';
+                renameBufLen_ = 0;
+            } else if (renameBufLen_ > 0) {
+                int pos = renameBufLen_ - 1;
+                while (pos > 0 && (static_cast<unsigned char>(renameBuf_[pos]) & 0xC0u) == 0x80u) {
+                    --pos;
+                }
+                renameBufLen_ = pos;
+                renameBuf_[renameBufLen_] = '\0';
+            }
+            return;
+        }
+        char ch = 0;
+        if (vk >= 'A' && vk <= 'Z') {
+            const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
+            const bool capsOn    = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
+            const bool upper     = (shiftDown != capsOn);
+            ch = upper ? static_cast<char>(vk) : static_cast<char>(vk - 'A' + 'a');
+        } else if (vk >= '0' && vk <= '9') {
+            ch = static_cast<char>(vk);
+        } else if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) {
+            ch = static_cast<char>('0' + (vk - VK_NUMPAD0));
+        } else if (vk == VK_SPACE) {
+            ch = ' ';
+        } else if (vk == VK_OEM_MINUS) {
+            const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
+            ch = shiftDown ? '_' : '-';
+        } else if (vk == VK_SUBTRACT) {
+            ch = '-';
+        }
+        if (ch != 0 && renameBufLen_ < kRenameBufMaxLen) {
+            renameBuf_[renameBufLen_++] = ch;
+            renameBuf_[renameBufLen_]   = '\0';
+        }
     }
 
     void handleActorsRenameKeyLocked(DWORD vk) {
@@ -6543,6 +6661,11 @@ private:
                 const int mv = std::clamp(c.*(desc.iField), 0, 4);
                 std::snprintf(val, sizeof(val), "◄ %s ►", lightPresetLabel(mv));
                 vc = col::kAccentAmber;
+            } else if (desc.kind == SettingKind::SweatStyle && desc.iField != nullptr) {
+                const int mv = std::clamp(c.*(desc.iField), 0, 1);
+                const char* mTxt = (mv == 1) ? tr(Str::SweatStyleGlossy) : tr(Str::SweatStyleClassic);
+                std::snprintf(val, sizeof(val), "◄ %s ►", mTxt);
+                vc = (mv == 1) ? col::kAccentTeal : col::kAccentGreen;
             } else if (desc.kind == SettingKind::IntAutoCount && desc.iField != nullptr) {
                 const int iv = std::clamp(c.*(desc.iField),
                                           static_cast<int>(std::lround(desc.minVal)),
@@ -6625,6 +6748,17 @@ private:
                         break;
                     case SettingKind::FloatSec:
                         std::snprintf(val, sizeof(val), "◄ %.1f%s ►", fv, tr(Str::UnitSec));
+                        break;
+                    case SettingKind::FloatSecOrNever:
+                        if (fv <= 0.5f) {
+                            std::snprintf(val, sizeof(val), "◄ %s ►", tr(Str::ValNever));
+                            vc = col::kAccentGreen;
+                        } else if (fv >= 600.0f) {
+                            std::snprintf(val, sizeof(val), "◄ %.0f%s (%dm) ►",
+                                          fv, tr(Str::UnitSec), static_cast<int>(std::lround(fv / 60.0f)));
+                        } else {
+                            std::snprintf(val, sizeof(val), "◄ %.0f%s ►", fv, tr(Str::UnitSec));
+                        }
                         break;
                     case SettingKind::FloatMeters:
                         if (desc.step < 1.0f) {
@@ -7728,7 +7862,8 @@ private:
     }
 
     void drawSequencesMenu(const UiViewState& st, int cursor, int scroll,
-                           int editIdx, int delConfirmIdx, ULONGLONG delConfirmMs, ULONGLONG nowMs) {
+                           int editIdx, int delConfirmIdx, ULONGLONG delConfirmMs,
+                           bool renamingSeq, const char* renameBuf, ULONGLONG nowMs) {
         using i18n::Str;
         using i18n::tr;
         const int listCount = st.sequences ? static_cast<int>(st.sequences->size()) : 0;
@@ -7738,9 +7873,10 @@ private:
             const bool isDraft = (editIdx == kSeqEditDraft);
             const SequenceEntryView& e = isDraft ? st.seqDraft
                                                  : (*st.sequences)[static_cast<size_t>(editIdx)];
-            const bool editable = isDraft || e.editable;
-            const int stepCount = static_cast<int>(e.stepViews.size());
-            const int total     = kSeqEditFirstRow + stepCount;
+            const bool editable    = isDraft || e.editable;
+            const int stepCount    = static_cast<int>(e.stepViews.size());
+            const int firstStepRow = isDraft ? kSeqEditFirstRow : (kSeqEditFirstRow + 1);
+            const int total        = firstStepRow + stepCount;
             clampScroll(cursor, scroll, total);
 
             const float x = panelWidth(kPanelXBase);
@@ -7774,7 +7910,7 @@ private:
                 if (idx >= total) break;
                 const float ry  = listY + static_cast<float>(i) * rowH;
                 const bool  sel = (idx == cursor);
-                if (idx == kSeqEditFirstRow) drawRect(x + 0.010f, ry - 0.001f, w - 0.020f, 0.0014f, col::kSeparator);
+                if (idx == firstStepRow) drawRect(x + 0.010f, ry - 0.001f, w - 0.020f, 0.0014f, col::kSeparator);
                 if (sel) {
                     drawRect(x + 0.004f, ry, w - 0.012f, rowH - 0.002f, 0x22C55E30u);
                     drawRect(x + 0.004f, ry, 0.0025f, rowH - 0.002f, col::kAccentGreen);
@@ -7850,8 +7986,20 @@ private:
                             val = on ? "◄ -10% | +10% ►" : "—";
                             vc  = col::kAccentBlue;
                             break;
+                        case 4:
+                            on  = editable;
+                            if (renamingSeq) {
+                                lbl = tr(Str::SeqRenamePrompt);
+                                val = std::string(renameBuf ? renameBuf : "") + (((nowMs / 450ULL) % 2ULL == 0ULL) ? "_" : " ");
+                                vc  = col::kAccentGreen;
+                            } else {
+                                lbl = tr(Str::SeqRename);
+                                val = on ? ("[Enter] " + truncateUtf8(e.name, 14)) : "—";
+                                vc  = col::kAccentAmber;
+                            }
+                            break;
                         default: {
-                            const int sIdx = idx - kSeqEditFirstRow;
+                            const int sIdx = idx - firstStepRow;
                             const SequenceStepView& sv = e.stepViews[static_cast<size_t>(sIdx)];
                             on = sv.playable;
                             lbl = std::to_string(sIdx + 1) + ". " + truncateUtf8(sv.sceneName, 20);
@@ -7883,7 +8031,8 @@ private:
 
             const float fy = y + h - footerH;
             drawRect(x, fy, w, footerH, col::kFooterBg);
-            drawText(tr(Str::SeqFooterEdit), x + 0.010f, fy + 0.007f, 0.0098f, col::kTextDim, 0);
+            drawText(tr(renamingSeq ? Str::ActorsFooterRename : Str::SeqFooterEdit), x + 0.010f, fy + 0.007f, 0.0098f,
+                     renamingSeq ? col::kAccentGreen : col::kTextDim, 0);
             return;
         }
 
@@ -8294,6 +8443,7 @@ private:
     ULONGLONG             actorsDelConfirmMs_    = 0;
     bool                  renamingSaved_         = false;
     bool                  renamingCastPreset_    = false;
+    bool                  renamingSeq_           = false;
     int                   sceneMenuTab_          = 0;   // 0=Scene, 1=Actors, 2=Camera
     bool                  sceneMenuCompact_      = false;
     int                   photoStudioTab_        = 0;   // 0=PhotoMode/DoF/Facial, 1=Studio Lighting

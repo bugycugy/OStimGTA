@@ -1,4 +1,4 @@
-// src/OStimGTA.cpp — OStimGTA.asi (v6.0.0.1) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
+// src/OStimGTA.cpp — OStimGTA.asi (v6.0.1) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
 //
 // Architecture:
 //   - Fiber 1 (scriptMain): Config/Graph/Audio/Alignment loading, OStimThread simulation,
@@ -90,7 +90,7 @@ using namespace ostim;
 // ============================================================================
 //  Module State & Subsystems
 // ============================================================================
-static constexpr const char* kOStimPluginVersion = "6.0.0.1";
+static constexpr const char* kOStimPluginVersion = "6.0.1";
 static HMODULE              g_module = nullptr;
 static std::atomic<bool>    g_stopping{false};
 static std::atomic<bool>    g_instanceOwned{false};
@@ -120,6 +120,7 @@ struct AtomicKeyMap {
     std::atomic<DWORD> hideAllUi{'H'};
     std::atomic<DWORD> photoMode{'J'};
     std::atomic<DWORD> autoLight{'U'};
+    std::atomic<DWORD> seqNext{VK_OEM_6};
 
     void loadFrom(const OStimConfig& c) {
         menuStart.store(c.keyMenuStart, std::memory_order_relaxed);
@@ -136,6 +137,7 @@ struct AtomicKeyMap {
         hideAllUi.store(c.keyHideAllUi, std::memory_order_relaxed);
         photoMode.store(c.keyPhotoMode, std::memory_order_relaxed);
         autoLight.store(c.keyAutoLight, std::memory_order_relaxed);
+        seqNext.store(c.keySeqNext, std::memory_order_relaxed);
     }
 };
 
@@ -384,7 +386,8 @@ static bool kbFilterCustomPred(int vk) {
         const DWORD k = static_cast<DWORD>(vk);
         if (k == g_keys.photoMode.load(std::memory_order_relaxed) ||
             k == g_keys.autoLight.load(std::memory_order_relaxed) ||
-            k == g_keys.cinematicCam.load(std::memory_order_relaxed)) {
+            k == g_keys.cinematicCam.load(std::memory_order_relaxed) ||
+            k == g_keys.seqNext.load(std::memory_order_relaxed)) {
             return true;
         }
     }
@@ -400,7 +403,8 @@ static bool kbFilterCustomPred(int vk) {
             k == g_keys.toggleHud.load(std::memory_order_relaxed) ||
             k == g_keys.hideAllUi.load(std::memory_order_relaxed) ||
             k == g_keys.photoMode.load(std::memory_order_relaxed) ||
-            k == g_keys.autoLight.load(std::memory_order_relaxed)) {
+            k == g_keys.autoLight.load(std::memory_order_relaxed) ||
+            k == g_keys.seqNext.load(std::memory_order_relaxed)) {
             return true;
         }
         if (g_searchMenuOpen.load(std::memory_order_relaxed)) {
@@ -2733,6 +2737,7 @@ static void applyAllConfigToEngines() {
     skel::g_enableBreathingAndSpasms.store(g_cfg.enableBreathingAndSpasms, std::memory_order_relaxed);
     ppa::g_enabled.store(g_cfg.enablePPA, std::memory_order_relaxed);
     ppa::g_strength.store(std::clamp(g_cfg.ppaStrength, 0.0f, 2.0f), std::memory_order_relaxed);
+    skel::setPenisScale(g_cfg.penisLengthScale, g_cfg.penisGirthScale);
     g_phys.applyConfig(g_cfg);
     hair_fix::g_enabled.store(false, std::memory_order_relaxed);
     g_gamepadEnabledAtomic.store(g_cfg.gamepadEnabled, std::memory_order_relaxed);
@@ -3481,6 +3486,21 @@ static void processUiCommands() {
                 break;
             }
 
+            case ui::UiCommandType::SEQ_RENAME: {
+                seq::Sequence* target = resolveEditableSequenceTarget(cmd.intArg);
+                if (target == nullptr || cmd.strArg.empty()) break;
+                target->name = cmd.strArg;
+                commitEditableSequenceTarget(cmd.intArg, *target);
+                if (cmd.intArg >= 0 && g_seqPlayingIdx == cmd.intArg) {
+                    g_seqPlayer.setName(target->name);
+                }
+                char msgBuf[128];
+                std::snprintf(msgBuf, sizeof(msgBuf), i18n::tr(i18n::Str::MsgCharRenamedFmt), target->name.c_str());
+                setBanner(msgBuf, 2500ULL, false);
+                g_viewDirty = true;
+                break;
+            }
+
             case ui::UiCommandType::SEQ_EDIT_LOOP: {
                 seq::Sequence* target = resolveEditableSequenceTarget(cmd.intArg);
                 if (target == nullptr) break;
@@ -4152,14 +4172,19 @@ static void processUiCommands() {
                 g_cfg.cumThickness                = std::clamp(p.cumThickness, 0.2f, 3.0f);
                 g_cfg.cumViscosity                = std::clamp(p.cumViscosity, 0.25f, 4.0f);
                 g_cfg.cumSpurtCount               = std::clamp(p.cumSpurtCount, 0, 15);
-                g_cfg.cumDurationSec              = std::clamp(p.cumDurationSec, 30.0f, 600.0f);
+                g_cfg.cumDurationSec              = (p.cumDurationSec <= 0.5f) ? 0.0f : std::clamp(p.cumDurationSec, 30.0f, 7200.0f);
                 g_cfg.enableSweat                 = p.enableSweat;
+                g_cfg.sweatStyle                  = std::clamp(p.sweatStyle, 0, 1);
                 g_cfg.sweatStrength               = std::clamp(p.sweatStrength, 0.0f, 3.0f);
+                g_cfg.sweatDropsStrength          = std::clamp(p.sweatDropsStrength, 0.0f, 3.0f);
+                g_cfg.sweatPoreScale              = std::clamp(p.sweatPoreScale, 0.0f, 3.0f);
                 g_cfg.enableBlush                 = p.enableBlush;
                 g_cfg.blushStrength               = std::clamp(p.blushStrength, 0.0f, 2.0f);
                 g_cfg.enableInflation             = p.enableInflation;
                 g_cfg.inflationStrength           = std::clamp(p.inflationStrength, 0.0f, 2.0f);
                 g_cfg.inflationDurationSec        = std::clamp(p.inflationDurationSec, 20.0f, 600.0f);
+                g_cfg.penisLengthScale            = std::clamp(p.penisLengthScale, 0.50f, 2.00f);
+                g_cfg.penisGirthScale             = std::clamp(p.penisGirthScale,  0.50f, 2.00f);
 
                 // Excitement
                 g_cfg.maleExcitementMult          = std::clamp(p.maleExcitementMult, 0.0f, 5.0f);
@@ -4269,6 +4294,7 @@ static void processUiCommands() {
                 g_cfg.keyHideAllUi    = p.keyHideAllUi;
                 g_cfg.keyPhotoMode     = p.keyPhotoMode;
                 g_cfg.keyAutoLight     = p.keyAutoLight;
+                g_cfg.keySeqNext       = p.keySeqNext;
 
                 applyAllConfigToEngines();
     logf("Config: ini='%s' loaded=%d autoUndress=%d undressAtStart=%d vsuMode=%d applyAnatomy=%d redressOnEnd=%d noDirt=%d",
@@ -5580,6 +5606,7 @@ static void onKey(DWORD key, WORD /*repeats*/, BYTE scanCode, BOOL isExtended,
     const DWORD kHideAllUi    = g_keys.hideAllUi.load(std::memory_order_relaxed);
     const DWORD kPhotoMode     = g_keys.photoMode.load(std::memory_order_relaxed);
     const DWORD kAutoLight     = g_keys.autoLight.load(std::memory_order_relaxed);
+    const DWORD kSeqNext       = g_keys.seqNext.load(std::memory_order_relaxed);
 
     // ---- 0b. Master Hide/Show ALL UI key (default 'H'; works even when a menu is open) ----
     if (!isUpNow && !wasDownBefore && kHideAllUi != 0 && key == kHideAllUi &&
@@ -5743,6 +5770,14 @@ static void onKey(DWORD key, WORD /*repeats*/, BYTE scanCode, BOOL isExtended,
         g_hudVisible.store(!g_hudVisible.load(std::memory_order_relaxed), std::memory_order_relaxed);
         g_ui.toggleHud();
         syncKbFilterMode();
+        return;
+    }
+    if (kSeqNext != 0 && key == kSeqNext && !wasDownBefore) {
+        const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
+        ui::UiCommand cmd{};
+        cmd.type   = ui::UiCommandType::SEQ_SKIP;
+        cmd.intArg = shiftDown ? -1 : +1;
+        g_ui.pushCommand(std::move(cmd));
         return;
     }
 
