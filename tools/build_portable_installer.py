@@ -19,7 +19,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSION = "5.8.0.3"
+VERSION = "6.0.0"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / "tools"
 PREBUILT_STUB_EXE = TOOLS_DIR / "prebuilt" / "OStimGTA_Installer.exe"
@@ -275,10 +275,10 @@ def sha256_file(path: Path) -> str:
 
 def package_release_zip(stage_dir: Path, out_zip: Path) -> None:
     # Copy freshly built OStimGTA.asi and current release docs from repo root
-    for fn in ("OStimGTA.asi", "README.md", "README.ru.md", "LICENSE", "NOTICE.md"):
+    for fn in ("OStimGTA.asi", "README.md", "README.ru.md", "README.tr.md", "LICENSE", "NOTICE.md"):
         src = REPO_ROOT / fn
         if src.is_file():
-            if fn in ("README.md", "README.ru.md"):
+            if fn in ("README.md", "README.ru.md", "README.tr.md"):
                 # Keep direct Tribute links on GitHub README, but strip .tg URLs inside the zip
                 # so Windows Defender Cloud never flags the archive on .tg heuristics.
                 import re

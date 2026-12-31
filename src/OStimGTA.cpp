@@ -1,4 +1,4 @@
-// src/OStimGTA.cpp — OStimGTA.asi (v5.8.0.3) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
+// src/OStimGTA.cpp — OStimGTA.asi (v6.0.0) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
 //
 // Architecture:
 //   - Fiber 1 (scriptMain): Config/Graph/Audio/Alignment loading, OStimThread simulation,
@@ -90,7 +90,7 @@ using namespace ostim;
 // ============================================================================
 //  Module State & Subsystems
 // ============================================================================
-static constexpr const char* kOStimPluginVersion = "5.8.0.3";
+static constexpr const char* kOStimPluginVersion = "6.0.0";
 static HMODULE              g_module = nullptr;
 static std::atomic<bool>    g_stopping{false};
 static std::atomic<bool>    g_instanceOwned{false};
