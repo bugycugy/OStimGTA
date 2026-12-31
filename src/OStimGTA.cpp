@@ -4475,11 +4475,13 @@ static void processUiCommands() {
                 if (targetPed.valid() && nat::doesEntityExist(targetPed)) {
                     if (cmd.subArg < 0) {
                         resetBodyMorphs(targetPed, exprVec);
+                        erasePersistedBodyMorphs(targetPed);
                         if (cmd.intValue >= 0) skel::setActorBreastLift(cmd.intValue, 0.0f);
                         setBanner((i18n::getLang() == i18n::Lang::RU) ? "Форма тела сброшена" : "Body morphs reset",
                                   2200ULL, false);
                     } else {
                         setBodyMorphChannel(targetPed, cmd.subArg, cmd.floatArg, exprVec);
+                        persistCurrentBodyMorphs(targetPed);
                         if (cmd.intValue >= 0 && cmd.subArg == kBreastLiftChannelIdx) {
                             skel::setActorBreastLift(cmd.intValue, cmd.floatArg);
                         }
@@ -6122,6 +6124,12 @@ static void scriptMainImpl() {
                                                                : pjoin(g_dllDir, "saved_characters.ini"));
     g_savedChars.load(savedCharsPath);
 
+    const std::string bodyMorphsPath = (!g_cfg.dataDir.empty() ? pjoin(g_cfg.dataDir, "body_morphs.ini")
+                                                               : pjoin(g_dllDir, "body_morphs.ini"));
+    loadPersistedBodyMorphs(bodyMorphsPath);
+    logf("BodyMorphsStore: loaded %zu persisted model preset(s) from '%s'",
+         persistedBodyMorphCount(), bodyMorphsPath.c_str());
+
     const std::string castPresetsPath = (!g_cfg.dataDir.empty() ? pjoin(g_cfg.dataDir, "scene_cast_presets.ini")
                                                                 : pjoin(g_dllDir, "scene_cast_presets.ini"));
     g_castPresets.load(castPresetsPath);
@@ -6700,8 +6708,13 @@ static void scriptMainImpl() {
                 if (g_thread.isActive()) {
                     const auto& acts = g_thread.actors();
                     for (size_t i = 0; i < acts.size(); ++i) {
-                        if (holdBodyMorphsForPed(acts[i].ped)) {
-                            skel::requestSoftMorphRecapture(static_cast<int>(i), 300ULL);
+                        bool onlyBelly = false;
+                        if (holdBodyMorphsForPed(acts[i].ped, &onlyBelly)) {
+                            if (onlyBelly) {
+                                skel::requestSoftBellyMorphRecapture(static_cast<int>(i), 300ULL);
+                            } else {
+                                skel::requestSoftMorphRecapture(static_cast<int>(i), 300ULL);
+                            }
                         }
                     }
                 } else {

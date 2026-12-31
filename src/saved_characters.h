@@ -404,6 +404,7 @@ private:
     }
 
     friend class SceneCastPresetStore;
+    friend class PersistedBodyMorphStore;
 };
 
 // ============================================================================
@@ -668,6 +669,171 @@ private:
             if (!taken) return cand;
         }
         return "Cast";
+    }
+};
+
+// ============================================================================
+//  PersistedBodyMorphStore — Persistent body morph overrides per ped modelKey
+//  Saved to body_morphs.ini so edits to Lucia / Jason / player survive save
+//  reloads, cutscenes, character switches, and game restarts.
+// ============================================================================
+struct PersistedBodyMorphEntry {
+    uint64_t                        modelKey   = 0;
+    float                           breastLift = 0.0f;
+    std::vector<SavedCharacterExpr> exprs;
+};
+
+class PersistedBodyMorphStore {
+public:
+    PersistedBodyMorphStore() = default;
+
+    size_t count() const { return entries_.size(); }
+    const std::string& filePath() const { return filePath_; }
+
+    const PersistedBodyMorphEntry* find(uint64_t modelKey) const {
+        if (!modelKey) return nullptr;
+        for (const auto& e : entries_) {
+            if (e.modelKey == modelKey) return &e;
+        }
+        return nullptr;
+    }
+
+    bool load(const std::string& path) {
+        filePath_ = path;
+        entries_.clear();
+        if (path.empty()) return false;
+
+        std::ifstream f(path);
+        if (!f.is_open()) return false;
+
+        bool hasSection = false;
+        PersistedBodyMorphEntry cur{};
+
+        auto flushCur = [&]() {
+            if (!hasSection) return;
+            if (cur.modelKey != 0 && (!cur.exprs.empty() || std::fabs(cur.breastLift) > 0.0005f)) {
+                upsertInternal(cur.modelKey, cur.exprs, cur.breastLift);
+            }
+            cur        = PersistedBodyMorphEntry{};
+            hasSection = false;
+        };
+
+        std::string line;
+        bool firstLine = true;
+        while (std::getline(f, line)) {
+            if (firstLine) {
+                firstLine = false;
+                if (line.size() >= 3 &&
+                    static_cast<unsigned char>(line[0]) == 0xEF &&
+                    static_cast<unsigned char>(line[1]) == 0xBB &&
+                    static_cast<unsigned char>(line[2]) == 0xBF) {
+                    line.erase(0, 3);
+                }
+            }
+            const std::string s = SavedCharacterStore::trim(line);
+            if (s.empty() || s[0] == ';' || s[0] == '#') continue;
+
+            if (s.front() == '[' && s.back() == ']') {
+                flushCur();
+                const std::string sec = s.substr(1, s.size() - 2);
+                const size_t dot = sec.find('.');
+                if (dot != std::string::npos &&
+                    SavedCharacterStore::toUpperAscii(sec.substr(0, dot)) == "MODEL") {
+                    cur.modelKey = SavedCharacterStore::parseHex64(sec.substr(dot + 1), 0ull);
+                    hasSection   = (cur.modelKey != 0);
+                }
+                continue;
+            }
+            if (!hasSection) continue;
+
+            const size_t eq = s.find('=');
+            if (eq == std::string::npos) continue;
+            const std::string key = SavedCharacterStore::toUpperAscii(SavedCharacterStore::trim(s.substr(0, eq)));
+            const std::string val = SavedCharacterStore::trim(s.substr(eq + 1));
+
+            if (key == "EXPRS") {
+                SavedCharacterStore::parseExprs(val, cur.exprs);
+            } else if (key == "BREASTLIFT") {
+                char* end = nullptr;
+                const float v = std::strtof(val.c_str(), &end);
+                if (end != val.c_str() && std::isfinite(v)) {
+                    cur.breastLift = std::clamp(v, -2.0f, 2.0f);
+                }
+            }
+        }
+        flushCur();
+        return true;
+    }
+
+    bool save(const std::string& path = {}) const {
+        const std::string outPath = path.empty() ? filePath_ : path;
+        if (outPath.empty()) return false;
+
+        std::ofstream f(outPath, std::ios::trunc);
+        if (!f.is_open()) return false;
+
+        f << "; OStimGTA persisted body morph presets per ped modelKey (UTF-8)\n\n";
+        char buf[64];
+        for (const auto& e : entries_) {
+            if (!e.modelKey) continue;
+            if (e.exprs.empty() && std::fabs(e.breastLift) <= 0.0005f) continue;
+
+            std::snprintf(buf, sizeof(buf), "[Model.0x%016llX]",
+                          static_cast<unsigned long long>(e.modelKey));
+            f << buf << "\n";
+            if (std::fabs(e.breastLift) > 0.0005f) {
+                std::snprintf(buf, sizeof(buf), "%.5g", std::clamp(e.breastLift, -2.0f, 2.0f));
+                f << "breastLift=" << buf << "\n";
+            }
+            f << "exprs=";
+            bool first = true;
+            for (const auto& ex : e.exprs) {
+                if (!ex.hash || !std::isfinite(ex.val)) continue;
+                if (!first) f << ",";
+                first = false;
+                std::snprintf(buf, sizeof(buf), "%08X=%.5g", ex.hash, ex.val);
+                f << buf;
+            }
+            f << "\n\n";
+        }
+        return f.good();
+    }
+
+    void upsert(uint64_t modelKey, const std::vector<SavedCharacterExpr>& exprs, float breastLift) {
+        if (!modelKey) return;
+        if (exprs.empty() && std::fabs(breastLift) <= 0.0005f) {
+            remove(modelKey);
+            return;
+        }
+        upsertInternal(modelKey, exprs, std::clamp(breastLift, -2.0f, 2.0f));
+        if (!filePath_.empty()) save(filePath_);
+    }
+
+    bool remove(uint64_t modelKey) {
+        if (!modelKey) return false;
+        for (size_t i = 0; i < entries_.size(); ++i) {
+            if (entries_[i].modelKey == modelKey) {
+                entries_.erase(entries_.begin() + static_cast<std::ptrdiff_t>(i));
+                if (!filePath_.empty()) save(filePath_);
+                return true;
+            }
+        }
+        return false;
+    }
+
+private:
+    std::vector<PersistedBodyMorphEntry> entries_;
+    std::string                          filePath_;
+
+    void upsertInternal(uint64_t modelKey, const std::vector<SavedCharacterExpr>& exprs, float breastLift) {
+        for (auto& e : entries_) {
+            if (e.modelKey == modelKey) {
+                e.exprs      = exprs;
+                e.breastLift = breastLift;
+                return;
+            }
+        }
+        entries_.push_back(PersistedBodyMorphEntry{modelKey, breastLift, exprs});
     }
 };
 
