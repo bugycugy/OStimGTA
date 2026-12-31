@@ -773,6 +773,7 @@ enum class Str : uint16_t {
     SetShowNpcFocusPrompt,
     SetShowInstantInvitePrompt,
     SetInstantInvitePromptAction,
+    SetEnablePhoneApp,
     KbInstantInvite,
     SetGamepadBindInstantInvite,
     PromptInstantInvite,
@@ -4192,6 +4193,20 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "即时邀请按键",
      "即時邀請按鍵", "Hızlı davet düğmesi"},
 
+    /* SetEnablePhoneApp */
+    {"OStim Contacts Phone App",
+     "App téléphone OStim Contacts",
+     "OStim-Kontakte Handy-App",
+     "App telefono OStim Contacts",
+     "App móvil OStim Contacts",
+     "App de celular OStim Contacts",
+     "Aplikacja telefonu OStim Contacts",
+     "Приложение OStim Contacts в телефоне",
+     "OStim 연락처 휴대폰 앱",
+     "OStim連絡先スマホアプリ",
+     "手机应用 OStim Contacts",
+     "手機應用 OStim Contacts", "OStim Contacts Telefon Uygulaması"},
+
     /* KbInstantInvite */
     {"Instant Invite NPC",
      "Invitation rapide PNJ",
@@ -5861,6 +5876,9 @@ inline const char* settingDesc(Str id) {
         case Str::SetInstantInvitePromptAction:
             return ru ? "Нативная кнопка GTA VI для приглашения (обновляется сразу без перезапуска)."
                       : "Native GTA VI button for Instant Invite (updates live without restart).";
+        case Str::SetEnablePhoneApp:
+            return ru ? "Показывать приложение OStim Contacts на главном экране смартфона (применяется при следующем открытии телефона)."
+                      : "Show the OStim Contacts app tile on the in-game smartphone home screen (takes effect next time you open the phone).";
         case Str::SetGamepadBindInstantInvite:
             return ru ? "Кнопка геймпада для быстрого приглашения NPC в спутники и сохранения в телефон OStim."
                       : "Controller button to Instant Invite a focused adult NPC as companion and save to OStim Phone.";

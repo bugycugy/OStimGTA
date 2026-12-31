@@ -1048,7 +1048,8 @@ public:
         bool                       clearedNativeWet = false;
         bool                       pedExistsCached  = true;
         bool                       inSceneCached    = false;
-        bool                       pendingNativeCumClear = false;
+        bool                       pendingNativeCumClear  = false;
+        bool                       pendingNativeHeadClear = false;
         int                        actorSlotIdx     = -1;
         Vector3                    cachedEntPos{};
         float                      cachedHdgRad     = 0.0f;
@@ -1270,7 +1271,8 @@ public:
               bool* outBellyMorphChanged = nullptr, int* outChangedActorSlot = nullptr,
               ZonePoseQueryFn zoneQuery = nullptr, double nowQpcSec = 0.0,
               bool frozen = false, ActorSlotQueryFn slotQuery = nullptr,
-              bool* outPartialFreshenUp = nullptr, bool* outHasRemainingFluids = nullptr) {
+              bool* outPartialFreshenUp = nullptr, bool* outHasRemainingFluids = nullptr,
+              bool freshenHoldTriggered = false) {
         if (outBellyMorphChanged) *outBellyMorphChanged = false;
         if (outChangedActorSlot)  *outChangedActorSlot  = -1;
         if (outPartialFreshenUp)  *outPartialFreshenUp  = false;
@@ -1443,7 +1445,8 @@ public:
                                               rec.creampie.active || rec.analCreampie.active ||
                                               rec.sb.sweat01 > 0.12f || rec.sb.blush01 > 0.12f;
                 const float hygieneInterval = (!rec.inSceneCached && hasHygieneTarget) ? 0.15f : 0.50f;
-                ts.needWaterCheck = (rec.waterCheckAccum + dt >= hygieneInterval);
+                ts.needWaterCheck = (rec.waterCheckAccum + dt >= hygieneInterval) ||
+                                    (freshenHoldTriggered && !rec.inSceneCached && hasHygieneTarget);
                 ts.needVagGround  = rec.creampie.active &&
                                     (rec.creampie.hangGroundZ < -9000.0f ||
                                      (nowQpcSec - rec.creampie.lastGroundProbeQpc) >= 0.45);
@@ -1583,6 +1586,7 @@ public:
             float               curDirt           = 0.0f;
             int                 curCleanliness    = -1;
             uint32_t            scenarioHash      = 0u;
+            bool                usingScenario     = false;
             bool                inAnimScene       = false;
             bool                inScriptedScene   = false;
             bool                inScriptedAction  = false;
@@ -1633,17 +1637,19 @@ public:
                     pr.curCleanliness = nat::getPedDamageCleanliness(pr.ped);
                     // Query scenario point hash directly (without gating solely on isPedUsingAnyScenario(ped, FALSE),
                     // which misses prop/mirror/sink scenarios!)
-                    pr.scenarioHash = nat::getPedScenarioTypeHash(pr.ped);
-                    if (pr.isIndoors) {
-                        pr.inAnimScene      = nat::isEntityPlayingAnimScene(pr.ped, 31);
-                        pr.inScriptedScene  = nat::isEntityInAnyScriptedScene(pr.ped);
-                        pr.inScriptedAction = nat::isPedInScriptedAction(pr.ped);
-                    }
+                    pr.scenarioHash     = nat::getPedScenarioTypeHash(pr.ped);
+                    pr.usingScenario    = nat::isPedUsingAnyScenario(pr.ped, true);
+                    pr.inAnimScene      = nat::isEntityPlayingAnimScene(pr.ped, 31);
+                    pr.inScriptedScene  = nat::isEntityInAnyScriptedScene(pr.ped);
+                    pr.inScriptedAction = nat::isPedInScriptedAction(pr.ped);
                     if (pr.ped == nat::playerPedId()) {
                         const char* ptxt = nat::getActiveUiPromptText();
                         if (ptxt && *ptxt) {
                             pr.promptTextRaw = ptxt;
                             pr.promptHint    = phys::classifyHygienePrompt(ptxt);
+                        }
+                        if (freshenHoldTriggered && pr.isIndoors && pr.promptHint == phys::HygieneAction::None) {
+                            pr.promptHint = phys::HygieneAction::FreshenUp;
                         }
                     }
                 }
@@ -1783,6 +1789,7 @@ public:
         bool                              anyPartialFreshenUp  = false;
         bool                              anyRemainingFluids   = false;
         std::vector<Ped>                  pendingNativeCumClears;
+        std::vector<Ped>                  pendingNativeHeadClears;
         std::vector<PendingSkinDripTask>  pendingSkinDrips;
         std::vector<SweatBlushNativeTask> pendingSweatBlushTasks;
         std::vector<MorphNativeTask>      pendingMorphTasks;
@@ -1907,9 +1914,9 @@ public:
                     const bool hasFluids = rec.cum.hasAny() || !rec.splats.empty() ||
                                            rec.creampie.active || rec.analCreampie.active;
                     const bool hasSweatOrBlush = (rec.sb.sweat01 > 0.12f || rec.sb.blush01 > 0.12f);
-                    const bool indoorActionNow = pr.isIndoors &&
-                                                 (pr.inAnimScene || pr.inScriptedScene || pr.inScriptedAction ||
-                                                  pr.scenarioHash != 0u);
+                    const bool anyActionNow = (pr.inAnimScene || pr.inScriptedScene || pr.inScriptedAction ||
+                                               pr.usingScenario || pr.scenarioHash != 0u);
+                    const bool indoorActionNow = pr.isIndoors && anyActionNow;
                     const bool indoorActionStarted = indoorActionNow && !rec.wasInIndoorAction;
                     if (!pr.inScene) {
                         if (pr.promptHint == phys::HygieneAction::FreshenUp) {
@@ -1928,7 +1935,7 @@ public:
                                                     rec.recentFreshenPromptSec > 0.0f,
                                                     indoorActionNow, indoorActionStarted);
 
-                    // Diagnostic telemetry once per unknown indoor scenario/action while fluids are active
+                    // Diagnostic telemetry once per unknown scenario/action while fluids are active
                     if (!pr.inScene && pr.isIndoors && hasFluids && wash == phys::HygieneAction::None) {
                         const bool newScen = (pr.scenarioHash != 0u && pr.scenarioHash != rec.lastLoggedIndoorScenario);
                         const bool newAct  = (indoorActionStarted && !rec.loggedIndoorAction);
@@ -1937,7 +1944,8 @@ public:
                             if (newAct)  rec.loggedIndoorAction       = true;
                             char lbuf[256];
                             std::snprintf(lbuf, sizeof(lbuf),
-                                          "[OStimGTA] Hygiene probe (indoor): scen=0x%08X anim=%d sScene=%d sAct=%d wet=%.2f->%.2f dirt=%.2f->%.2f clean=%d->%d prompt='%s'",
+                                          "[OStimGTA] Hygiene probe (indoor): uScen=%d scen=0x%08X anim=%d sScene=%d sAct=%d wet=%.2f->%.2f dirt=%.2f->%.2f clean=%d->%d prompt='%s'",
+                                          pr.usingScenario ? 1 : 0,
                                           pr.scenarioHash, pr.inAnimScene ? 1 : 0, pr.inScriptedScene ? 1 : 0,
                                           pr.inScriptedAction ? 1 : 0, rec.prevNativeWet, pr.curWet,
                                           rec.prevNativeDirt, pr.curDirt, rec.prevCleanliness, pr.curCleanliness,
@@ -1972,8 +1980,22 @@ public:
                             const int cleared = clearPedCumZonesLocked(rec, phys::kFreshenUpZoneMask);
                             const bool stillHasBodyFluids = rec.cum.hasAny() || !rec.splats.empty() ||
                                                             rec.creampie.active || rec.analCreampie.active;
+                            uint32_t remMask = 0u;
+                            for (size_t zi = 0; zi < static_cast<size_t>(phys::CumZone::COUNT) && zi < 32u; ++zi) {
+                                if (rec.cum.zones[zi].intensity > 0.001f || rec.cum.zones[zi].layers > 0) {
+                                    remMask |= (1u << zi);
+                                }
+                            }
+                            for (const auto& s : rec.splats) {
+                                const uint32_t zi = static_cast<uint32_t>(s.zone);
+                                if (zi < 32u) remMask |= (1u << zi);
+                            }
+                            if (rec.creampie.active)     remMask |= (1u << static_cast<uint32_t>(phys::CumZone::Vulva));
+                            if (rec.analCreampie.active) remMask |= (1u << static_cast<uint32_t>(phys::CumZone::Perineum));
                             if (!stillHasBodyFluids) {
                                 rec.pendingNativeCumClear = true;
+                            } else {
+                                rec.pendingNativeHeadClear = true;
                             }
                             rec.sb.sweat01 = 0.0f;
                             rec.sb.blush01 = 0.0f;
@@ -1981,10 +2003,10 @@ public:
                             anyWaterWashed = true;
                             anyPartialFreshenUp = true;
                             if (stillHasBodyFluids) anyRemainingFluids = true;
-                            char lbuf[200];
+                            char lbuf[224];
                             std::snprintf(lbuf, sizeof(lbuf),
-                                          "[OStimGTA] FreshenUp wash cleared Face/Neck/Hair/Sweat (%d item(s), remainingBody=%d) on ped=%016llX (scen=0x%08X anim=%d)",
-                                          cleared, stillHasBodyFluids ? 1 : 0,
+                                          "[OStimGTA] FreshenUp wash cleared Face/Neck/Hair/Sweat (%d item(s), remainingBody=%d, remMask=0x%05X) on ped=%016llX (scen=0x%08X anim=%d)",
+                                          cleared, stillHasBodyFluids ? 1 : 0, remMask,
                                           static_cast<unsigned long long>(rec.ped.a),
                                           pr.scenarioHash, indoorActionNow ? 1 : 0);
                             pendingLogs.emplace_back(lbuf);
@@ -2127,8 +2149,12 @@ public:
                 if (!rec.pedExistsCached) continue;
                 collectDirtyCumLogsLocked(rec, pendingLogs, use3DGpu ? nullptr : &pendingSkinDrips);
                 if (rec.pendingNativeCumClear) {
-                    rec.pendingNativeCumClear = false;
+                    rec.pendingNativeCumClear  = false;
+                    rec.pendingNativeHeadClear = false;
                     pendingNativeCumClears.push_back(rec.ped);
+                } else if (rec.pendingNativeHeadClear) {
+                    rec.pendingNativeHeadClear = false;
+                    pendingNativeHeadClears.push_back(rec.ped);
                 }
                 if (!rec.inSceneCached && !rec.cum.hasAny() && rec.splats.empty() &&
                     !rec.creampie.active && !rec.analCreampie.active &&
@@ -2148,6 +2174,11 @@ public:
         // ---- Phase C: Execute all native writes & log lines OUTSIDE fluidMtx_ ----
         for (const Ped p : pendingNativeCumClears) {
             clearPedNativeCumOnly(p);
+        }
+        for (const Ped p : pendingNativeHeadClears) {
+            if (p.valid() && nat::doesEntityExist(p)) {
+                nat::clearPedDamageDecalByZone(p, 0, "splash");
+            }
         }
         if (!use3DGpu && enableCumDecals) {
             for (const auto& dtTask : pendingSkinDrips) {

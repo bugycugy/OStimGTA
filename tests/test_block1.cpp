@@ -137,6 +137,20 @@ void testVsuProgressionAndController() {
     sig.noStrip = false;
     EXPECT_EQ(computeDesiredStage(VsuMode::Off, sig), UndressStage::Underwear);
 
+    // A clip that takes off a garment itself must not trigger a stage on top
+    sig.undressClip = true;
+    EXPECT_EQ(computeDesiredStage(VsuMode::Staged, sig), UndressStage::Underwear);
+    EXPECT_EQ(computeDesiredStage(VsuMode::BottomOnly, sig), UndressStage::Underwear);
+    sig.undressClip = false;
+
+    // OStim's own undressing clips: slot 32 (whole body) goes when the other slots name one half
+    EXPECT_EQ(partialUndressMask(0x4010004u), 0x4010000u);  // UndressTop1MF: 32, 46, 56
+    EXPECT_EQ(partialUndressMask(0x2C90004u), 0x2C90000u);  // UndressBottom0MF: 32, 46, 49, 52, 53, 55
+    EXPECT_EQ(partialUndressMask(0x0C80000u), 0x0C80000u);  // UndressBottom1MF: 49, 52, 53
+    EXPECT_EQ(partialUndressMask(0x0000080u), 0x0000080u);  // UndressBoots1MF
+    EXPECT_EQ(partialUndressMask(0x0000004u), 0x0000004u);  // slot 32 alone is still the whole outfit
+    EXPECT_EQ(partialUndressMask(0x4400004u), 0x4400004u);  // both halves named: unchanged
+
     // Controller cadence with enableUndressAnim = true steps 1 -> 2 -> 3 one layer at a time
     ActorVsuController ctrl{};
     const bool cue = ctrl.requestStage(UndressStage::Nude, /*enableUndressAnim=*/true, /*urgentImmediate=*/false);

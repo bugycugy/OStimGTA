@@ -11289,9 +11289,10 @@ inline void applyPoseToActor(const ActivePoseState* state,
                     // Surface-Tangent Cleavage-Trough Boobjob Solver (preserved bit-exact!)
                     aimTau = kAimTauFollow;
                     const float mS = (actor.entityScale > 0.25f) ? actor.entityScale : 1.0f;
-                    const float mGirthR = (actorIdx >= 0 && actorIdx < kMaxActors && g_extPenisScale[actorIdx].captured && g_extPenisScale[actorIdx].skelObj == skelObj)
+                    const float uPenisGirthB = g_userPenisGirthScale.load(std::memory_order_relaxed);
+                    const float mGirthR = ((actorIdx >= 0 && actorIdx < kMaxActors && g_extPenisScale[actorIdx].captured && g_extPenisScale[actorIdx].skelObj == skelObj)
                                               ? std::sqrt(std::max(0.25f, g_extPenisScale[actorIdx].girth[1] * g_extPenisScale[actorIdx].girth[2]))
-                                              : 1.0f;
+                                              : 1.0f) * uPenisGirthB;
                     const float rShaftMax = 0.022f * mS * mGirthR;
                     const float effLen    = std::max(0.10f, shaftL0 > 0.05f ? shaftL0 : (actor.penis.shaftLen * mS));
 
@@ -11405,13 +11406,17 @@ inline void applyPoseToActor(const ActivePoseState* state,
                     elIn.dt             = dt;
                     elIn.entScale       = mS;
                     elIn.basePitchDeg   = std::clamp(static_cast<float>(actor.penis.sosBend), -9.0f, 9.0f) * 8.0f + 5.0f;
+                    const float uPenisLenEl   = g_userPenisLengthScale.load(std::memory_order_relaxed);
+                    const float uPenisGirthEl = g_userPenisGirthScale.load(std::memory_order_relaxed);
                     float eLenM = 1.0f, eGirth[3] = {1.0f, 1.0f, 1.0f};
                     if (g_extPenisScale[actorIdx].captured && g_extPenisScale[actorIdx].skelObj == skelObj) {
                         eLenM = g_extPenisScale[actorIdx].lenMult;
                         std::memcpy(eGirth, g_extPenisScale[actorIdx].girth, 12);
                     }
-                    elIn.erectLenMult   = kErectShaftLenMult * eLenM;
-                    for (int c = 0; c < 3; ++c) elIn.girthScale[c] = kErectGirthScale[c] * eGirth[c];
+                    elIn.erectLenMult  = kErectShaftLenMult * eLenM * uPenisLenEl;
+                    elIn.girthScale[0] = kErectGirthScale[0] * eGirth[0];
+                    elIn.girthScale[1] = kErectGirthScale[1] * eGirth[1] * uPenisGirthEl;
+                    elIn.girthScale[2] = kErectGirthScale[2] * eGirth[2] * uPenisGirthEl;
                     std::memcpy(elIn.defTrans, actor.penis.defTrans, sizeof(elIn.defTrans));
                     elIn.hasScrotumDefT = (actor.penis.scrotumBoneIdx >= 0);
                     std::memcpy(elIn.scrotumDefT, actor.penis.scrotumDefT, 12);
@@ -11568,10 +11573,17 @@ inline void applyPoseToActor(const ActivePoseState* state,
                 if (aim.oralPartner >= 0 || aim.gripMask != 0u) ppaInSaved.isEngaged = true;
 
                 ostim::ppa::PpaOutput po2 = ostim::ppa::updateActor(actorIdx, ppaInSaved);
+                const float uPenisLen2   = g_userPenisLengthScale.load(std::memory_order_relaxed);
+                const float uPenisGirth2 = g_userPenisGirthScale.load(std::memory_order_relaxed);
+                float eLenM2 = 1.0f, eGirth2[3] = {1.0f, 1.0f, 1.0f};
                 if (actorIdx >= 0 && actorIdx < kMaxActors && g_extPenisScale[actorIdx].captured && g_extPenisScale[actorIdx].skelObj == skelObj) {
-                    for (int k = 1; k < PenisRig::kBoneCount; ++k) po2.segLenMult[k] *= g_extPenisScale[actorIdx].lenMult;
-                    for (int c = 0; c < 3; ++c) po2.girthScale[c] *= g_extPenisScale[actorIdx].girth[c];
+                    eLenM2 = g_extPenisScale[actorIdx].lenMult;
+                    std::memcpy(eGirth2, g_extPenisScale[actorIdx].girth, sizeof(eGirth2));
                 }
+                for (int k = 1; k < PenisRig::kBoneCount; ++k) po2.segLenMult[k] *= eLenM2 * uPenisLen2;
+                po2.girthScale[0] *= eGirth2[0];
+                po2.girthScale[1] *= eGirth2[1] * uPenisGirth2;
+                po2.girthScale[2] *= eGirth2[2] * uPenisGirth2;
                 ppaOut = po2;
                 {
                     const uint32_t ss = aim.splineSeq.load(std::memory_order_relaxed);

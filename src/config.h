@@ -200,6 +200,7 @@ struct OStimConfig {
     int   showKeyHints          = 1;     // 0=Off, 1=Compact (single context strip), 2=Full (2-bar strip)
     bool  showInstantInvitePrompt   = true;  // native GTA VI HUD::_UI_PROMPT_* Instant Invite prompt in RMB/LT NPC focus menu
     int   instantInvitePromptAction = 0;     // preset index into native_prompt::kPresets (0=DPAD_RIGHT/E .. 4=DPAD_DOWN)
+    bool  enablePhoneApp            = true;  // native GTA VI smartphone "OStim Contacts" app tile
 
     // ---- Gamepad / Controller ----
     bool  gamepadEnabled          = true;   // Enable dynamic XInput / ViceHook controller support
@@ -359,6 +360,7 @@ struct OStimConfig {
         showKeyHints                = def.showKeyHints;
         showInstantInvitePrompt     = def.showInstantInvitePrompt;
         instantInvitePromptAction   = def.instantInvitePromptAction;
+        enablePhoneApp              = def.enablePhoneApp;
 
         gamepadEnabled              = def.gamepadEnabled;
         gamepadMenuChord            = def.gamepadMenuChord;
@@ -938,6 +940,7 @@ struct OStimConfig {
                 // Legacy showNpcFocusPrompt ignored gracefully (custom 2D focus badge removed)
                 else if (key == "SHOWINSTANTINVITEPROMPT")   showInstantInvitePrompt   = parseBool(val, showInstantInvitePrompt);
                 else if (key == "INSTANTINVITEPROMPTACTION") instantInvitePromptAction = native_prompt::parsePresetIniToken(val, instantInvitePromptAction);
+                else if (key == "ENABLEPHONEAPP")            enablePhoneApp            = parseBool(val, enablePhoneApp);
             } else if (section == "GAMEPAD") {
                 if      (key == "GAMEPADENABLED")          gamepadEnabled          = parseBool(val, gamepadEnabled);
                 else if (key == "GAMEPADBLOCKGAMEINMENU")  gamepadBlockGameInMenu  = parseBool(val, gamepadBlockGameInMenu);
@@ -1212,7 +1215,8 @@ struct OStimConfig {
         f << "showKeyHints="          << hintsTok                    << " ; off | compact | full\n";
         f << "showInstantInvitePrompt="   << bstr(showInstantInvitePrompt) << "\n";
         f << "instantInvitePromptAction=" << native_prompt::presetIniToken(instantInvitePromptAction)
-          << " ; DPAD_RIGHT | Y | RB | DPAD_LEFT | DPAD_DOWN\n\n";
+          << " ; DPAD_RIGHT | Y | RB | DPAD_LEFT | DPAD_DOWN\n";
+        f << "enablePhoneApp="            << bstr(enablePhoneApp) << "\n\n";
 
         f << "[Gamepad]\n";
         f << "gamepadEnabled="          << bstr(gamepadEnabled) << "\n";

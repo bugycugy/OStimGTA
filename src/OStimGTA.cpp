@@ -1,4 +1,4 @@
-// src/OStimGTA.cpp — OStimGTA.asi (v6.0.1) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
+// src/OStimGTA.cpp — OStimGTA.asi (v6.0.1.1) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
 //
 // Architecture:
 //   - Fiber 1 (scriptMain): Config/Graph/Audio/Alignment loading, OStimThread simulation,
@@ -90,7 +90,7 @@ using namespace ostim;
 // ============================================================================
 //  Module State & Subsystems
 // ============================================================================
-static constexpr const char* kOStimPluginVersion = "6.0.1";
+static constexpr const char* kOStimPluginVersion = "6.0.1.1";
 static HMODULE              g_module = nullptr;
 static std::atomic<bool>    g_stopping{false};
 static std::atomic<bool>    g_instanceOwned{false};
@@ -4249,6 +4249,8 @@ static void processUiCommands() {
                 g_cfg.showKeyHints                = std::clamp(p.showKeyHints, 0, 2);
                 g_cfg.showInstantInvitePrompt     = p.showInstantInvitePrompt;
                 g_cfg.instantInvitePromptAction   = native_prompt::clampPresetIndex(p.instantInvitePromptAction);
+                g_cfg.enablePhoneApp              = p.enablePhoneApp;
+                phone_ui::PhoneUiBridge::instance().setAppEnabled(g_cfg.enablePhoneApp);
 
                 // Gamepad / Controller
                 g_cfg.gamepadEnabled          = p.gamepadEnabled;
@@ -6666,6 +6668,7 @@ static void scriptMainImpl() {
         pcb.onDeleteContact    = &onPhoneDeleteContact;
         pcb.onDeleteArmed      = &onPhoneDeleteArmed;
         pcb.onStateChanged     = []() { g_viewDirty = true; };
+        phone_ui::PhoneUiBridge::instance().setAppEnabled(g_cfg.enablePhoneApp);
         phone_ui::PhoneUiBridge::instance().setCallbacks(pcb);
         phone_ui::PhoneUiBridge::instance().install(gameBase, &logLine);
         syncContactsToPhone();
@@ -7371,15 +7374,42 @@ static void scriptMainImpl() {
             auto queryActorSlot = [](Ped ped) -> int {
                 return static_cast<int>(g_skelMgr.getActorSlotIdx(ped));
             };
-            bool bellyChanged       = false;
-            int  changedSlot        = -1;
-            bool partialFreshenUp   = false;
-            bool remainingBodyFluid = false;
+            bool bellyChanged         = false;
+            int  changedSlot          = -1;
+            bool partialFreshenUp     = false;
+            bool remainingBodyFluid   = false;
+            bool freshenHoldTriggered = false;
+            if (!g_thread.isActive()) {
+                static float s_freshenHoldSec       = 0.0f;
+                static bool  s_freshenFiredThisHold = false;
+                const uint64_t lastPromptMs = phone_ui::PhoneUiBridge::instance().lastFreshenPromptMs();
+                const bool promptRecent = (lastPromptMs != 0ULL && nowMs >= lastPromptMs && (nowMs - lastPromptMs) <= 60000ULL);
+                if (promptRecent) {
+                    bool interactHeld = nat::isControlPressedHash(0, 0xD51B784Fu);  // INPUT_CONTEXT_Y (F / Y)
+#if !defined(OSTIM_PENGVIN)
+                    if (!interactHeld) interactHeld = ((GetAsyncKeyState('F') & 0x8000) != 0);
+#endif
+                    if (interactHeld) {
+                        s_freshenHoldSec += dtSec;
+                        if (!s_freshenFiredThisHold && s_freshenHoldSec >= 0.45f) {
+                            s_freshenFiredThisHold = true;
+                            freshenHoldTriggered   = true;
+                        }
+                    } else {
+                        s_freshenHoldSec       = 0.0f;
+                        s_freshenFiredThisHold = false;
+                    }
+                } else {
+                    s_freshenHoldSec       = 0.0f;
+                    s_freshenFiredThisHold = false;
+                }
+            }
             const bool waterWashed = g_phys.tick(dtSec, physInputs, &bellyChanged, &changedSlot,
                                                  queryZoneTransform, nowSec,
                                                  g_photoFrozen.load(std::memory_order_relaxed),
                                                  queryActorSlot,
-                                                 &partialFreshenUp, &remainingBodyFluid);
+                                                 &partialFreshenUp, &remainingBodyFluid,
+                                                 freshenHoldTriggered);
             if (bellyChanged && changedSlot >= 0) {
                 skel::requestSoftBellyMorphRecapture(changedSlot, 300ULL);
             }

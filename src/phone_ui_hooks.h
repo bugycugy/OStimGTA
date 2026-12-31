@@ -71,6 +71,9 @@ public:
     bool isInstalled() const { return false; }
     bool isAppOpen() const { return false; }
     bool isPhoneActive() const { return false; }
+    void setAppEnabled(bool) {}
+    bool isAppEnabled() const { return false; }
+    uint64_t lastFreshenPromptMs() const { return 0ULL; }
     void playConfirmSound() {}
 };
 
@@ -749,6 +752,21 @@ public:
         return appOpenAtomic_.load(std::memory_order_acquire);
     }
     bool isPhoneActive() const { return phoneActiveCached_.load(std::memory_order_relaxed); }
+
+    void setAppEnabled(bool enabled) {
+        const bool prev = appEnabled_.exchange(enabled, std::memory_order_acq_rel);
+        if (prev && !enabled) {
+            std::lock_guard<std::mutex> lk(mtx_);
+            if (sm_.isAppOpen() || sm_.bannerOverrideActive()) {
+                sm_.resetAll();
+                publishSmAtomicsLocked();
+            }
+            headerRedirectActive_.store(false, std::memory_order_release);
+            pendingHeaderUnlinkMs_ = 0;
+        }
+    }
+    bool isAppEnabled() const { return appEnabled_.load(std::memory_order_acquire); }
+    uint64_t lastFreshenPromptMs() const { return lastFreshenPromptMs_.load(std::memory_order_relaxed); }
 
     void refreshLocalizedTexts() {
         std::lock_guard<std::mutex> lk(mtx_);
@@ -1793,6 +1811,9 @@ private:
         // Case A: Home Screen App Grid -> let vanilla run first, then append our OStim tile at the live tail!
         if (pb.count == 2 && r0 == ui_proto::kRootHomeScreen && r1 == ui_proto::kHomeGridList) {
             const uint64_t res = orig(creator, listProp, targetObj);
+            if (!self.appEnabled_.load(std::memory_order_acquire)) {
+                return res;
+            }
             if (!self.inOuterRefresh_.exchange(true, std::memory_order_acq_rel)) {
                 void* container = self.queryContainer(targetObj);
                 if (container) {
@@ -1802,8 +1823,10 @@ private:
                         // startup scriptMain cross-thread registration was deferred or dropped).
                         self.ensureRootRegisteredOnUiThreadSeh();
                         const uint32_t tilePath[2] = {ui_proto::kOStimPhoneRoot, ui_proto::kFldHomeTile};
+                        // notifyLayout=false prevents the phone home grid from auto-scrolling/jumping
+                        // focus straight down to the newly appended OStim Contacts tile on phone open.
                         self.insertChildItem(creator, container, tilePath, 2, 0u,
-                                             static_cast<int>(liveCount), true);
+                                             static_cast<int>(liveCount), false);
                         char lbuf[160];
                         std::snprintf(lbuf, sizeof(lbuf),
                                       "[OStimGTA] phone: home tile appended (idx=%u, appId=0x%08X, icon=0x%016llX)",
@@ -2036,7 +2059,9 @@ private:
         using FnOrig = uint64_t (*)(void*, uint32_t, void*);
         auto orig = reinterpret_cast<FnOrig>(self.slots_[4].stub->tramp);
 
-        if (channelHash == ui_proto::kChannelCellphone && evtStruct) {
+        if (channelHash == ui_proto::kChannelCellphone && evtStruct &&
+            (self.appEnabled_.load(std::memory_order_acquire) ||
+             self.appOpenAtomic_.load(std::memory_order_acquire))) {
             // Verified 24-byte UiScriptEvent layout in GTA VI 1.0.2.1 (0x01B96570 / 0x04035020 / 0x011CF120 / 0x04035030):
             //   +0x00 uint32_t eventTypeHash  (0x984750E7 Focused / 0xDA4D50F6 Unfocused / 0xB841988C Selected)
             //   +0x04 int32_t  intParam
@@ -2140,6 +2165,11 @@ private:
                 const size_t idx = static_cast<size_t>(mapped - ui_proto::kTxtBase);
                 return reinterpret_cast<uint64_t>(self.arena_->textBufs[idx]);
             }
+        }
+
+        // Language-independent GTA VI UI text hash for the sink "[F] FRESHEN UP" prompt
+        if (textHash == 0x1E151D3Cu) {
+            self.lastFreshenPromptMs_.store(GetTickCount64(), std::memory_order_relaxed);
         }
 
         DepthGuard dg(textHash);
@@ -2247,6 +2277,8 @@ private:
     };
 
     std::atomic<bool> installed_{false};
+    std::atomic<bool> appEnabled_{true};
+    std::atomic<uint64_t> lastFreshenPromptMs_{0ULL};
     std::atomic<bool> locTextInstalled_{false};
     std::atomic<bool> phoneActiveCached_{false};
     std::atomic<bool> appOpenAtomic_{false};

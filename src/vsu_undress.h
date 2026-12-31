@@ -92,10 +92,23 @@ inline StageCategoryFlags computeStageFlags(UndressStage stage, bool bottomOnly)
     return f;
 }
 
+// Slot mask of an "OStimUndressPartial" animation event as this game's garments need it.
+// Skyrim's slot 32 is the whole body outfit, so its take-top-off clip asks for 32+56 and one of its take-bottoms-off
+// clips for 32+52+53. Here tops and bottoms are separate garments: when the other slots name only one half, slot 32 goes.
+inline uint32_t partialUndressMask(uint32_t mask) {
+    constexpr uint32_t kBody  = 1u << (32 - 30);
+    constexpr uint32_t kChest = 1u << (56 - 30);
+    constexpr uint32_t kLower = (1u << (52 - 30)) | (1u << (53 - 30)) | (1u << (54 - 30));
+    const bool upper = (mask & kChest) != 0u;
+    const bool lower = (mask & kLower) != 0u;
+    return upper != lower ? (mask & ~kBody) : mask;
+}
+
 struct VsuSceneSignals {
     bool     autoUndress      = true;
     bool     undressAtStart   = false;
     bool     noStrip          = false;
+    bool     undressClip      = false;  // the animation takes off a garment itself: no automatic stage beside it
     bool     isIdlePose       = false;
     bool     isKissing        = false;
     bool     isForeplay       = false;  // non-penetrative intimate touch / cuddling / fondling
@@ -112,7 +125,7 @@ struct VsuSceneSignals {
 // Monotonic within a scene (never automatically puts clothes back on unless user/annotation redresses).
 inline UndressStage computeDesiredStage(VsuMode mode, const VsuSceneSignals& sig) {
     const uint8_t cur = std::min<uint8_t>(sig.currentStage, 3u);
-    if (!sig.autoUndress || sig.noStrip || mode == VsuMode::Off) {
+    if (!sig.autoUndress || sig.noStrip || sig.undressClip || mode == VsuMode::Off) {
         return static_cast<UndressStage>(cur);
     }
 

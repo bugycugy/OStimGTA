@@ -1675,6 +1675,7 @@ private:
     bool                          anchorVehRotIsDeg_    = true;
 
     const SceneNode*              currentNode_      = nullptr;
+    bool                          undressClip_      = false;  // this scene's clip takes off a garment itself
     std::deque<const SceneNode*>  nodeQueue_;
     int                           speedIdx_         = 0;
     float                         phaseSec_         = 0.0f;
@@ -2946,6 +2947,19 @@ private:
         }
     }
 
+    // Clips such as "take top off" carry an OStimUndress event for the garment they show coming off.
+    bool nodeUndressesItself() const {
+        if (!currentNode_ || !graph_) return false;
+        for (int i = 0; i < static_cast<int>(actors_.size()); ++i) {
+            const AnimClipMeta* meta = graph_->findAnimMeta(graph_->animFileFor(*currentNode_, speedIdx_, i));
+            if (!meta) continue;
+            for (const auto& ann : meta->annotations) {
+                if (strutil::trim(ann.text).rfind("OStimUndress", 0) == 0) return true;
+            }
+        }
+        return false;
+    }
+
     vsu::VsuSceneSignals buildVsuSignals(const ThreadActorState& a,
                                          uint32_t reqMask = 0u,
                                          bool wantFull = false) const {
@@ -2956,6 +2970,7 @@ private:
         sig.autoUndress     = autoUndress_;
         sig.undressAtStart  = undressAtStart_;
         sig.noStrip         = false;
+        sig.undressClip     = undressClip_;
         sig.isIdlePose      = a.isIdlePose;
         sig.isKissing       = a.isKissing;
         sig.isOral          = a.isGivingOral || a.isReceivingOral || (a.penisTargetMode == 1);
@@ -3037,6 +3052,7 @@ private:
         currentNode_                = node;
         const int maxSpdIdx         = std::max(0, static_cast<int>(node->speeds.size()) - 1);
         speedIdx_                   = std::clamp(node->defaultSpeed, 0, maxSpdIdx);
+        undressClip_                = nodeUndressesItself();
         userOverrodeSpeedThisScene_ = false;
         autoSpeedCooldownSec_       = 2.0f;
         float maxExcNow             = 0.0f;
@@ -3210,7 +3226,8 @@ private:
         if (text.rfind("OStimUndressPartial.", 0) == 0) {
             if (autoUndress_ && !a.vsuAutoHold) {
                 const std::string arg = text.substr(20);
-                const uint32_t mask = static_cast<uint32_t>(std::strtoul(arg.c_str(), nullptr, 0));
+                const uint32_t mask = vsu::partialUndressMask(
+                    static_cast<uint32_t>(std::strtoul(arg.c_str(), nullptr, 0)));
                 if (!partialUndressing_) {
                     a.undressed         = true;
                     a.strippedMask      = 0xFFFFFFFFu;

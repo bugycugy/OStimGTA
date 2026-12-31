@@ -1948,12 +1948,13 @@ private:
             {Str::SetCineHandheld,     SettingKind::FloatPct,   nullptr, &OStimConfig::cinematicHandheld,        0.0f,   1.5f, 0.1f},
             {Str::SetCineWallAvoid,    SettingKind::Bool,       &OStimConfig::cinematicWallAvoid,   nullptr, 0.0f, 0.0f, 0.0f},
         };
-        // 8b. Camera, Light & HUD -> HUD (4)
+        // 8b. Camera, Light & HUD -> HUD (5)
         static const SettingItemDesc kHud[] = {
             {Str::SetShowExcBars,             SettingKind::Bool,         &OStimConfig::showExcitementBars,      nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetMatchBarColor,           SettingKind::Bool,         &OStimConfig::matchBarColorToGender,   nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetShowKeyHints,            SettingKind::KeyHintsMode, nullptr,                               nullptr, 0.0f, 2.0f, 1.0f, &OStimConfig::showKeyHints},
             {Str::SetShowInstantInvitePrompt, SettingKind::Bool,         &OStimConfig::showInstantInvitePrompt, nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetEnablePhoneApp,          SettingKind::Bool,         &OStimConfig::enablePhoneApp,          nullptr, 0.0f, 0.0f, 0.0f},
         };
         // 8c. Camera, Light & HUD -> Light & DoF (11)
         static const SettingItemDesc kLightDof[] = {

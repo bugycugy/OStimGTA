@@ -1325,12 +1325,14 @@ inline ULONGLONG              g_wndLastInitTryMs = 0;
 inline std::atomic<ULONGLONG> g_lastWndWheelMs{0};
 
 inline void ensureWndProcFallback();
+inline void ensureNativeInputHooked();
 
 inline void setWheelCapture(bool enable) {
     g_captureWheel.store(enable, std::memory_order_relaxed);
 }
 inline int consumeWheelDelta() {
     ensureWndProcFallback();
+    ensureNativeInputHooked();
     return g_wheelDelta.exchange(0, std::memory_order_relaxed);
 }
 // Relative mouse motion straight from Raw Input (the game keeps the cursor centred, and its gameplay camera stops at
@@ -1375,13 +1377,15 @@ static_assert(sizeof(StubPage) <= 4096, "StubPage must fit in one 4KB page");
 static constexpr uint64_t    kMagic  = 0x3146424B4D54534FULL;  // "OSTMKBF1"
 static constexpr const char* kEnvVar = "__OSTIMGTA_KB_STUB_V1";
 
-inline StubPage*          g_page        = nullptr;
-inline int                g_hookedCount = 0;
-inline std::atomic<void*> g_origAsync[2] = {};
-inline std::atomic<void*> g_origKey[2]   = {};
-inline std::atomic<void*> g_origKbd[2]   = {};
-inline std::atomic<void*> g_origRaw[2]   = {};
-inline std::atomic<void*> g_origPeekW[2] = {};
+inline StubPage*          g_page             = nullptr;
+inline int                g_hookedCount      = 0;
+inline std::atomic<bool>  g_nativeInputHooked{false};
+inline ULONGLONG          g_nativeInputLastTryMs = 0;
+inline std::atomic<void*> g_origAsync[3] = {};
+inline std::atomic<void*> g_origKey[3]   = {};
+inline std::atomic<void*> g_origKbd[3]   = {};
+inline std::atomic<void*> g_origRaw[3]   = {};
+inline std::atomic<void*> g_origPeekW[3] = {};
 
 template <int M>
 inline SHORT WINAPI hkGetAsyncKeyState(int vk) {
@@ -1433,7 +1437,8 @@ inline UINT WINAPI hkGetRawInputData(HRAWINPUT hRaw, UINT cmd, LPVOID pData, PUI
             }
         } else if (ri->header.dwType == RIM_TYPEMOUSE &&
                    !g_forceInputFallback.load(std::memory_order_relaxed) &&
-                   g_captureWheel.load(std::memory_order_relaxed) &&
+                   (g_captureWheel.load(std::memory_order_relaxed) ||
+                    hasMode(getMode(), FilterMode::FreeCamKeys)) &&
                    r >= sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE)) {
             if ((ri->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0 &&
                 (ri->data.mouse.lLastX != 0 || ri->data.mouse.lLastY != 0)) {
@@ -1646,31 +1651,36 @@ inline int hookModuleIat(StubPage* page, HMODULE mod, int mIdx) {
 
             if (std::strcmp(fn, "GetAsyncKeyState") == 0) {
                 void* hk = (mIdx == 0) ? reinterpret_cast<void*>(&hkGetAsyncKeyState<0>)
-                                       : reinterpret_cast<void*>(&hkGetAsyncKeyState<1>);
+                         : (mIdx == 1) ? reinterpret_cast<void*>(&hkGetAsyncKeyState<1>)
+                                       : reinterpret_cast<void*>(&hkGetAsyncKeyState<2>);
                 if (patchIatSlot(page, slot, hk, mTag | 0u, &g_origAsync[mIdx])) {
                     ++hooked;
                 }
             } else if (std::strcmp(fn, "GetKeyState") == 0) {
                 void* hk = (mIdx == 0) ? reinterpret_cast<void*>(&hkGetKeyState<0>)
-                                       : reinterpret_cast<void*>(&hkGetKeyState<1>);
+                         : (mIdx == 1) ? reinterpret_cast<void*>(&hkGetKeyState<1>)
+                                       : reinterpret_cast<void*>(&hkGetKeyState<2>);
                 if (patchIatSlot(page, slot, hk, mTag | 1u, &g_origKey[mIdx])) {
                     ++hooked;
                 }
             } else if (std::strcmp(fn, "GetKeyboardState") == 0) {
                 void* hk = (mIdx == 0) ? reinterpret_cast<void*>(&hkGetKeyboardState<0>)
-                                       : reinterpret_cast<void*>(&hkGetKeyboardState<1>);
+                         : (mIdx == 1) ? reinterpret_cast<void*>(&hkGetKeyboardState<1>)
+                                       : reinterpret_cast<void*>(&hkGetKeyboardState<2>);
                 if (patchIatSlot(page, slot, hk, mTag | 2u, &g_origKbd[mIdx])) {
                     ++hooked;
                 }
             } else if (std::strcmp(fn, "GetRawInputData") == 0) {
                 void* hk = (mIdx == 0) ? reinterpret_cast<void*>(&hkGetRawInputData<0>)
-                                       : reinterpret_cast<void*>(&hkGetRawInputData<1>);
+                         : (mIdx == 1) ? reinterpret_cast<void*>(&hkGetRawInputData<1>)
+                                       : reinterpret_cast<void*>(&hkGetRawInputData<2>);
                 if (patchIatSlot(page, slot, hk, mTag | 3u, &g_origRaw[mIdx])) {
                     ++hooked;
                 }
             } else if (std::strcmp(fn, "PeekMessageW") == 0) {
                 void* hk = (mIdx == 0) ? reinterpret_cast<void*>(&hkPeekMessageW<0>)
-                                       : reinterpret_cast<void*>(&hkPeekMessageW<1>);
+                         : (mIdx == 1) ? reinterpret_cast<void*>(&hkPeekMessageW<1>)
+                                       : reinterpret_cast<void*>(&hkPeekMessageW<2>);
                 if (patchIatSlot(page, slot, hk, mTag | 4u, &g_origPeekW[mIdx])) {
                     ++hooked;
                 }
@@ -1687,9 +1697,34 @@ inline int guardedInstallImpl() {
         int n = 0;
         n += hookModuleIat(page, GetModuleHandleW(nullptr), 0);
         n += hookModuleIat(page, GetModuleHandleW(L"SDL3.dll"), 1);
+        const int ni = hookModuleIat(page, GetModuleHandleW(L"native_input.dll"), 2);
+        if (ni > 0) g_nativeInputHooked.store(true, std::memory_order_release);
+        n += ni;
         return n;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
+    }
+}
+
+inline void ensureNativeInputHooked() {
+    if (g_nativeInputHooked.load(std::memory_order_acquire)) return;
+    if (g_wndShuttingDown.load(std::memory_order_acquire)) return;
+    const ULONGLONG nowMs = GetTickCount64();
+    if (g_nativeInputLastTryMs != 0 && nowMs >= g_nativeInputLastTryMs &&
+        (nowMs - g_nativeInputLastTryMs) < 1500ULL) {
+        return;
+    }
+    g_nativeInputLastTryMs = nowMs;
+    HMODULE mod = GetModuleHandleW(L"native_input.dll");
+    if (!mod) return;
+    if (!g_wndLock.test_and_set(std::memory_order_acquire)) {
+        if (!g_nativeInputHooked.load(std::memory_order_acquire)) {
+            StubPage* page = findOrCreateStubPage();
+            if (page && hookModuleIat(page, mod, 2) > 0) {
+                g_nativeInputHooked.store(true, std::memory_order_release);
+            }
+        }
+        g_wndLock.clear(std::memory_order_release);
     }
 }
 
