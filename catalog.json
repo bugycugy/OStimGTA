@@ -5,7 +5,7 @@
     {
       "name": "OStimGTA",
       "author": "charleskleinman",
-      "version": "6.0.1-pengvin.530038791091",
+      "version": "6.0.1.1-pengvin.530183204371",
       "library": "libostimgta.so",
       "id": "ostimgta",
       "category": "Gameplay",
@@ -13,10 +13,10 @@
       "upstream": "https://github.com/charleskleinman/OStimGTA",
       "prebuilt": {
         "repo": "charleskleinman/OStimGTA",
-        "tag": "v6.0.1-pengvin.530038791091",
-        "asset": "OStimGTA-6.0.1-pengvin.530038791091-linux-x86_64.tar.gz",
-        "sha256": "27c7be90b9c6237dd1d1ff48929024fade5a7911296df66013b68c8803318615",
-        "size": 105304207
+        "tag": "v6.0.1.1-pengvin.530183204371",
+        "asset": "OStimGTA-6.0.1.1-pengvin.530183204371-linux-x86_64.tar.gz",
+        "sha256": "83876d9ae59ae920b443b7a48fb4e35c9d7e7a98fd44b6c5399e133ca2f3e895",
+        "size": 105312448
       }
     }
   ]
