@@ -27,14 +27,14 @@
 ## Özellikler
 
 - **1, 2 ve 3+ kişilik sahneler, evrensel paket içe aktarıcı:** OStimNG temel sahne kitaplığını ve GitHub bağlantısı, Nexus Mods klasörü veya yerel arşivle eklenen OStim Standalone paketlerini destekler; geçişler, hız kademeleri, Oto Mod, geri çekme/doruk ve mobilya algılama içerir.
-- **Doğal temas ve sahne konumlandırma (`/`):** Öpüşme, oral, elle uyarma ve penetrasyon için otomatik hizalama; bacak çakışmasını önleyen sabit ayaklar; parmak ucu yüzey hizalaması; tüm sahneyi veya tek bir oyuncuyu 6 eksende ayarlayan Taşıma ve Konum Düzenleyici; saç kelliği ve zemin çarpışması düzeltmeleri.
+- **Doğal temas ve sahne konumlandırma (`/`):** Öpüşme, oral, elle (iki elle dahil) uyarma ve penetrasyon için otomatik hizalama; bacak çakışmasını önleyen sabit ayaklar; parmak ucu yüzey hizalaması; tüm sahneyi veya tek bir oyuncuyu 6 eksende ayarlayan Taşıma ve Konum Düzenleyici; saç kelliği ve zemin çarpışması düzeltmeleri.
 - **Fizyoloji motoru (`OCum`, `OSweat` / `OBlush`, `OInflation`) ve aşamalı soyunma (VSU):** Doruk efektleri ve ten üzerinde döngülü damlamalar, ter ve kızarma birikimi, şişme, suyla temizlenme, iç çamaşırını dikkate alan katmanlı soyunma ve giyinme.
 - **PPA (prosedürel penis animasyonları) ve 3B vücut fiziği:** Göğüs, kalça, karın, skrotum ve 6 parçalı gövde için yay-sönümleyici atalet ve yerçekimi; tahrike bağlı ereksiyon, sonrasında yumuşama, partnerin yumuşak dokusuna darbe aktarımı, prosedürel nefes ve orgazm titremeleri.
 - **Yüz ifadeleri ve otomatik göz teması:** 3 aşamalı doruk ifadesi, doğal yüz asimetrisi, dayanıklılığa bağlı nefes, partnerle otomatik göz teması, `%96`'da tutma, doruk anında ağır çekim ve yönlü 3B ses.
 - **Fotoğraf Modu (`J`) ve stüdyo ışıkları (`U` / `Shift+U`):** Anında kare dondurma, kare kare ilerleme, eğik kamera açısı, alan derinliği, canlı yüz ifadesi seçimi, sahneye duyarlı otomatik ışık ve taşınabilir özel stüdyo ışıkları.
 - **Görünüm, 37 kanallı vücut şekillendirme ve kayıtlı karakterler (1:1):** Yerleşik soyunma/giyinme, 36 yerel vücut morfu ve doğrudan kemik düzeyinde göğüs kaldırma (`±%200`), bağımsız çalışan "Kirlenme" seçeneği, **VicePeds (`F3`)** uyumu ve NPC'leri birebir kaydetme/oluşturma.
-- **Sinematik kamera yönetmeni, birinci şahıs ve serbest kamera (`C` / `'`):** Sahneye duyarlı 6 çekim tipi, orgazmda otomatik yakın çekim, duvar çarpışmasında geri çekilme, el kamerası salınımı, ufuk sabitlemeli göz kamerası, uçuş/yörünge modları ve fare tekerleğiyle yakınlaştırma.
-- **Akıllı sahne arama (`K`) ve arayüzü gizleyerek gezinme (`H`):** Sırasız çok sözcüklü arama, aşama/paket/kategori filtreleri (`R`), sıraları yerinde açma (`X`), oyuncu ön ayarları, kompakt arayüz ve tüm arayüzü gizleyip `↑/↓` + `Enter` ile sahne değiştirme.
+- **Sinematik kamera yönetmeni, birinci şahıs ve serbest kamera (`C` / `'`):** Sahneye duyarlı 6 çekim tipi, orgazmda otomatik yakın çekim, duvar çarpışmasında geri çekilme, el kamerası salınımı, ufuk sabitlemeli göz kamerası, uçuş/yörünge modları ve fare tekerleğiyle yakınlaştırma ve boştayken (AFK) devreye giren kameranın bastırılması.
+- **Akıllı sahne arama (`K`) ve arayüzü gizleyerek gezinme (`H`):** Sırasız çok sözcüklü arama, aşama/paket/kategori filtreleri (`R`), sıraları yerinde açma (`X`), kadro ön ayarları, kompakt arayüz ve tüm arayüzü gizleyip `↑/↓` + `Enter` ile sahne değiştirme.
 - **13 arayüz dili ve oyun içi tuş atama:** Türkçe, İngilizce, Rusça, Fransızca, Almanca, İtalyanca, İspanyolca, Portekizce, Lehçe, Korece, Japonca, Basitleştirilmiş ve Geleneksel Çince; dil otomatik algılanır veya oyun içinden seçilir. Ayarlar `OStimGTA.ini` dosyasına kaydedilir. Bazı metinler henüz yalnızca İngilizce veya Rusça görünür.
 - **Çoklu yükleyici ve mod uyumu:** **ViceHook** (`mods\`), **VISE** (`plugins\`, `.vise-hot` gölge kopyalı canlı yeniden yükleme dahil) ve **Linux PengVIn** (`libostimgta.so`) üzerinde; `Kerosene.asi`, `VISF`, `VicePeds` ve `BBC Mods` ile birlikte çalışır.
 
@@ -107,7 +107,7 @@ bash install_pengvin.sh
 ### Sahne dışında
 | Tuş | İşlev |
 |---|---|
-| `;` — **kısa basış** | **Başlangıç menüsünü** açar (1P/2P/3P+, oyuncu ön ayarları, kayıtlı karakterler, görünüm, mobilya, ayarlar) |
+| `;` — **kısa basış** | **Başlangıç menüsünü** açar (1P/2P/3P+, kadro ön ayarları, kayıtlı karakterler, görünüm, mobilya, ayarlar) |
 | `;` — **≥ 1 sn basılı tutma** | Hemen **solo** sahne başlatır |
 
 ### Sahne sırasında

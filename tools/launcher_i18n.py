@@ -1950,7 +1950,7 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "ft_audio_pack": "Ses paketi / arşiv",
         "ft_anim_packs": "Animasyon paketleri (*.zip, *.7z, *.rar, *.bsa, *.package, *.var, *.bvh, *.json, *.vap)",
         "ft_all_files": "Tüm dosyalar",
-        "contacts_progress": "Temaslar: {done:,} / {total:,} sahne",
+        "contacts_progress": "Temas verisi: {done:,} / {total:,} sahne",
         "sec_mods": "1. Mod klasörü (ViceHook mods\\ veya VISE plugins\\)",
         "browse": "Gözat…",
         "open_folder": "Klasörü aç",
