@@ -4,7 +4,8 @@ Thank you for your interest in contributing to **OStimGTA**!
 This document explains how to build the project, what kinds of contributions are welcome, and how to submit a Pull Request.
 
 > [!TIP]
-> **AI-Assisted Contributing (No Coding Skills Required):** Even without programming experience, you can contribute using any AI coding agent (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, etc.). Open this repository in your agent and describe the feature or bug fix you want — [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md), [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md), `.claude/skills/`, and `vodka-mcp` ([`.mcp.json`](.mcp.json)) guide the agent through design, implementation, builds, offline tests, and automated in-game QA automatically. Submit the resulting changes as a **Pull Request**.
+> **AI-Assisted Contributing (No Coding Skills Required):** Even without programming experience, you can contribute using any AI coding agent (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, etc.). Open this repository in your agent and describe the feature or bug fix you want — [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md), [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md), `.claude/skills/`, and `vodka-mcp` ([`.mcp.json`](.mcp.json)) guide the agent through design, implementation, builds, offline tests, and automated in-game QA automatically. Submit the resulting changes as a **Pull Request**.  
+> **Feature Ideas & Priority:** See the interactive 13-language [**Feature Ideas Catalog**](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html) (offline: [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)) for implementation examples. **Top priority for core OStimGTA PRs is mechanics directly related to scenes** (scene control, physics/IK, physiology, clothing/props, furniture/vehicles, audio/facial, camera/PhotoMode, and scene UI/UX); broader world, economy, crime, and social gameplay loops are lower priority for core and fit better as separate companion mods built on [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md).
 
 ---
 
@@ -21,13 +22,14 @@ Before contributing, please keep these project rules in mind:
 
 ## What Contributions Are Welcome
 
+- **Scene-core mechanics (Top Priority):** Scene control, animation/IK/soft-tissue physics, physiology, clothing/props, furniture & vehicle scene integration, audio/facial expression improvements, camera/PhotoMode tools, and scene UI/UX — see the [**Feature Ideas Catalog**](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html) ([`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)) filtered to **Scene-Core Priority**.
 - **Bug fixes** in the C++ plugin (`src/`), Linux PengVIn host (`pengvin/`), or Python installer/converter tools (`tools/`).
 - **UI Translations & Localization Fixes** in `src/i18n.h` (UTF-8, covering the 13 supported languages or adding new ones).
 - **Compatibility improvements** for **ViceHook**, **VISE**, **PengVIn**, and sibling mods (`Kerosene.asi`, `VISF`, etc.).
 - **Documentation improvements** in `README.md` or comments.
 - **Unit tests** in `tests/`.
 
-For large architectural changes or new features, please open a **Feature Request** issue first to discuss the design before spending time on implementation.
+For broader world, economy, crime, or romance systems not directly tied to scene mechanics, consider building a standalone companion mod using the External Integration C ABI ([`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md)) or opening a **Feature Request** issue first to discuss the design before spending time on implementation.
 
 ---
 

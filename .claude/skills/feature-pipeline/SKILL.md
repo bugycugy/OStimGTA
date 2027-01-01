@@ -21,6 +21,7 @@ Before designing or writing code, verify the request against [`CLAUDE.md`](../..
    - Windows MSVC (`build.bat`),
    - Linux / WSL GCC (`build_pengvin.sh`),
    - Local VODKA + GTA VI (`%LOCALAPPDATA%\VODKA\vodka.exe` + `%APPDATA%\app.skuza.vodka\launcher-config.json` or `GTA6_GAME_DIR`) for automated live QA.
+4. **Feature Backlog & Scene-Core Priority:** If the contributor asks for ideas to build or picks from the roadmap, consult [`docs/ostim_ideas_catalog.html`](../../../docs/ostim_ideas_catalog.html) (13 languages, [live web catalog](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html)). Always prioritize **mechanics directly related to scenes** (`tier: "core"`: scene control, physics/IK, physiology, clothing/props, furniture/vehicles, audio/facial, camera/PhotoMode, scene UI/UX) for PRs into core OStimGTA; suggest standalone companion mods via [`docs/EXTERNAL_API.md`](../../../docs/EXTERNAL_API.md) for broader world/economy/crime/social loops.
 
 ---
 

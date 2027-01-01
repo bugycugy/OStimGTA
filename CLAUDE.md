@@ -26,7 +26,7 @@
 | `tools/` | `launcher.py` + `launcher_i18n.py` (13-language GUI installer & universal pack importer), `convert_*.py` (OStim/SLAL/Sims4 WW/VaM), `bake_contacts.py`, `audit_animations.py`, `build_portable_installer.py`, `video_scene/`. |
 | `tools/vodka_mcp/` | Standalone automated GTA VI / VODKA test bridge (`VodkaMCPBridge.asi`), Python controller (`game_ctl.py`), and stdio MCP server (`vodka_mcp_server.py`, registered in [`.mcp.json`](.mcp.json)). |
 | `tests/` | Standalone C++20 and Python unit/regression test suites. |
-| `docs/` | [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md) (GTA VI `1.0.2.1` engine internals), [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) (C ABI spec). |
+| `docs/` | [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md) (GTA VI `1.0.2.1` engine internals), [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) (C ABI spec), [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html) (13-language interactive feature ideas catalog; [live GitHub Pages](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html)). |
 
 ---
 
@@ -105,6 +105,7 @@ This repository ships **`tools/vodka_mcp/`** and root **[`.mcp.json`](.mcp.json)
 
 ## 5. Deep Reference Docs
 
+- [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html) ([live web version](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html)) — 13-language feature & mechanics catalog with implementation status and priority tiers. When picking or suggesting new features for core OStimGTA PRs, **prioritize mechanics directly related to scenes** (`tier: "core"` — scene control, physics/IK, physiology, clothing/props, furniture/vehicles, audio/facial, camera/PhotoMode, scene UI/UX); broader world/economy/crime/romance loops are lower priority for core and fit better as companion mods via [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md).
 - [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md) — Verified GTA VI `1.0.2.1` RVAs, 64-bit native gotchas (radians, capsule Z-shift, yaw drift), MetaPed, `CrExpressions`, skeleton/hair/facial internals, and hot-reload invariants.
 - [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) — External Integration C ABI v1 specification.
 - [`tools/vodka_mcp/README.md`](tools/vodka_mcp/README.md) — `vodka-mcp` commands, CLI examples, and OStimGTA menu/QA recipes.

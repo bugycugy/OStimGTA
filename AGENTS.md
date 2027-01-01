@@ -8,6 +8,7 @@ This repository uses **[`CLAUDE.md`](CLAUDE.md)** as the single canonical entry 
 3. **Before editing engine hooks, natives, MetaPed, skeleton, hair, or facial code**, read **[`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)**.
 4. **Before running live GTA VI / VODKA verification**, read **[`.claude/skills/vodka-test/SKILL.md`](.claude/skills/vodka-test/SKILL.md)** and **[`tools/vodka_mcp/README.md`](tools/vodka_mcp/README.md)**.
    - The standalone MCP server is configured in **[`.mcp.json`](.mcp.json)** (`python tools/vodka_mcp/vodka_mcp_server.py`) and has a full CLI fallback via `python tools/vodka_mcp/game_ctl.py`.
+5. **Need feature ideas to implement?** Check the 13-language **[`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)** ([live GitHub Pages](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html)). **Prioritize mechanics directly related to scenes** (`tier: "core"`) for PRs into core OStimGTA; broader world/economy/crime systems fit better as companion mods via [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md).
 
 ## Hard Safety Summary (Never Violate)
 - Keep all 18+ safeguards (excluding minors, animals, and dead NPCs) intact and all git content strictly **SFW** & **GPL-3.0**.
