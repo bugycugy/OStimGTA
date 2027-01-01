@@ -1353,6 +1353,18 @@
       const params = new URLSearchParams(window.location.search);
       const q = normalizeLang(params.get("lang"));
       if (q) return q;
+      const hm = (window.location.hash || "").match(/(?:^|[#&])lang=([a-zA-Z_-]+)/i);
+      if (hm) {
+        const hq = normalizeLang(hm[1]);
+        if (hq) return hq;
+      }
+      const ref = document.referrer || "";
+      const rm = ref.match(/\/README\.([a-z]{2}(?:-[a-z]{2})?)\.md\b/i);
+      if (rm) {
+        const rq = normalizeLang(rm[1]);
+        if (rq) return rq;
+      }
+      if (/\/README\.md\b/i.test(ref)) return "en";
     } catch (e) {}
     const saved = normalizeLang(userState.lang);
     if (saved) return saved;
