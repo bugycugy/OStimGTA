@@ -27,7 +27,7 @@
 
 > [!TIP]
 > **想参与开发 OStimGTA 吗？无需编程基础！**  
-> 即使没有编程经验，只要有 AI 编程助手订阅（**Claude Code**、**Codex**、**Antigravity**、**Cursor** 等）就能贡献新功能与修复。Fork 并克隆本仓库，打开你的 AI 助手，描述你想新增的功能或想修复的问题即可。仓库中已内置 AI 助手说明（[`CLAUDE.md`](CLAUDE.md)、[`AGENTS.md`](AGENTS.md)）、引擎内部技术文档（[`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)）、端到端开发工作流技能（`.claude/skills/`），以及基于 `vodka-mcp`（[`.mcp.json`](.mcp.json)）的游戏内自动化测试能力，助手可以自行完成设计、实现、编译和测试 —— 你只需将成果提交为 **Pull Request**！  
+> 即使没有编程经验，只要有 AI 编程助手订阅（**Claude Code**、**Codex**、**Antigravity**、**Cursor** 等）就能贡献新功能与修复。只需把本仓库链接发给你的 AI 助手，再描述你想新增的功能或想修复的问题即可——助手会自行克隆仓库并开始工作。仓库中已内置 AI 助手说明（[`CLAUDE.md`](CLAUDE.md)、[`AGENTS.md`](AGENTS.md)）、引擎内部技术文档（[`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)）、端到端开发工作流技能（`.claude/skills/`），以及基于 `vodka-mcp`（[`.mcp.json`](.mcp.json)）的游戏内自动化测试能力，助手可以自行完成设计、实现、编译和测试 —— 你只需将成果提交为 **Pull Request**！  
 > **正在寻找可以开发的功能点子？** 欢迎浏览支持 13 种语言的交互式[**功能创意目录**](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html?lang=zh-CN)（也可离线打开 [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)）。**核心仓库的 PR 优先接纳与场景直接相关的机制**（场景控制、物理/IK、生理特效、服装/道具、家具/载具、音频/表情、镜头/拍照模式以及场景 UI/UX）；更宏观的世界/经济/犯罪系统在核心插件中优先级较低，更适合通过 [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) 开发为独立的配套模组。
 
 ## 主要特性

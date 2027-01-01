@@ -27,7 +27,7 @@
 
 > [!TIP]
 > **OStimGTA の開発に協力してみませんか？プログラミング経験は不要です！**  
-> コーディングの知識がなくても、AI コーディングエージェント（**Claude Code**、**Codex**、**Antigravity**、**Cursor** など）のサブスクリプションさえあれば、新機能の追加や不具合修正に貢献できます。このリポジトリをフォーク＆クローンしてエージェントを開き、追加・修正したい内容を伝えるだけで進められます。リポジトリにはエージェント向けガイド（[`CLAUDE.md`](CLAUDE.md)、[`AGENTS.md`](AGENTS.md)）、エンジン内部仕様（[`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)）、エンドツーエンドの開発ワークフロースキル（`.claude/skills/`）、および `vodka-mcp`（[`.mcp.json`](.mcp.json)）による自動ゲーム内テスト環境が最初から揃っているため、設計・実装・ビルド・テストまでエージェントが自律的に完結できます。あとは結果を **Pull Request** として送るだけです！  
+> コーディングの知識がなくても、AI コーディングエージェント（**Claude Code**、**Codex**、**Antigravity**、**Cursor** など）のサブスクリプションさえあれば、新機能の追加や不具合修正に貢献できます。エージェントにこのリポジトリのリンクを渡して、追加・修正したい内容を伝えるだけで、エージェントが自分でリポジトリをクローンして進められます。リポジトリにはエージェント向けガイド（[`CLAUDE.md`](CLAUDE.md)、[`AGENTS.md`](AGENTS.md)）、エンジン内部仕様（[`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)）、エンドツーエンドの開発ワークフロースキル（`.claude/skills/`）、および `vodka-mcp`（[`.mcp.json`](.mcp.json)）による自動ゲーム内テスト環境が最初から揃っているため、設計・実装・ビルド・テストまでエージェントが自律的に完結できます。あとは結果を **Pull Request** として送るだけです！  
 > **実装する機能のアイデアをお探しですか？** 全 13 言語対応のインタラクティブな [**機能アイデアカタログ**](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html?lang=ja)（オフライン版：[`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)）をご覧ください。**本体 PR ではシーンに直接関わるメカニクスを優先します**（シーン制御、物理/IK、生理表現、衣装/小道具、家具/車両、音声/表情、カメラ/フォトモード、シーン UI/UX など）。ワールド全体や経済・犯罪などの広範なシステムは本体プラグインでは優先度が低く、[`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) を利用した独立コンパニオン Mod としての開発に適しています。
 
 ## 主な機能

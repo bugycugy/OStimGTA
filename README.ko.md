@@ -27,7 +27,7 @@
 
 > [!TIP]
 > **OStimGTA 개발에 참여하고 싶으신가요? 코딩 실력이 없어도 괜찮습니다!**  
-> 프로그래밍 경험이 없더라도 AI 코딩 에이전트 구독(**Claude Code**, **Codex**, **Antigravity**, **Cursor** 등)만 있으면 기능 추가와 버그 수정에 기여할 수 있습니다. 이 저장소를 포크(Fork)해 클론한 뒤 에이전트를 열고 추가하고 싶은 기능이나 고치고 싶은 문제를 설명해 보세요. 저장소에는 에이전트 지침서([`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)), 엔진 내부 가이드([`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)), 엔드투엔드 워크플로 스킬(`.claude/skills/`), 그리고 `vodka-mcp`([`.mcp.json`](.mcp.json)) 기반 게임 내 자동 테스트 환경이 이미 갖추어져 있어 에이전트가 설계·구현·빌드·테스트를 스스로 수행합니다. 결과물만 **Pull Request**로 제출하시면 됩니다!  
+> 프로그래밍 경험이 없더라도 AI 코딩 에이전트 구독(**Claude Code**, **Codex**, **Antigravity**, **Cursor** 등)만 있으면 기능 추가와 버그 수정에 기여할 수 있습니다. 에이전트에 이 저장소 링크만 전달하고 추가하고 싶은 기능이나 고치고 싶은 문제를 설명하면, 에이전트가 직접 저장소를 클론해 진행할 수 있습니다. 저장소에는 에이전트 지침서([`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)), 엔진 내부 가이드([`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)), 엔드투엔드 워크플로 스킬(`.claude/skills/`), 그리고 `vodka-mcp`([`.mcp.json`](.mcp.json)) 기반 게임 내 자동 테스트 환경이 이미 갖추어져 있어 에이전트가 설계·구현·빌드·테스트를 스스로 수행합니다. 결과물만 **Pull Request**로 제출하시면 됩니다!  
 > **구현할 기능 아이디어를 찾고 계신가요?** 13개 언어를 지원하는 대화형 [**기능 아이디어 카탈로그**](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html?lang=ko)를 둘러보세요(오프라인 버전: [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)). **코어 PR에서는 장면과 직접 연관된 메커니즘을 우선적으로 검토합니다**(장면 제어, 물리/IK, 생리 효과, 의상/소품, 가구/차량, 오디오/표정, 카메라/포토 모드, 장면 UI/UX). 더 넓은 월드·경제·범죄 시스템은 코어 플러그인에서 우선순위가 낮으며, [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md)를 활용한 별도의 컴패니언 모드로 제작하는 편이 더 적합합니다.
 
 ## 주요 기능

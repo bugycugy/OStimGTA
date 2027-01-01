@@ -27,7 +27,7 @@
 
 > [!TIP]
 > **想協助開發 OStimGTA 嗎？完全不需要程式設計背景！**  
-> 即使沒有寫程式的經驗，只要擁有 AI 程式碼代理（AI coding agent）訂閱服務（如 **Claude Code**、**Codex**、**Antigravity**、**Cursor** 等），就能貢獻新功能與錯誤修正。只需 Fork 並複製（clone）此儲存庫、開啟你的代理工具，描述想新增的功能或修正的問題即可。本儲存庫已內建代理操作指南（[`CLAUDE.md`](CLAUDE.md)、[`AGENTS.md`](AGENTS.md)）、遊戲引擎內部參考（[`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)）、端對端開發流程技能（`.claude/skills/`），以及透過 `vodka-mcp`（[`.mcp.json`](.mcp.json)）運作的遊戲內自動化測試環境，讓代理能自主完成設計、實作、建置與測試 —— 你只需要將成果提交為 **Pull Request** 即可！  
+> 即使沒有寫程式的經驗，只要擁有 AI 程式碼代理（AI coding agent）訂閱服務（如 **Claude Code**、**Codex**、**Antigravity**、**Cursor** 等），就能貢獻新功能與錯誤修正。只需把此儲存庫連結交給你的代理工具，並描述想新增的功能或修正的問題即可——代理能自行複製儲存庫並開始作業。本儲存庫已內建代理操作指南（[`CLAUDE.md`](CLAUDE.md)、[`AGENTS.md`](AGENTS.md)）、遊戲引擎內部參考（[`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)）、端對端開發流程技能（`.claude/skills/`），以及透過 `vodka-mcp`（[`.mcp.json`](.mcp.json)）運作的遊戲內自動化測試環境，讓代理能自主完成設計、實作、建置與測試 —— 你只需要將成果提交為 **Pull Request** 即可！  
 > **正在尋找可實作的功能靈感？** 歡迎瀏覽互動式 13 種語言 [**功能構想目錄**](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html?lang=zh-TW)（亦提供離線版 [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)）。**核心 PR 將優先採納與場景直接相關的機制**（場景控制、物理/IK、生理表現、服裝/道具、家具/載具、音訊/表情、鏡頭/拍照模式，以及場景 UI/UX）；至於較廣泛的世界、經濟或犯罪系統，在核心外掛中的優先順序較低，更適合透過 [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) 開發成獨立的輔助模組。
 
 ## 功能特色
