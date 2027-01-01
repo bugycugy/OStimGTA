@@ -24,7 +24,9 @@ _research/
 tools/*.bak_*
 tools/pair4d_studio/
 tools/metaped_head/
-tools/vodka_mcp/
+tools/vodka_mcp/shots/
+tools/vodka_mcp/logs/
+tools/vodka_mcp/vdd_state.json
 tools/ocum_testbench/
 install_mod.ps1
 set_redress.ps1

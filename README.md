@@ -24,6 +24,10 @@
 
 ---
 
+> [!TIP]
+> **Want to help develop OStimGTA? No coding skills required!**  
+> Even without programming experience, you can contribute features and fixes with just an AI coding agent subscription (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, etc.). Fork and clone this repository, open your agent, and describe what you want to add or fix. The repo already includes agent instructions ([`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)), engine internals ([`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)), end-to-end workflow skills (`.claude/skills/`), and automated in-game testing via `vodka-mcp` ([`.mcp.json`](.mcp.json)) so the agent can design, implement, build, and test everything on its own — just submit the results as a **Pull Request**!
+
 ## Features
 
 - **1P, 2P & 3P+ Scenes with Universal Pack Importer:** Supports the base OStimNG scene library plus any OStim Standalone animation pack added via GitHub link, Nexus Mods directory, or local `.zip` / `.7z` archive — with transitions, speed tiers, Auto-Mode, pullout/climax, and furniture detection.

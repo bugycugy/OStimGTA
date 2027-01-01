@@ -24,6 +24,10 @@
 
 ---
 
+> [!TIP]
+> **OStimGTA geliştirmesine katkıda bulunmak ister misiniz? Teknik bilgi gerekmez!**  
+> Kodlama deneyiminiz olmasa bile yalnızca bir yapay zekâ kodlama ajanı aboneliğiyle (**Claude Code**, **Codex**, **Antigravity**, **Cursor** vb.) katkıda bulunabilirsiniz. Depoyu fork'layıp klonlayın, ajanınızı açın ve eklemek istediğiniz özelliği ya da düzeltmek istediğiniz hatayı anlatın. Depoda hazır ajan yönergeleri ([`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)), oyun motoru kılavuzu ([`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)), uçtan uca geliştirme yetenekleri (`.claude/skills/`) ve `vodka-mcp` ([`.mcp.json`](.mcp.json)) ile otomatik oyun içi test altyapısı bulunur — ajan değişiklikleri kendi başına tasarlayıp derleyip test eder, size yalnızca sonucu **Pull Request** olarak göndermek kalır!
+
 ## Özellikler
 
 - **1, 2 ve 3+ kişilik sahneler, evrensel paket içe aktarıcı:** OStimNG temel sahne kitaplığını ve GitHub bağlantısı, Nexus Mods klasörü veya yerel arşivle eklenen OStim Standalone paketlerini destekler; geçişler, hız kademeleri, Oto Mod, geri çekme/doruk ve mobilya algılama içerir.

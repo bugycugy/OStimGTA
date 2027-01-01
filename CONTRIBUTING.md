@@ -3,6 +3,9 @@
 Thank you for your interest in contributing to **OStimGTA**!  
 This document explains how to build the project, what kinds of contributions are welcome, and how to submit a Pull Request.
 
+> [!TIP]
+> **AI-Assisted Contributing (No Coding Skills Required):** Even without programming experience, you can contribute using any AI coding agent (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, etc.). Open this repository in your agent and describe the feature or bug fix you want — [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md), [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md), `.claude/skills/`, and `vodka-mcp` ([`.mcp.json`](.mcp.json)) guide the agent through design, implementation, builds, offline tests, and automated in-game QA automatically. Submit the resulting changes as a **Pull Request**.
+
 ---
 
 ## Scope & Content Policy
@@ -19,7 +22,7 @@ Before contributing, please keep these project rules in mind:
 ## What Contributions Are Welcome
 
 - **Bug fixes** in the C++ plugin (`src/`), Linux PengVIn host (`pengvin/`), or Python installer/converter tools (`tools/`).
-- **UI Translations & Localization Fixes** in `src/i18n.h` (UTF-8, covering the 12 supported languages or adding new ones).
+- **UI Translations & Localization Fixes** in `src/i18n.h` (UTF-8, covering the 13 supported languages or adding new ones).
 - **Compatibility improvements** for **ViceHook**, **VISE**, **PengVIn**, and sibling mods (`Kerosene.asi`, `VISF`, etc.).
 - **Documentation improvements** in `README.md` or comments.
 - **Unit tests** in `tests/`.

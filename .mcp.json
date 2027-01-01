@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "vodka-mcp": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "tools/vodka_mcp/vodka_mcp_server.py"
+      ]
+    }
+  }
+}

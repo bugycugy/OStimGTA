@@ -7,7 +7,7 @@ Here is where to find documentation and community support.
 
 ## 1. Check the Documentation First
 
-Most installation, keybind, and upgrade questions are answered in [README.md](README.md) (available in **English** and **Russian**).
+Most installation, keybind, and upgrade questions are answered in [README.md](README.md) (available in **English**, **Russian**, and **Turkish**).
 
 Common quick checks:
 - **Upgrading from v1.5.x:** Use the latest `OStimGTA_Installer.exe` from **GitHub Releases** and click **Install / Update** (your existing packs are preserved).

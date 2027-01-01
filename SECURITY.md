@@ -6,8 +6,8 @@ Security fixes are provided for the latest major release series only:
 
 | Version | Supported |
 | --- | --- |
-| `5.x` (latest) | :white_check_mark: Yes |
-| `< 5.0.0` | :x: No |
+| `6.x` (latest) | :white_check_mark: Yes |
+| `< 6.0.0` | :x: No |
 
 ---
 
