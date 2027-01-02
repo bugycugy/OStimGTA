@@ -211,10 +211,14 @@ static void testSyntheticInjectionAndJsonParser() {
     CHECK((p1.justPressed & kBtnX) != 0, "synthetic X justPressed");
     CHECK(p1.rx > 0.99f, "synthetic RX = +1.0");
 
-    // At t=1200 (1000 + 200ms) -> MUST expire automatically so input never sticks!
+    // At t=1200 (1000 + 200ms) -> MUST expire automatically and emit one neutral release frame
+    // so release-edge gestures fire cleanly even without a physical controller; next tick disconnects.
     GamepadFrame p2 = ctrl.poll(1200, true, kChordLbRb);
     CHECK(!ctrl.isSyntheticActive(), "synthetic auto-expired at t=1200");
-    CHECK(!p2.connected && p2.held == 0 && p2.rx == 0.0f, "expired synthetic returns clean neutral state");
+    CHECK(p2.held == 0 && p2.rx == 0.0f && (p2.justReleased & kBtnX) != 0,
+          "expired synthetic emits one neutral release frame");
+    GamepadFrame p3 = ctrl.poll(1216, true, kChordLbRb);
+    CHECK(!p3.connected && p3.held == 0 && p3.rx == 0.0f, "post-expiry poll returns clean disconnected state");
 
     // Disabled config clears synthetic/connected state cleanly
     ctrl.injectSynthetic(gp, 500, 2000);

@@ -1645,7 +1645,7 @@ public:
 
     bool save(const std::string& path) const {
         if (path.empty()) return false;
-        return save(std::filesystem::u8path(path));
+        return save(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())));
     }
 
     bool contains(const std::string& id) const {

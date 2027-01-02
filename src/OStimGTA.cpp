@@ -1,4 +1,4 @@
-// src/OStimGTA.cpp — OStimGTA.asi (v6.0.1.2) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
+// src/OStimGTA.cpp — OStimGTA.asi (v6.1.0) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
 //
 // Architecture:
 //   - Fiber 1 (scriptMain): Config/Graph/Audio/Alignment loading, OStimThread simulation,
@@ -90,7 +90,7 @@ using namespace ostim;
 // ============================================================================
 //  Module State & Subsystems
 // ============================================================================
-static constexpr const char* kOStimPluginVersion = "6.0.1.2";
+static constexpr const char* kOStimPluginVersion = "6.1.0";
 static HMODULE              g_module = nullptr;
 static std::atomic<bool>    g_stopping{false};
 static std::atomic<bool>    g_instanceOwned{false};
@@ -7204,7 +7204,7 @@ static void scriptMainImpl() {
             for (const auto& ce : g_contacts.entries()) {
                 std::string pPath;
                 if (!ce.portraitFile.empty()) {
-                    pPath = pjoin(portraitsDir, ce.portraitFile);
+                    pPath = pjoin(portraitsDir, ce.portraitFile.c_str());
                 } else {
                     char fname[48];
                     std::snprintf(fname, sizeof(fname), "contact_%u.bc7", ce.id);

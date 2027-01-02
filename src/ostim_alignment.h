@@ -380,13 +380,24 @@ public:
             if (key.find('|') == std::string::npos) continue;
 
             AnchorOffset off{};
-            float a = 0.0f, b = 0.0f, c = 0.0f, d = 0.0f;
-            if (std::sscanf(val.c_str(), "%f,%f,%f,%f", &a, &b, &c, &d) == 4 &&
-                std::isfinite(a + b + c + d)) {
-                off.dx      = a;
-                off.dy      = b;
-                off.dz      = c;
-                off.dRotDeg = d;
+            float vals[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            const char* cur = val.c_str();
+            bool parsedAll = true;
+            for (int k = 0; k < 4; ++k) {
+                char* endp = nullptr;
+                vals[k] = std::strtof(cur, &endp);
+                if (endp == cur || !std::isfinite(vals[k])) { parsedAll = false; break; }
+                while (*endp == ' ' || *endp == '\t') ++endp;
+                if (k < 3) {
+                    if (*endp != ',') { parsedAll = false; break; }
+                    cur = endp + 1;
+                }
+            }
+            if (parsedAll) {
+                off.dx      = vals[0];
+                off.dy      = vals[1];
+                off.dz      = vals[2];
+                off.dRotDeg = vals[3];
                 off = clampOffset(off);
                 if (!off.isZero()) {
                     parsed[normalizeKey(key)] = off;
