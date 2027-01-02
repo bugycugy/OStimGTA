@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-game_ctl.py — Standalone VODKA (GTA VI) automation CLI & Python library.
+game_ctl.py — Standalone GTA VI automation CLI & Python library.
 
-Controls the full game lifecycle (launch vodka.exe, pass title/select screen,
+Controls the full game lifecycle (launch configured host, pass title/select screen,
 wait until in-world, hot-reload or full restart, clean shutdown) AND in-game
-automation via VodkaMCPBridge.asi Named Pipe + Win32 SendInput + screenshots.
+automation via GameMCPBridge.asi Named Pipe + Win32 SendInput + screenshots.
 """
 
 from __future__ import annotations
@@ -32,19 +32,51 @@ import win32gui
 import win32process
 import win32ui
 
-PIPE_NAME = r"\\.\pipe\VodkaMCPBridge"
+PIPE_NAME = r"\\.\pipe\GameMCPBridge"
 SCRIPT_DIR = Path(__file__).resolve().parent
 LOGS_DIR = SCRIPT_DIR / "logs"
 SHOTS_DIR = SCRIPT_DIR / "shots"
 VDD_STATE_PATH = SCRIPT_DIR / "vdd_state.json"
 
+
+def _load_local_dotenv() -> None:
+    env_file = SCRIPT_DIR / ".env"
+    if not env_file.is_file():
+        return
+    try:
+        for raw in env_file.read_text(encoding="utf-8-sig").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if k:
+                os.environ.setdefault(k, v)
+    except Exception:
+        pass
+
+
+_load_local_dotenv()
+
 LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
 APPDATA = Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
-VODKA_DIR = Path(os.environ.get("VODKA_DIR") or (LOCALAPPDATA / "VODKA"))
-VODKA_MODS_DIR = Path(os.environ.get("VODKA_MODS_DIR") or (VODKA_DIR / "mods"))
-LAUNCHER_CFG_PATH = APPDATA / "app.skuza.vodka" / "launcher-config.json"
-LOCK_FILE_PATH = VODKA_DIR / "vodka_mcp_session.lock"
-LOCK_MUTEX_NAME = "Local\\VodkaMcpSessionLockMutex"
+_ENV_RUNNER_EXE = os.environ.get("GTA6_RUNNER_EXE", "").strip()
+RUNNER_EXE_PATH: Path | None = Path(_ENV_RUNNER_EXE) if _ENV_RUNNER_EXE else None
+RUNNER_PROC_NAME: str = (
+    os.environ.get("GTA6_RUNNER_PROC", "").strip()
+    or (RUNNER_EXE_PATH.name if RUNNER_EXE_PATH else "")
+).lower()
+GAME_MODS_DIR = Path(
+    os.environ.get("GTA6_MODS_DIR")
+    or ((RUNNER_EXE_PATH.parent / "mods") if RUNNER_EXE_PATH else (SCRIPT_DIR / "mods"))
+)
+_ENV_LAUNCHER_CFG = os.environ.get("GTA6_LAUNCHER_CFG", "").strip()
+LAUNCHER_CFG_PATH: Path | None = Path(_ENV_LAUNCHER_CFG) if _ENV_LAUNCHER_CFG else None
+_ENV_LAUNCHER_LOG = os.environ.get("GTA6_LAUNCHER_LOG", "").strip()
+LAUNCHER_LOG_PATH: Path | None = Path(_ENV_LAUNCHER_LOG) if _ENV_LAUNCHER_LOG else None
+LOCK_FILE_PATH = LOGS_DIR / "game_mcp_session.lock"
+LOCK_MUTEX_NAME = "Local\\GameMcpSessionLockMutex"
 DEFAULT_LOCK_TTL_S = 180.0
 
 _ACTIVE_OWNER: str | None = None
@@ -218,7 +250,7 @@ def _post_key_to_hwnd(hwnd: int, vk: int, extended: bool, hold_ms: int) -> None:
 
 
 def push_window_to_bottom(hwnd: int) -> None:
-    """Drop vodka.exe behind all other windows without activating it."""
+    """Drop the game process behind all other windows without activating it."""
     try:
         win32gui.SetWindowPos(
             hwnd,
@@ -234,7 +266,7 @@ _HELD_FOCUS_DEPTH = 0
 
 
 def _with_brief_focus(hwnd: int, fn: Any) -> Any:
-    """Temporarily focus vodka.exe for a RawInput op, then immediately release cursor clip and restore user's window + cursor.
+    """Temporarily focus the game process for a RawInput op, then immediately release cursor clip and restore user's window + cursor.
     Reentrant when nested inside an active mouse_hold() so inner key/shot steps keep the held button intact."""
     global _HELD_FOCUS_DEPTH
     if _HELD_FOCUS_DEPTH > 0:
@@ -245,7 +277,7 @@ def _with_brief_focus(hwnd: int, fn: Any) -> Any:
     except Exception:
         orig_cursor = None
     need_restore = bool(prev and prev != hwnd and win32gui.IsWindow(prev))
-    focus_vodka_window(hwnd)
+    focus_game_window(hwnd)
     _HELD_FOCUS_DEPTH += 1
     try:
         return fn()
@@ -279,7 +311,7 @@ def _with_brief_focus(hwnd: int, fn: Any) -> Any:
                 if vdd and vdd.get("bounds"):
                     vx, vy, vw, vh = vdd["bounds"]
                     jumped_to_vdd = (vx <= cur_x < vx + vw) and (vy <= cur_y < vy + vh)
-                # Snap cursor back if VODKA pulled it onto the virtual display or clamped it to the edge (>180px jump)
+                # Snap cursor back if the game pulled it onto the virtual display or clamped it to the edge (>180px jump)
                 if jumped_to_vdd or abs(cur_x - orig_cursor[0]) > 180 or abs(cur_y - orig_cursor[1]) > 180:
                     user32.SetCursorPos(orig_cursor[0], orig_cursor[1])
         except Exception:
@@ -289,9 +321,9 @@ def _with_brief_focus(hwnd: int, fn: Any) -> Any:
 def send_key(combo: str, hold_ms: int = 60, repeat: int = 1, gap_ms: int = 80, focus: bool = False, restore_focus: bool = True) -> dict[str, Any]:
     parts = [p.strip() for p in combo.split("+") if p.strip()]
     resolved = [_resolve_vk(p) for p in parts]
-    hwnd = find_vodka_window()
+    hwnd = find_game_window()
     if not hwnd:
-        return {"ok": False, "error": "vodka.exe window not found"}
+        return {"ok": False, "error": "game window not found"}
 
     if not focus:
         # 1. Preferred: zero-focus in-process ViceHook KeyboardHandler dispatch via Named Pipe
@@ -348,14 +380,14 @@ def send_key(combo: str, hold_ms: int = 60, repeat: int = 1, gap_ms: int = 80, f
         _with_brief_focus(hwnd, _do_send)
         mode = "brief_focus_sendinput"
     else:
-        focus_vodka_window(hwnd)
+        focus_game_window(hwnd)
         _do_send()
         mode = "foreground_sendinput"
     return {"ok": True, "key": combo, "hold_ms": hold_ms, "repeat": repeat, "mode": mode}
 
 
 def hold_key_async(key: str, duration_ms: int = 400, wait: bool = False) -> dict[str, Any]:
-    """Hold a key asynchronously via VodkaMCPBridge NtUserGetAsyncKeyState hook (ZERO focus steal).
+    """Hold a key asynchronously via GameMCPBridge NtUserGetAsyncKeyState hook (ZERO focus steal).
     Ideal for continuous FreeCam WASD/QE/Arrow motion & modifiers (shift/alt) while capturing frames!
     Pass key='clear' to release all synthetic holds immediately."""
     k = key.strip().lower()
@@ -370,11 +402,11 @@ def hold_key_async(key: str, duration_ms: int = 400, wait: bool = False) -> dict
 
 
 def send_click(x: float, y: float, button: str = "left", normalized: bool = False, focus: bool = True) -> dict[str, Any]:
-    hwnd = find_vodka_window()
+    hwnd = find_game_window()
     if not hwnd:
-        return {"ok": False, "error": "vodka.exe window not found"}
+        return {"ok": False, "error": "game window not found"}
     if focus:
-        focus_vodka_window(hwnd)
+        focus_game_window(hwnd)
     left, top, right, bottom = get_client_screen_rect(hwnd)
     w = max(1, right - left)
     h = max(1, bottom - top)
@@ -405,9 +437,9 @@ def mouse_hold(
     """Hold a mouse button (e.g. 'right' for GTA VI RMB/LT NPC interactive focus) via SendInput inside
     a reentrant _with_brief_focus block. Executes optional nested scenario `during` steps (sleep, shot,
     key, logs, etc.) while held, and ALWAYS sends the button-up event in finally."""
-    hwnd = find_vodka_window()
+    hwnd = find_game_window()
     if not hwnd:
-        return {"ok": False, "error": "vodka.exe window not found"}
+        return {"ok": False, "error": "game window not found"}
     btn = str(button).strip().lower()
     down = MOUSEEVENTF_RIGHTDOWN if btn in ("right", "rmb", "mouse2") else MOUSEEVENTF_LEFTDOWN
     up = MOUSEEVENTF_RIGHTUP if btn in ("right", "rmb", "mouse2") else MOUSEEVENTF_LEFTUP
@@ -447,12 +479,31 @@ def mouse_hold(
 #  Process & Window Management
 # =============================================================================
 
-def get_vodka_procs() -> list[psutil.Process]:
+def _resolve_target_proc_name() -> str:
+    if RUNNER_PROC_NAME:
+        return RUNNER_PROC_NAME
+    if LAUNCHER_CFG_PATH and LAUNCHER_CFG_PATH.is_file():
+        try:
+            cfg = json.loads(LAUNCHER_CFG_PATH.read_text(encoding="utf-8"))
+            paths_cfg = cfg.get("paths", {}) or {}
+            cfg_key = os.environ.get("GTA6_RUNNER_EXE_CFG_KEY", "runnerExe")
+            exe_val = paths_cfg.get(cfg_key)
+            if exe_val:
+                return Path(exe_val).name.lower()
+        except Exception:
+            pass
+    return ""
+
+
+def get_game_procs() -> list[psutil.Process]:
+    target = _resolve_target_proc_name()
+    if not target:
+        return []
     procs = []
     for p in psutil.process_iter(["pid", "name"]):
         try:
             name = (p.info.get("name") or "").lower()
-            if name == "vodka.exe":
+            if name == target:
                 procs.append(p)
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
@@ -460,17 +511,20 @@ def get_vodka_procs() -> list[psutil.Process]:
 
 
 _NON_GAME_WINDOW_CLASSES = frozenset({
-    "larp-backdrop",
     "vicehookoverlay",
     "gta6voiceosd",
     "gta6voicepanel",
     "ime",
     "msctfime ui",
+} | {
+    c.strip().lower()
+    for c in os.environ.get("GTA6_BACKDROP_CLASSES", "").split(",")
+    if c.strip()
 })
 
 
-def find_vodka_window() -> int | None:
-    pids = {p.pid for p in get_vodka_procs()}
+def find_game_window() -> int | None:
+    pids = {p.pid for p in get_game_procs()}
     if not pids:
         return None
     matches: list[tuple[int, int, int]] = []
@@ -481,7 +535,7 @@ def find_vodka_window() -> int | None:
         _, pid = win32process.GetWindowThreadProcessId(hwnd)
         if pid in pids:
             cls = (win32gui.GetClassName(hwnd) or "").lower()
-            if cls in _NON_GAME_WINDOW_CLASSES:
+            if cls in _NON_GAME_WINDOW_CLASSES or cls.endswith("-backdrop"):
                 return True
             rect = win32gui.GetWindowRect(hwnd)
             area = max(0, rect[2] - rect[0]) * max(0, rect[3] - rect[1])
@@ -498,7 +552,7 @@ def find_vodka_window() -> int | None:
 
 
 def find_vicehook_overlay_window() -> int | None:
-    pids = {p.pid for p in get_vodka_procs()}
+    pids = {p.pid for p in get_game_procs()}
     if not pids:
         return None
     found: list[int] = []
@@ -526,8 +580,8 @@ def get_client_screen_rect(hwnd: int) -> tuple[int, int, int, int]:
     return (tl[0], tl[1], br[0], br[1])
 
 
-def focus_vodka_window(hwnd: int | None = None) -> bool:
-    hwnd = hwnd or find_vodka_window()
+def focus_game_window(hwnd: int | None = None) -> bool:
+    hwnd = hwnd or find_game_window()
     if not hwnd:
         return False
     try:
@@ -554,7 +608,7 @@ def focus_vodka_window(hwnd: int | None = None) -> bool:
 
 
 # =============================================================================
-#  Named Pipe IPC to VodkaMCPBridge.asi
+#  Named Pipe IPC to GameMCPBridge.asi
 # =============================================================================
 
 GENERIC_READ = 0x80000000
@@ -582,7 +636,7 @@ kernel32.WaitNamedPipeW.restype = wintypes.BOOL
 
 
 def pipe_command(cmd: str, timeout_ms: int = 3000) -> dict[str, Any]:
-    """Send a single line command to \\\\.\\pipe\\VodkaMCPBridge and parse JSON reply."""
+    """Send a single line command to \\\\.\\pipe\\GameMCPBridge and parse JSON reply."""
     deadline = time.monotonic() + timeout_ms / 1000.0
     h = INVALID_HANDLE_VALUE
     while time.monotonic() < deadline:
@@ -604,7 +658,7 @@ def pipe_command(cmd: str, timeout_ms: int = 3000) -> dict[str, Any]:
             time.sleep(0.08)
 
     if h is None or h == INVALID_HANDLE_VALUE:
-        return {"ok": False, "error": "VodkaMCPBridge pipe unavailable (game/ViceHook not loaded yet)"}
+        return {"ok": False, "error": "GameMCPBridge pipe unavailable (game/ViceHook not loaded yet)"}
 
     try:
         payload = (cmd.strip() + "\n").encode("utf-8")
@@ -625,7 +679,7 @@ def pipe_command(cmd: str, timeout_ms: int = 3000) -> dict[str, Any]:
                 break
         raw = b"".join(chunks).decode("utf-8", errors="replace").strip()
         if not raw:
-            return {"ok": False, "error": "empty response from VodkaMCPBridge"}
+            return {"ok": False, "error": "empty response from GameMCPBridge"}
         return json.loads(raw)
     except Exception as exc:
         return {"ok": False, "error": f"pipe exception: {exc}"}
@@ -723,19 +777,20 @@ def is_window_on_virtual_display(hwnd: int) -> bool:
 
 
 # =============================================================================
-#  VODKA Launch / Stop / Reload / Deploy
+#  Game Launch / Stop / Reload / Deploy
 # =============================================================================
 
-def load_vodka_launch_spec(virtual_display_info: dict[str, Any] | None = None) -> tuple[list[str], dict[str, str], Path]:
-    """Read launcher-config.json (with env overrides) and build vodka.exe args + env."""
-    env_vodka_exe = os.environ.get("VODKA_EXE")
-    env_game_dir = os.environ.get("GTA6_GAME_DIR")
-    vodka_exe = Path(env_vodka_exe) if env_vodka_exe else (VODKA_DIR / "vodka.exe")
+def load_game_launch_spec(virtual_display_info: dict[str, Any] | None = None) -> tuple[list[str], dict[str, str], Path]:
+    """Read local env / optional launcher-config.json and build runner args + env."""
+    env_runner_exe = os.environ.get("GTA6_RUNNER_EXE", "").strip()
+    env_game_dir = os.environ.get("GTA6_GAME_DIR", "").strip()
+    runner_exe: Path | None = Path(env_runner_exe) if env_runner_exe else None
     game_dir: Path | None = Path(env_game_dir) if env_game_dir else None
     launch_cfg: dict[str, Any] = {}
     paths_cfg: dict[str, Any] = {}
+    cfg_exe_key = os.environ.get("GTA6_RUNNER_EXE_CFG_KEY", "runnerExe")
 
-    if LAUNCHER_CFG_PATH.is_file():
+    if LAUNCHER_CFG_PATH and LAUNCHER_CFG_PATH.is_file():
         try:
             cfg = json.loads(LAUNCHER_CFG_PATH.read_text(encoding="utf-8"))
             paths_cfg = cfg.get("paths", {}) or {}
@@ -746,83 +801,86 @@ def load_vodka_launch_spec(virtual_display_info: dict[str, Any] | None = None) -
                 prof_launch = (profiles[active_prof] or {}).get("launch", {})
                 if isinstance(prof_launch, dict):
                     launch_cfg.update(prof_launch)
-            if not env_vodka_exe and paths_cfg.get("larpExe"):
-                vodka_exe = Path(paths_cfg["larpExe"])
-            if not env_game_dir and paths_cfg.get("gameDir"):
+            if runner_exe is None and paths_cfg.get(cfg_exe_key):
+                runner_exe = Path(paths_cfg[cfg_exe_key])
+            if game_dir is None and paths_cfg.get("gameDir"):
                 game_dir = Path(paths_cfg["gameDir"])
         except Exception:
             pass
 
-    if not vodka_exe.is_file():
+    if runner_exe is None or not runner_exe.is_file():
         raise FileNotFoundError(
-            f"vodka.exe not found at '{vodka_exe}'. Configure VODKA Launcher "
-            f"({LAUNCHER_CFG_PATH}) or set VODKA_EXE / VODKA_DIR."
+            f"Game runner executable not found ('{runner_exe}'). "
+            "Set GTA6_RUNNER_EXE in environment or tools/game_mcp/.env."
         )
     if game_dir is None or not game_dir.is_dir():
         raise FileNotFoundError(
-            "GTA VI game directory not found. Launch VODKA Launcher once so "
-            f"{LAUNCHER_CFG_PATH} records paths.gameDir, or set GTA6_GAME_DIR."
+            "GTA VI game directory not found. Set GTA6_GAME_DIR in environment or tools/game_mcp/.env."
         )
 
-    game_exe = game_dir / "game_scarlett_master.exe"
-    if not game_exe.is_file():
-        exes = list(game_dir.glob("*.exe")) if game_dir.is_dir() else []
-        if exes:
-            game_exe = exes[0]
-    if not game_exe.is_file():
+    env_game_exe = os.environ.get("GTA6_GAME_EXE", "").strip()
+    game_exe: Path | None = (game_dir / env_game_exe) if env_game_exe else None
+    if game_exe is None or not game_exe.is_file():
+        exes = sorted(game_dir.glob("*.exe")) if game_dir.is_dir() else []
+        game_exe = exes[0] if exes else None
+    if game_exe is None or not game_exe.is_file():
         raise FileNotFoundError(
-            f"No game executable found in '{game_dir}'. Check paths.gameDir or GTA6_GAME_DIR."
+            f"No game executable found in '{game_dir}'. Check GTA6_GAME_DIR / GTA6_GAME_EXE."
         )
 
-    console = str(launch_cfg.get("console") or "series-x")
-    args = [str(vodka_exe), "run", str(game_exe), "--execute", "--console", console]
+    console = str(launch_cfg.get("console") or os.environ.get("GTA6_CONSOLE_PROFILE", "")).strip()
+    args = [str(runner_exe), "run", str(game_exe), "--execute"]
+    if console:
+        args += ["--console", console]
     if launch_cfg.get("streamBudget"):
         args += ["--stream-budget", str(launch_cfg["streamBudget"])]
     if launch_cfg.get("cardBudget"):
         args += ["--card-budget", str(launch_cfg["cardBudget"])]
 
     env = os.environ.copy()
-    cwd = vodka_exe.parent
-    for sub, var in [("dlss", "LARP_DLSS_PATH"), ("streamline", "LARP_STREAMLINE_DIR"), ("fsr", "LARP_FSR_PATH")]:
-        p = cwd / sub
-        if p.is_dir():
-            env[var] = str(p)
-
-    if paths_cfg.get("dataDir"):
-        env["LARP_DATA_DIR"] = str(paths_cfg["dataDir"])
-    if paths_cfg.get("cacheDir"):
-        env["LARP_CACHE_DIR"] = str(paths_cfg["cacheDir"])
-    if launch_cfg.get("resolution"):
-        env["LARP_RESOLUTION"] = str(launch_cfg["resolution"])
-    if launch_cfg.get("skipIntro") is not None:
-        env["LARP_SKIP_INTRO"] = "1" if launch_cfg["skipIntro"] else "0"
-    if launch_cfg.get("rainFix") is not None:
-        env["LARP_RAIN_FIX"] = "1" if launch_cfg["rainFix"] else "0"
-    if launch_cfg.get("ultrawide") is not None:
-        env["LARP_ULTRAWIDE"] = "1" if launch_cfg["ultrawide"] else "0"
-    # Automated test runs disable tearing & window memory so brief input never triggers
-    # DirectFlip/G-Sync black blinks or overwrites the user's saved window placement.
-    env["LARP_ALLOW_TEARING"] = "0"
-    env["LARP_WINDOW_MEMORY"] = "0"
-    if virtual_display_info and virtual_display_info.get("ok") and virtual_display_info.get("display"):
-        env["LARP_DISPLAY"] = str(virtual_display_info["display"])
-        bounds = virtual_display_info.get("bounds") or [0, 0, 1920, 1080]
-        env["LARP_RESOLUTION"] = f"{int(bounds[2])}x{int(bounds[3])}"
-        env["LARP_ULTRAWIDE"] = "0"
-    if launch_cfg.get("vsync") is not None:
-        env["LARP_VSYNC"] = "1" if launch_cfg["vsync"] else "0"
-    if launch_cfg.get("asyncCompute") is not None:
-        env["LARP_ASYNC_COMPUTE"] = "1" if launch_cfg["asyncCompute"] else "0"
-    if launch_cfg.get("subrenderWorkers"):
-        env["LARP_SUBRENDER_WORKERS"] = str(launch_cfg["subrenderWorkers"])
-    if launch_cfg.get("rt"):
-        env["LARP_RT"] = str(launch_cfg["rt"])
-    if launch_cfg.get("ultimateEdition") is not None:
-        env["LARP_ULTIMATE_EDITION"] = "1" if launch_cfg["ultimateEdition"] else "0"
-    if launch_cfg.get("viceCityPack") is not None:
-        env["LARP_VICE_CITY_PACK"] = "1" if launch_cfg["viceCityPack"] else "0"
-    if launch_cfg.get("noLetterbox") is not None:
-        env["LARP_NO_LETTERBOX"] = "1" if launch_cfg["noLetterbox"] else "0"
+    cwd = runner_exe.parent
+    prefix = os.environ.get("GTA6_RUNNER_ENV_PREFIX", "").strip()
+    if prefix:
+        p_ = prefix.rstrip("_") + "_"
+        for sub, suffix in [("dlss", "DLSS_PATH"), ("streamline", "STREAMLINE_DIR"), ("fsr", "FSR_PATH")]:
+            d = cwd / sub
+            if d.is_dir():
+                env[p_ + suffix] = str(d)
+        if paths_cfg.get("dataDir"):
+            env[p_ + "DATA_DIR"] = str(paths_cfg["dataDir"])
+        if paths_cfg.get("cacheDir"):
+            env[p_ + "CACHE_DIR"] = str(paths_cfg["cacheDir"])
+        if launch_cfg.get("resolution"):
+            env[p_ + "RESOLUTION"] = str(launch_cfg["resolution"])
+        if launch_cfg.get("skipIntro") is not None:
+            env[p_ + "SKIP_INTRO"] = "1" if launch_cfg["skipIntro"] else "0"
+        if launch_cfg.get("rainFix") is not None:
+            env[p_ + "RAIN_FIX"] = "1" if launch_cfg["rainFix"] else "0"
+        if launch_cfg.get("ultrawide") is not None:
+            env[p_ + "ULTRAWIDE"] = "1" if launch_cfg["ultrawide"] else "0"
+        # Automated test runs disable tearing & window memory so brief input never triggers
+        # DirectFlip/G-Sync black blinks or overwrites the user's saved window placement.
+        env[p_ + "ALLOW_TEARING"] = "0"
+        env[p_ + "WINDOW_MEMORY"] = "0"
+        if virtual_display_info and virtual_display_info.get("ok") and virtual_display_info.get("display"):
+            env[p_ + "DISPLAY"] = str(virtual_display_info["display"])
+            bounds = virtual_display_info.get("bounds") or [0, 0, 1920, 1080]
+            env[p_ + "RESOLUTION"] = f"{int(bounds[2])}x{int(bounds[3])}"
+            env[p_ + "ULTRAWIDE"] = "0"
+        if launch_cfg.get("vsync") is not None:
+            env[p_ + "VSYNC"] = "1" if launch_cfg["vsync"] else "0"
+        if launch_cfg.get("asyncCompute") is not None:
+            env[p_ + "ASYNC_COMPUTE"] = "1" if launch_cfg["asyncCompute"] else "0"
+        if launch_cfg.get("subrenderWorkers"):
+            env[p_ + "SUBRENDER_WORKERS"] = str(launch_cfg["subrenderWorkers"])
+        if launch_cfg.get("rt"):
+            env[p_ + "RT"] = str(launch_cfg["rt"])
+        if launch_cfg.get("ultimateEdition") is not None:
+            env[p_ + "ULTIMATE_EDITION"] = "1" if launch_cfg["ultimateEdition"] else "0"
+        if launch_cfg.get("viceCityPack") is not None:
+            env[p_ + "VICE_CITY_PACK"] = "1" if launch_cfg["viceCityPack"] else "0"
+        if launch_cfg.get("noLetterbox") is not None:
+            env[p_ + "NO_LETTERBOX"] = "1" if launch_cfg["noLetterbox"] else "0"
 
     return args, env, cwd
 
@@ -840,7 +898,7 @@ def set_lock_context(owner: str | None = None, wait_lock_s: float = 0.0, reason:
 
 
 def resolve_lock_owner(explicit_owner: str | None = None) -> str | None:
-    cand = explicit_owner or _ACTIVE_OWNER or os.environ.get("VODKA_LOCK_OWNER")
+    cand = explicit_owner or _ACTIVE_OWNER or os.environ.get("GAME_LOCK_OWNER")
     if cand and str(cand).strip():
         return str(cand).strip()
     return None
@@ -913,16 +971,16 @@ def _locked_error(info: dict[str, Any], now: float) -> dict[str, Any]:
     hb = float(info.get("last_heartbeat", acq))
     return {
         "ok": False,
-        "error": "VODKA_LOCKED",
+        "error": "GAME_LOCKED",
         "locked_by": info.get("owner"),
         "reason": info.get("reason", ""),
         "holder_pid": info.get("holder_pid"),
-        "vodka_pid": info.get("vodka_pid"),
+        "game_pid": info.get("game_pid"),
         "age_s": round(max(0.0, now - acq), 1),
         "idle_s": round(max(0.0, now - hb), 1),
         "expires_in_s": round(max(0.0, ttl_s - (now - hb)), 1),
         "hint": (
-            "Another QA agent/session currently owns VODKA. Wait in queue using "
+            "Another QA agent/session currently owns the game session. Wait in queue using "
             "'--wait-lock 300' (or 'lock-acquire --owner <id> --wait 300'), or if the "
             "previous owner was manually killed, run 'lock-release --force'."
         ),
@@ -930,8 +988,8 @@ def _locked_error(info: dict[str, Any], now: float) -> dict[str, Any]:
 
 
 def lock_status() -> dict[str, Any]:
-    procs = get_vodka_procs()
-    vodka_pids = [p.pid for p in procs]
+    procs = get_game_procs()
+    game_pids = [p.pid for p in procs]
     now = time.time()
     with _with_lock_mutex():
         info = _read_lock_unlocked()
@@ -944,8 +1002,8 @@ def lock_status() -> dict[str, Any]:
             "ok": True,
             "locked": False,
             "lock": None,
-            "vodka_running": bool(vodka_pids),
-            "vodka_pids": vodka_pids,
+            "game_running": bool(game_pids),
+            "game_pids": game_pids,
         }
     ttl_s = float(info.get("ttl_s", DEFAULT_LOCK_TTL_S))
     hb = float(info.get("last_heartbeat", info.get("acquired_at", now)))
@@ -955,8 +1013,8 @@ def lock_status() -> dict[str, Any]:
         "lock": info,
         "idle_s": round(max(0.0, now - hb), 1),
         "expires_in_s": round(max(0.0, ttl_s - (now - hb)), 1),
-        "vodka_running": bool(vodka_pids),
-        "vodka_pids": vodka_pids,
+        "game_running": bool(game_pids),
+        "game_pids": game_pids,
     }
 
 
@@ -983,13 +1041,13 @@ def lock_acquire(
                 else:
                     return _locked_error(info, now)
             else:
-                procs = get_vodka_procs()
+                procs = get_game_procs()
                 same_owner = bool(active and info and info.get("owner") == owner)
                 new_info = {
                     "owner": owner,
                     "holder_pid": os.getpid(),
                     "pid_bound": bool(pid_bound) if not same_owner else bool(info.get("pid_bound", pid_bound)),
-                    "vodka_pid": procs[0].pid if procs else None,
+                    "game_pid": procs[0].pid if procs else None,
                     "acquired_at": info.get("acquired_at", now) if same_owner and info else now,
                     "last_heartbeat": now,
                     "ttl_s": float(ttl_s),
@@ -1022,7 +1080,7 @@ def lock_release(owner: str | None = None, force: bool = False) -> dict[str, Any
         if not force and eff_owner != info.get("owner"):
             return {
                 "ok": False,
-                "error": "VODKA_LOCK_NOT_OWNER",
+                "error": "GAME_LOCK_NOT_OWNER",
                 "locked_by": info.get("owner"),
                 "requested_by": eff_owner,
             }
@@ -1035,13 +1093,13 @@ def lock_release(owner: str | None = None, force: bool = False) -> dict[str, Any
 
 def lock_heartbeat(owner: str) -> None:
     now = time.time()
-    procs = get_vodka_procs()
+    procs = get_game_procs()
     with _with_lock_mutex(timeout_ms=2000):
         info = _read_lock_unlocked()
         if info and info.get("owner") == owner:
             info["last_heartbeat"] = now
             if procs:
-                info["vodka_pid"] = procs[0].pid
+                info["game_pid"] = procs[0].pid
             _write_lock_unlocked(info)
 
 
@@ -1082,7 +1140,7 @@ def ensure_lock_access(
     pid_bound: bool = False,
 ) -> tuple[dict[str, Any] | None, str | None, bool]:
     """
-    Verify caller is allowed to mutate VODKA.
+    Verify caller is allowed to mutate the game session.
     Returns (error_dict_or_None, effective_owner, auto_acquired_by_this_call).
     """
     eff_owner = resolve_lock_owner(owner)
@@ -1109,9 +1167,9 @@ def ensure_lock_access(
                 else:
                     if active and info and info.get("owner") == eff_owner:
                         info["last_heartbeat"] = now
-                        procs = get_vodka_procs()
+                        procs = get_game_procs()
                         if procs:
-                            info["vodka_pid"] = procs[0].pid
+                            info["game_pid"] = procs[0].pid
                         _write_lock_unlocked(info)
                     return None, eff_owner, False
             time.sleep(1.5)
@@ -1133,12 +1191,12 @@ def ensure_lock_access(
                     _remove_lock_unlocked()
                 if auto_acquire:
                     gen_owner = f"{'run' if pid_bound else 'cli'}-{os.getpid()}"
-                    procs = get_vodka_procs()
+                    procs = get_game_procs()
                     new_info = {
                         "owner": gen_owner,
                         "holder_pid": os.getpid(),
                         "pid_bound": bool(pid_bound),
-                        "vodka_pid": procs[0].pid if procs else None,
+                        "game_pid": procs[0].pid if procs else None,
                         "acquired_at": now,
                         "last_heartbeat": now,
                         "ttl_s": DEFAULT_LOCK_TTL_S,
@@ -1171,7 +1229,7 @@ def _start_game_impl(timeout_s: int = 180, auto_enter: bool = True, wait_ingame:
     vdd_info: dict[str, Any] | None = None
 
     # Check if already running and in-game
-    existing = get_vodka_procs()
+    existing = get_game_procs()
     if existing:
         st = pipe_command("STATUS", timeout_ms=1000)
         if st.get("ok") and (not wait_ingame or st.get("ingame")):
@@ -1187,24 +1245,24 @@ def _start_game_impl(timeout_s: int = 180, auto_enter: bool = True, wait_ingame:
     else:
         if virtual_display:
             vdd_info = ensure_virtual_display()
-        # Ensure VodkaMCPBridge.asi is deployed if built locally
-        local_bridge = SCRIPT_DIR / "VodkaMCPBridge.asi"
-        dst_bridge = VODKA_MODS_DIR / "VodkaMCPBridge.asi"
+        # Ensure GameMCPBridge.asi is deployed if built locally
+        local_bridge = SCRIPT_DIR / "GameMCPBridge.asi"
+        dst_bridge = GAME_MODS_DIR / "GameMCPBridge.asi"
         if local_bridge.is_file() and (
             not dst_bridge.is_file() or local_bridge.stat().st_mtime > dst_bridge.stat().st_mtime
         ):
             try:
-                VODKA_MODS_DIR.mkdir(parents=True, exist_ok=True)
+                GAME_MODS_DIR.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(local_bridge, dst_bridge)
             except Exception:
                 pass
 
         try:
-            args, env, cwd = load_vodka_launch_spec(vdd_info)
+            args, env, cwd = load_game_launch_spec(vdd_info)
         except FileNotFoundError as exc:
             return {"ok": False, "error": str(exc)}
         LOGS_DIR.mkdir(parents=True, exist_ok=True)
-        log_path = LOGS_DIR / "vodka_last.log"
+        log_path = LOGS_DIR / "game_last.log"
         log_f = open(log_path, "wb")
         CREATE_NEW_PROCESS_GROUP = 0x00000200
         DETACHED_PROCESS = 0x00000008
@@ -1247,18 +1305,18 @@ def _start_game_impl(timeout_s: int = 180, auto_enter: bool = True, wait_ingame:
     last_status: dict[str, Any] = {}
 
     while time.monotonic() < deadline:
-        if not get_vodka_procs():
+        if not get_game_procs():
             return {
                 "ok": False,
-                "error": "vodka.exe exited unexpectedly during startup (check logs/vodka_last.log)",
+                "error": "the game process exited unexpectedly during startup (check logs/game_last.log)",
                 "elapsed_s": round(time.monotonic() - t0, 2),
             }
 
-        hwnd = find_vodka_window()
+        hwnd = find_game_window()
         now = time.monotonic()
         if hwnd and win_seen_at is None:
             win_seen_at = now
-            # Only intervene if vodka.exe actually stole foreground or pulled the cursor onto the virtual display.
+            # Only intervene if the game process actually stole foreground or pulled the cursor onto the virtual display.
             try:
                 user32.ClipCursor(None)
             except Exception:
@@ -1307,7 +1365,7 @@ def _start_game_impl(timeout_s: int = 180, auto_enter: bool = True, wait_ingame:
 
         # Once the game window has been visible for >= 18s (title/account picker is up),
         # send AT MOST 2 brief Enter taps (at +18s and +44s if still not in-game).
-        # All in-game keys afterwards go through VodkaMCPBridge pipe with ZERO focus steal.
+        # All in-game keys afterwards go through GameMCPBridge pipe with ZERO focus steal.
         if auto_enter and hwnd and win_seen_at is not None and enter_count < 2:
             since_win = now - win_seen_at
             due = (enter_count == 0 and since_win >= 18.0) or (
@@ -1335,16 +1393,16 @@ def stop_game(force_after_s: float = 5.0, keep_vdd: bool = False, release_lock: 
     err, lock_owner, _ = ensure_lock_access(auto_acquire=False)
     if err:
         return err
-    procs = get_vodka_procs()
+    procs = get_game_procs()
     if not procs:
         if not keep_vdd:
             stop_virtual_display()
         if release_lock and _IN_SCENARIO_DEPTH == 0 and lock_owner:
             lock_release(owner=lock_owner)
-        return {"ok": True, "stopped_pids": [], "note": "vodka.exe was not running"}
+        return {"ok": True, "stopped_pids": [], "note": "the game process was not running"}
 
     pids = [p.pid for p in procs]
-    hwnd = find_vodka_window()
+    hwnd = find_game_window()
     if hwnd:
         try:
             win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
@@ -1352,10 +1410,10 @@ def stop_game(force_after_s: float = 5.0, keep_vdd: bool = False, release_lock: 
             pass
 
     deadline = time.monotonic() + force_after_s
-    while time.monotonic() < deadline and get_vodka_procs():
+    while time.monotonic() < deadline and get_game_procs():
         time.sleep(0.25)
 
-    for p in get_vodka_procs():
+    for p in get_game_procs():
         try:
             p.kill()
         except Exception:
@@ -1363,21 +1421,21 @@ def stop_game(force_after_s: float = 5.0, keep_vdd: bool = False, release_lock: 
 
     # Wait briefly until processes are completely gone so .asi files are unlocked
     wait_end = time.monotonic() + 5.0
-    while time.monotonic() < wait_end and get_vodka_procs():
+    while time.monotonic() < wait_end and get_game_procs():
         time.sleep(0.2)
 
     if not keep_vdd:
         stop_virtual_display()
 
-    still = [p.pid for p in get_vodka_procs()]
+    still = [p.pid for p in get_game_procs()]
     if release_lock and _IN_SCENARIO_DEPTH == 0 and lock_owner:
         lock_release(owner=lock_owner)
     return {"ok": len(still) == 0, "stopped_pids": pids, "remaining_pids": still}
 
 
 def reload_plugins(wait_s: float = 12.0) -> dict[str, Any]:
-    if not get_vodka_procs():
-        return {"ok": False, "error": "vodka.exe is not running"}
+    if not get_game_procs():
+        return {"ok": False, "error": "the game process is not running"}
 
     method = "pipe"
     res = pipe_command("RELOAD", timeout_ms=1500)
@@ -1406,8 +1464,8 @@ def deploy_mod(src_asi: str, mode: str = "hot", start_after: bool = True) -> dic
     src = Path(src_asi).resolve()
     if not src.is_file():
         return {"ok": False, "error": f"file not found: {src}"}
-    dst = VODKA_MODS_DIR / src.name
-    running = bool(get_vodka_procs())
+    dst = GAME_MODS_DIR / src.name
+    running = bool(get_game_procs())
 
     if mode == "hot" and running:
         try:
@@ -1420,7 +1478,7 @@ def deploy_mod(src_asi: str, mode: str = "hot", start_after: bool = True) -> dic
             return {"ok": rel.get("ok", False), "mode": "hot", "dst": str(dst), "reload": rel}
 
     stop_res = stop_game(release_lock=not start_after) if running else {"ok": True, "stopped_pids": []}
-    VODKA_MODS_DIR.mkdir(parents=True, exist_ok=True)
+    GAME_MODS_DIR.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dst)
     out: dict[str, Any] = {"ok": True, "mode": "restart", "dst": str(dst), "stop": stop_res}
     if start_after:
@@ -1535,8 +1593,8 @@ def _capture_window_wgc_bgra(hwnd: int) -> Image.Image | None:
 def _composite_vicehook_overlay(base_img: Image.Image, client_size: tuple[int, int] | None = None) -> tuple[Image.Image, bool]:
     """Composite ViceHook 2D overlay onto base_img with ZERO focus steal.
     1. Fast path: live visible ViceHookOverlay window captured via WGC.
-    2. Background/unfocused fallback: VodkaMCPBridge OVERLAY_SHOT (triggers ViceHook's native
-       offscreen ViceOverlay.png capture even when vodka.exe is unfocused on the Parsec VDD)."""
+    2. Background/unfocused fallback: GameMCPBridge OVERLAY_SHOT (triggers ViceHook's native
+       offscreen ViceOverlay.png capture even when the game process is unfocused on the Parsec VDD)."""
     ov_hwnd = find_vicehook_overlay_window()
     if ov_hwnd:
         ov = _capture_window_wgc_bgra(ov_hwnd)
@@ -1548,7 +1606,7 @@ def _composite_vicehook_overlay(base_img: Image.Image, client_size: tuple[int, i
                 merged = Image.alpha_composite(base_img.convert("RGBA"), ov)
                 return merged.convert("RGB"), True
 
-    # Fallback: zero-focus offscreen ViceOverlay.png capture via VodkaMCPBridge OVERLAY_SHOT
+    # Fallback: zero-focus offscreen ViceOverlay.png capture via GameMCPBridge OVERLAY_SHOT
     res = pipe_command("OVERLAY_SHOT", timeout_ms=2500)
     if res.get("ok") and res.get("saved") and res.get("path"):
         png_path = Path(res["path"])
@@ -1584,14 +1642,14 @@ def _is_nearly_black(img: Image.Image) -> bool:
 
 
 def take_screenshot(name: str | None = None, max_width: int = 1280, quality: int = 85, focus: bool = False, overlay: bool = True) -> dict[str, Any]:
-    hwnd = find_vodka_window()
+    hwnd = find_game_window()
     if not hwnd:
-        return {"ok": False, "error": "vodka.exe window not found"}
+        return {"ok": False, "error": "game window not found"}
 
     capture_mode = "virtual_display_imagegrab"
     img: Image.Image | None = None
 
-    # 0. Best case: vodka.exe is on the Parsec virtual display — it is completely uncovered,
+    # 0. Best case: the game process is on the Parsec virtual display — it is completely uncovered,
     #    so ImageGrab captures the 3D D3D12 game with ZERO focus steal, and when overlay=True
     #    we also composite ViceHookOverlay (WS_EX_LAYERED) via zero-focus WGC/OVERLAY_SHOT.
     if is_window_on_virtual_display(hwnd):
@@ -1635,7 +1693,7 @@ def take_screenshot(name: str | None = None, max_width: int = 1280, quality: int
                 "error": "background screenshot capture failed (WGC/PrintWindow returned black); refusing to steal focus when focus=False",
             }
         capture_mode = "foreground_imagegrab"
-        focus_vodka_window(hwnd)
+        focus_game_window(hwnd)
         time.sleep(0.28)  # allow D3D12/Streamline + ViceHook overlay to present
         bbox = get_client_screen_rect(hwnd)
         if bbox[2] - bbox[0] < 10 or bbox[3] - bbox[1] < 10:
@@ -1673,12 +1731,14 @@ def take_screenshot(name: str | None = None, max_width: int = 1280, quality: int
 
 
 def read_logs(which: str = "vicehook", lines: int = 40, grep: str = "") -> dict[str, Any]:
-    if which == "vodka":
-        p = LOGS_DIR / "vodka_last.log"
+    if which == "runner":
+        p = LOGS_DIR / "game_last.log"
     elif which == "launcher":
-        p = APPDATA / "app.skuza.vodka" / "logs" / "launcher.log"
+        if LAUNCHER_LOG_PATH is None:
+            return {"ok": False, "error": "GTA6_LAUNCHER_LOG is not configured"}
+        p = LAUNCHER_LOG_PATH
     else:
-        p = VODKA_MODS_DIR / "ViceHook.log"
+        p = GAME_MODS_DIR / "ViceHook.log"
 
     if not p.is_file():
         return {"ok": False, "error": f"log file not found: {p}"}
@@ -1710,15 +1770,15 @@ def record_clip(
     keep_mp4: bool = False,
     during_steps: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Record a smooth GIF (and optional MP4) of the vodka.exe window with ZERO focus steal via ffmpeg gdigrab."""
+    """Record a smooth GIF (and optional MP4) of the game window with ZERO focus steal via ffmpeg gdigrab."""
     ffmpeg = _find_ffmpeg()
     if not ffmpeg:
         return {"ok": False, "error": "ffmpeg not found in PATH or WinGet packages"}
-    hwnd = find_vodka_window()
+    hwnd = find_game_window()
     if not hwnd:
-        return {"ok": False, "error": "vodka.exe window not found"}
+        return {"ok": False, "error": "game window not found"}
 
-    # Determine whether vodka.exe sits unobstructed on a secondary Parsec virtual display
+    # Determine whether the game process sits unobstructed on a secondary Parsec virtual display
     # within the CURRENT Windows virtual desktop (monitors can sleep/disconnect mid-session).
     vscr_x = int(ctypes.windll.user32.GetSystemMetrics(76))  # SM_XVIRTUALSCREEN
     vscr_y = int(ctypes.windll.user32.GetSystemMetrics(77))  # SM_YVIRTUALSCREEN
@@ -1765,7 +1825,7 @@ def record_clip(
     w = (w // 2) * 2
     h = (h // 2) * 2
     if w < 16 or h < 16:
-        return {"ok": False, "error": f"invalid vodka.exe window bounds: {bbox}"}
+        return {"ok": False, "error": f"invalid game window bounds: {bbox}"}
 
     SHOTS_DIR.mkdir(parents=True, exist_ok=True)
     if not name:
@@ -1830,7 +1890,7 @@ def record_clip(
             err_txt = (stderr_b or b"").decode("utf-8", errors="replace")[-400:]
             return {"ok": False, "error": f"ffmpeg capture failed (rc={proc.returncode}): {err_txt}"}
     else:
-        # Zero-focus direct window capture (works even when vodka.exe is covered behind IDE/desktop!)
+        # Zero-focus direct window capture (works even when the game process is covered behind IDE/desktop!)
         import threading
         first_im = _capture_window_printwindow(hwnd)
         use_wgc_fb = False
@@ -2454,30 +2514,30 @@ def _run_scenario_impl(steps: list[dict[str, Any]]) -> dict[str, Any]:
 # =============================================================================
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="VODKA (GTA VI) automation controller")
-    ap.add_argument("--owner", default=os.environ.get("VODKA_LOCK_OWNER"), help="Exclusive session lock owner ID (or set VODKA_LOCK_OWNER)")
-    ap.add_argument("--wait-lock", type=float, default=float(os.environ.get("VODKA_LOCK_WAIT", "0")), help="Seconds to wait in queue if another QA session holds the VODKA lock")
+    ap = argparse.ArgumentParser(description="GTA VI automation controller")
+    ap.add_argument("--owner", default=os.environ.get("GAME_LOCK_OWNER"), help="Exclusive session lock owner ID (or set GAME_LOCK_OWNER)")
+    ap.add_argument("--wait-lock", type=float, default=float(os.environ.get("GAME_LOCK_WAIT", "0")), help="Seconds to wait in queue if another QA session holds the game lock")
     ap.add_argument("--reason", default="", help="Optional human-readable reason recorded in the session lock")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("lock-status", help="Inspect current global VODKA exclusive session lock")
-    p_la = sub.add_parser("lock-acquire", help="Acquire (or wait for) the global VODKA exclusive session lock")
+    sub.add_parser("lock-status", help="Inspect current global game exclusive session lock")
+    p_la = sub.add_parser("lock-acquire", help="Acquire (or wait for) the global game exclusive session lock")
     p_la.add_argument("--owner", dest="la_owner", required=True, help="Unique owner ID (e.g. task/subagent ID)")
     p_la.add_argument("--wait", type=float, default=300.0, help="Max seconds to wait in queue (default 300)")
     p_la.add_argument("--ttl", type=float, default=DEFAULT_LOCK_TTL_S, help="Lease TTL in seconds (auto-refreshed on every command)")
     p_la.add_argument("--reason", dest="la_reason", default="", help="Description of what this QA session is testing")
     p_la.add_argument("--force", action="store_true", help="Force-steal an existing lock (only if previous owner was killed)")
-    p_lr = sub.add_parser("lock-release", help="Release the global VODKA exclusive session lock")
+    p_lr = sub.add_parser("lock-release", help="Release the global game exclusive session lock")
     p_lr.add_argument("--owner", dest="lr_owner", default=None, help="Owner ID that holds the lock")
     p_lr.add_argument("--force", action="store_true", help="Force-release regardless of owner")
 
-    p_start = sub.add_parser("start", help="Launch vodka.exe, pass menu, wait until in-game")
+    p_start = sub.add_parser("start", help="Launch the game process, pass menu, wait until in-game")
     p_start.add_argument("--timeout", type=int, default=180)
     p_start.add_argument("--no-enter", action="store_true")
     p_start.add_argument("--no-wait-ingame", action="store_true")
 
-    sub.add_parser("stop", help="Close vodka.exe cleanly")
-    sub.add_parser("status", help="Query in-game status via VodkaMCPBridge")
+    sub.add_parser("stop", help="Close the game process cleanly")
+    sub.add_parser("status", help="Query in-game status via GameMCPBridge")
     sub.add_parser("peds", help="List player and nearby peds with unique 128-bit IDs and live head/pelvis coords")
     sub.add_parser("reload", help="Hot-reload ViceHook .asi plugins")
 
@@ -2584,7 +2644,7 @@ def main() -> int:
     p_nt = sub.add_parser("notify", help="Show ViceHook notification in-game")
     p_nt.add_argument("text")
 
-    p_key = sub.add_parser("key", help="Send key press to vodka.exe (background by default)")
+    p_key = sub.add_parser("key", help="Send key press to the game process (background by default)")
     p_key.add_argument("combo")
     p_key.add_argument("--hold-ms", type=int, default=60)
     p_key.add_argument("--repeat", type=int, default=1)
@@ -2596,28 +2656,28 @@ def main() -> int:
     p_kh.add_argument("--ms", type=int, default=400)
     p_kh.add_argument("--wait", action="store_true")
 
-    p_clk = sub.add_parser("click", help="Click inside vodka.exe window")
+    p_clk = sub.add_parser("click", help="Click inside game window")
     p_clk.add_argument("x", type=float)
     p_clk.add_argument("y", type=float)
     p_clk.add_argument("--button", choices=["left", "right"], default="left")
     p_clk.add_argument("--normalized", action="store_true")
 
-    p_shot = sub.add_parser("shot", help="Capture vodka.exe window screenshot (zero-focus background capture by default)")
+    p_shot = sub.add_parser("shot", help="Capture game window screenshot (zero-focus background capture by default)")
     p_shot.add_argument("name", nargs="?", default=None)
     p_shot.add_argument("--width", type=int, default=1280)
     p_shot.add_argument("--quality", type=int, default=85)
     p_shot.add_argument("--focus", action="store_true")
     p_shot.add_argument("--no-overlay", action="store_true", help="Skip ViceHookOverlay compositing for clean 3D-only captures")
 
-    p_clip = sub.add_parser("record-clip", help="Record GIF/MP4 clip of vodka.exe window via ffmpeg gdigrab (zero focus steal)")
+    p_clip = sub.add_parser("record-clip", help="Record GIF/MP4 clip of game window via ffmpeg gdigrab (zero focus steal)")
     p_clip.add_argument("name", nargs="?", default=None)
     p_clip.add_argument("--duration", type=float, default=4.5)
     p_clip.add_argument("--fps", type=int, default=16)
     p_clip.add_argument("--width", type=int, default=800)
     p_clip.add_argument("--keep-mp4", action="store_true")
 
-    p_log = sub.add_parser("logs", help="Tail ViceHook.log or vodka_last.log")
-    p_log.add_argument("--which", choices=["vicehook", "vodka", "launcher"], default="vicehook")
+    p_log = sub.add_parser("logs", help="Tail ViceHook.log or game_last.log")
+    p_log.add_argument("--which", choices=["vicehook", "runner", "launcher"], default="vicehook")
     p_log.add_argument("--lines", type=int, default=40)
     p_log.add_argument("--grep", default="")
 

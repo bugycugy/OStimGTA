@@ -42,7 +42,7 @@ struct ContactEntry {
     SavedCharacter character{};
 };
 
-// Verified GTA VI 1.0.2.1 64-bit MurmurHash3_x64_128 story protagonist / story NPC model keys.
+// Verified GTA VI 64-bit MurmurHash3_x64_128 story protagonist / story NPC model keys.
 namespace story_models {
 inline constexpr uint64_t kLuciaCaminos = 0x6B13B6B43F959856ULL;  // player_story000_00
 inline constexpr uint64_t kJasonDuval   = 0xFBF1DAE41545B75DULL;  // player_story000_01

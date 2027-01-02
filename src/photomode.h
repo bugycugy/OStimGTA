@@ -2,7 +2,7 @@
 // Camera Roll (Dutch Angle), Frame-Stepping, and Live Manual Facial Expression Override.
 //
 // Inspired by OPhotomode / Skyrim PhotoMode addons, engineered cleanly for GTA VI
-// (1.0.2.1 / ViceHook) without ever freezing the game engine or camera fiber.
+// (GTA VI / ViceHook) without ever freezing the game engine or camera fiber.
 //
 // Pure-math core (`ostim::photo_math`) can be compiled standalone with
 // `#define OSTIM_PHOTO_MATH_ONLY` for deterministic unit tests.

@@ -1,4 +1,4 @@
-// src/skeleton_engine.h — GTA VI (1.0.2.1) crSkeleton inspector, JSON dumper, auto-calibrating
+// src/skeleton_engine.h — GTA VI crSkeleton inspector, JSON dumper, auto-calibrating
 // character basis retargeter, and lock-free triple-buffered multi-actor pose playback engine.
 #pragma once
 
@@ -30,7 +30,7 @@
 namespace ostim::skel {
 
 // ============================================================================
-//  Verified GTA VI 1.0.2.1 (VODKA) Engine RVAs & Build Fingerprint
+//  Verified GTA VI Engine RVAs & Build Fingerprint
 // ============================================================================
 static constexpr uint32_t kBuildStamp       = 1794606036u;
 static constexpr uint32_t kImageSize        = 0x0B06D000u;
@@ -110,7 +110,7 @@ inline bool sigMatchesOrDetoured(const uint8_t* p, const uint8_t* sig, size_t le
     if (!hooks::guardedPeek(addr, cur, len)) return false;
     if (std::memcmp(cur, sig, len) == 0) return true;
 
-    // 5-byte near jump detour: E9 <rel32> (VISF / larp_loader::detour / MinHook / etc.)
+    // 5-byte near jump detour: E9 <rel32> (VISF / loader detour / MinHook / etc.)
     if (cur[0] == 0xE9) {
         uint8_t j5[5] = {};
         if (len >= 5) {

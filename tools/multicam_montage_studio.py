@@ -24,9 +24,10 @@ import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-DEFAULT_PROJECT_DIR = r"C:\Users\imperator\Videos\OStimGTA_Multicam"
-DEFAULT_PLAYLIST = r"C:\Users\imperator\AppData\Local\VODKA\mods\OStimGTA\showcase_playlist.txt"
-DEFAULT_CAM_TRACK = r"C:\Users\imperator\AppData\Local\VODKA\mods\OStimGTA\showcase_cam_track.txt"
+DEFAULT_PROJECT_DIR = os.path.join(os.path.expanduser("~"), "Videos", "OStimGTA_Multicam")
+_DEFAULT_MODS_DIR = os.environ.get("GTA6_MODS_DIR", "")
+DEFAULT_PLAYLIST = os.path.join(_DEFAULT_MODS_DIR, "OStimGTA", "showcase_playlist.txt") if _DEFAULT_MODS_DIR else "showcase_playlist.txt"
+DEFAULT_CAM_TRACK = os.path.join(_DEFAULT_MODS_DIR, "OStimGTA", "showcase_cam_track.txt") if _DEFAULT_MODS_DIR else "showcase_cam_track.txt"
 
 DEFAULT_VIDEOS = [
     {

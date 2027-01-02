@@ -1,8 +1,8 @@
 # OStimGTA — Contributor & AI Agent Guide (`CLAUDE.md`)
 
-**OStimGTA** is a native C++20 plugin (`OStimGTA.asi` on Windows ViceHook/VISE, `libostimgta.so` on Linux PengVIn) + Python installer/converter suite bringing the **OStim Standalone** animation & scene framework to **Grand Theft Auto VI (Xbox Series `1.0.2.1`)**.
+**OStimGTA** is a native C++20 plugin (`OStimGTA.asi` on Windows ViceHook/VISE, `libostimgta.so` on Linux PengVIn) + Python installer/converter suite bringing the **OStim Standalone** animation & scene framework to **Grand Theft Auto VI**.
 
-> **Default End-to-End Workflow:** Whenever the user asks to **add a feature, fix a bug, or change behavior**, run the full contributor pipeline automatically — read and follow [`.claude/skills/feature-pipeline/SKILL.md`](.claude/skills/feature-pipeline/SKILL.md) (design → implement across C++/INI/13-lang i18n/PengVIn → build → offline unit tests → live in-game QA via `vodka-mcp` when available → clean diff & PR readiness).
+> **Default End-to-End Workflow:** Whenever the user asks to **add a feature, fix a bug, or change behavior**, run the full contributor pipeline automatically — read and follow [`.claude/skills/feature-pipeline/SKILL.md`](.claude/skills/feature-pipeline/SKILL.md) (design → implement across C++/INI/13-lang i18n/PengVIn → build → offline unit tests → live in-game QA via `game-mcp` when available → clean diff & PR readiness).
 
 ---
 
@@ -24,9 +24,9 @@
 | `src/external_api.h`, `src/external_api_engine.inc`, `sdk/ostim_external_api.h` | Stable versioned C ABI (`OStimGTA_GetExternalApi`) for third-party mod integrations. See [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md). |
 | `pengvin/` | Native Linux x86-64 PengVIn host (`pengvin_host.cpp`), Win32/XAudio2 compat shims (`pengvin/compat/`), `mod.toml`. See [`PENGVIN.md`](PENGVIN.md). |
 | `tools/` | `launcher.py` + `launcher_i18n.py` (13-language GUI installer & universal pack importer), `convert_*.py` (OStim/SLAL/Sims4 WW/VaM), `bake_contacts.py`, `audit_animations.py`, `build_portable_installer.py`, `video_scene/`. |
-| `tools/vodka_mcp/` | Standalone automated GTA VI / VODKA test bridge (`VodkaMCPBridge.asi`), Python controller (`game_ctl.py`), and stdio MCP server (`vodka_mcp_server.py`, registered in [`.mcp.json`](.mcp.json)). |
+| `tools/game_mcp/` | Standalone automated GTA VI test bridge (`GameMCPBridge.asi`), Python controller (`game_ctl.py`), and stdio MCP server (`game_mcp_server.py`, registered in [`.mcp.json`](.mcp.json)). |
 | `tests/` | Standalone C++20 and Python unit/regression test suites. |
-| `docs/` | [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md) (GTA VI `1.0.2.1` engine internals), [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) (C ABI spec), [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html) (13-language interactive feature ideas catalog; [live GitHub Pages](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html)). |
+| `docs/` | [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md) (GTA VI engine internals), [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) (C ABI spec), [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html) (13-language interactive feature ideas catalog; [live GitHub Pages](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html)). |
 
 ---
 
@@ -88,25 +88,25 @@ C++20 standalone tests in `tests/test_*.cpp` have exact MSVC (`cl`) and GCC (`g+
 
 ---
 
-## 4. Automated In-Game Testing (`vodka-mcp`)
+## 4. Automated In-Game Testing (`game-mcp`)
 
-This repository ships **`tools/vodka_mcp/`** and root **[`.mcp.json`](.mcp.json)** so Claude Code can launch GTA VI (VODKA), hot-deploy `OStimGTA.asi`, scout flat sunlit test spots, frame macro/2P cameras with DoF autofocus, capture zero-focus screenshots & GIFs, inspect `ViceHook.log`, and close the game automatically.
+This repository ships **`tools/game_mcp/`** and root **[`.mcp.json`](.mcp.json)** so AI coding agents can launch GTA VI, hot-deploy `OStimGTA.asi`, scout flat sunlit test spots, frame macro/2P cameras with DoF autofocus, capture zero-focus screenshots & GIFs, inspect `ViceHook.log`, and close the game automatically.
 
-- **Full QA workflow & mandatory verification standards:** Read [`.claude/skills/vodka-test/SKILL.md`](.claude/skills/vodka-test/SKILL.md) and [`tools/vodka_mcp/README.md`](tools/vodka_mcp/README.md) before running any live game test.
-- **First-time setup** (if `tools/vodka_mcp/VodkaMCPBridge.asi` is not built yet):
+- **Full QA workflow & mandatory verification standards:** Read [`.claude/skills/game-test/SKILL.md`](.claude/skills/game-test/SKILL.md) and [`tools/game_mcp/README.md`](tools/game_mcp/README.md) before running any live game test.
+- **First-time setup** (if `tools/game_mcp/GameMCPBridge.asi` is not built yet):
   ```powershell
-  pip install -r tools/vodka_mcp/requirements.txt
-  tools\vodka_mcp\build_bridge.bat
-  tools\vodka_mcp\deploy_bridge.bat
+  pip install -r tools/game_mcp/requirements.txt
+  tools\game_mcp\build_bridge.bat
+  tools\game_mcp\deploy_bridge.bat
   ```
-- **If the contributor does not have VODKA / GTA VI installed locally**, complete all offline build + unit-test verification and present a concise manual in-game verification checklist instead of failing.
+- **If the contributor does not have GTA VI installed locally**, complete all offline build + unit-test verification and present a concise manual in-game verification checklist instead of failing.
 
 ---
 
 ## 5. Deep Reference Docs
 
 - [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html) ([live web version](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html)) — 13-language feature & mechanics catalog with implementation status and priority tiers. When picking or suggesting new features for core OStimGTA PRs, **prioritize mechanics directly related to scenes** (`tier: "core"` — scene control, physics/IK, physiology, clothing/props, furniture/vehicles, audio/facial, camera/PhotoMode, scene UI/UX); broader world/economy/crime/romance loops are lower priority for core and fit better as companion mods via [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md).
-- [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md) — Verified GTA VI `1.0.2.1` RVAs, 64-bit native gotchas (radians, capsule Z-shift, yaw drift), MetaPed, `CrExpressions`, skeleton/hair/facial internals, and hot-reload invariants.
+- [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md) — Verified GTA VI RVAs, 64-bit native gotchas (radians, capsule Z-shift, yaw drift), MetaPed, `CrExpressions`, skeleton/hair/facial internals, and hot-reload invariants.
 - [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) — External Integration C ABI v1 specification.
-- [`tools/vodka_mcp/README.md`](tools/vodka_mcp/README.md) — `vodka-mcp` commands, CLI examples, and OStimGTA menu/QA recipes.
+- [`tools/game_mcp/README.md`](tools/game_mcp/README.md) — `game-mcp` commands, CLI examples, and OStimGTA menu/QA recipes.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) & [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) — Contribution policy and PR checklist.

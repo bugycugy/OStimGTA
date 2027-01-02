@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Helper to inject synthetic XINPUT_STATE commands into OStimGTA_gamepad_inject.json
-for live VODKA testing without a physical gamepad.
+for automated live testing without a physical gamepad.
 
 Examples:
     python tools/gamepad_inject.py --buttons LB,RB --duration 180
@@ -16,9 +16,9 @@ from pathlib import Path
 
 
 def default_inject_path() -> Path:
-    local_app = os.environ.get("LOCALAPPDATA", "")
-    if local_app:
-        return Path(local_app) / "VODKA" / "mods" / "OStimGTA_gamepad_inject.json"
+    mods_dir = os.environ.get("GTA6_MODS_DIR", "")
+    if mods_dir:
+        return Path(mods_dir) / "OStimGTA_gamepad_inject.json"
     return Path("OStimGTA_gamepad_inject.json")
 
 

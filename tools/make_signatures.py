@@ -3,7 +3,7 @@ r"""Make and check the wildcarded signatures in src/sig_patterns.inc.
 
 Normal use: read the known-build game file directly. It is only read, never run, copied or changed.
 
-    python tools/make_signatures.py --pe "<game>\game_scarlett_master.exe" -o src/sig_patterns.inc
+    python tools/make_signatures.py --pe "<game>\<game_executable>.exe" -o src/sig_patterns.inc
 
 After a game patch: see which shipped signatures still resolve in the new file, without starting the game.
 

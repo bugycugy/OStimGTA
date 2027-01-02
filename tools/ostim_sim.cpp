@@ -1473,8 +1473,10 @@ static bool simulateScene(const GraphTable& lib,
 
 int main(int argc, char** argv) {
     std::string rootDir     = "dist\\OStimGTA";
-    std::string maleDump    = std::string(std::getenv("LOCALAPPDATA") ? std::getenv("LOCALAPPDATA") : "") +
-                              "\\VODKA\\mods\\OStimGTA_skeleton_dump.json";
+    const char* envMods     = std::getenv("GTA6_MODS_DIR");
+    std::string maleDump    = envMods && *envMods
+                              ? (std::string(envMods) + "\\OStimGTA_skeleton_dump.json")
+                              : "_pose_rec\\OStimGTA_skeleton_dump_male.json";
     std::string femaleDump  = "_pose_rec\\OStimGTA_skeleton_dump.json";
     std::string maleGenJson = "_research\\zfid_research_pack\\vicepeds_zdd_tools\\skeleton_male.json";
     std::string packFilter;

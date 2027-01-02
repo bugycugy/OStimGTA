@@ -1392,14 +1392,16 @@ def _audit_one_scene(args):
 def discover_skeleton_dump(explicit_path):
     if explicit_path:
         return explicit_path
+    mods_dir = os.environ.get("GTA6_MODS_DIR", "")
     candidates = [
-        os.path.join(os.environ.get("LOCALAPPDATA", ""), "VODKA", "mods", "OStimGTA_skeleton_dump.json"),
-        r"C:\Users\imperator\AppData\Local\VODKA\mods\OStimGTA_skeleton_dump.json",
+        os.path.join(mods_dir, "OStimGTA_skeleton_dump.json") if mods_dir else "",
+        os.path.join("_pose_rec", "OStimGTA_skeleton_dump.json"),
+        "OStimGTA_skeleton_dump.json",
     ]
     for p in candidates:
         if p and os.path.isfile(p):
             return p
-    return candidates[0]
+    return candidates[0] or "OStimGTA_skeleton_dump.json"
 
 def infer_pack_name(scene_path, scenes_root):
     rel = os.path.relpath(scene_path, scenes_root)

@@ -5286,7 +5286,7 @@ private:
         int   dropsMerged  = 1;
     };
 
-    // Verified GTA VI 1.0.2.1 PTFX asset hashes from data.rpf/ptfxassetinfo + fxlists.rpf:
+    // Verified GTA VI PTFX asset hashes from data.rpf/ptfxassetinfo + fxlists.rpf:
     static constexpr uint32_t kPtfxAssetCodeCore  = 0xC0FE6B9Au;  // code_core (water_splash_obj_*, ped_blood_drips)
     static constexpr uint32_t kPtfxAssetSubstance = 0x20D7C96Eu;  // anm_csc_eco_monk_substance_{throw_splash,contact_splash,drips}
     static constexpr uint32_t kPtfxAssetSaliva    = 0x2448F191u;  // anm_css_rmbdp_saliva_spit (squirt + drops)
@@ -6354,7 +6354,7 @@ private:
         nat::requestNamedPtfxAssetHash(kPtfxAssetCodeCore);
     }
 
-    // Verified GTA VI 1.0.2.1 looped PTFX burst fallback for non-D3D12 hosts (PengVIn / Vulkan).
+    // Verified GTA VI looped PTFX burst fallback for non-D3D12 hosts (PengVIn / Vulkan).
     // Never called when the D3D12 volumetric fluid renderer is active.
     void emitNativePtfxBurstFallback(Vector3 pos, const float dir[3], float scale,
                                      float colR, float colG, float colB, float opacity) {
@@ -6410,7 +6410,7 @@ private:
         logLine(buf);
     }
 
-    // Verified GTA VI 1.0.2.1 bone-attached skin drip PTFX fallback for non-D3D12 hosts (PengVIn / Vulkan).
+    // Verified GTA VI bone-attached skin drip PTFX fallback for non-D3D12 hosts (PengVIn / Vulkan).
     void applyNativeSkinDripFallback(const PendingSkinDripTask& task,
                                      float colR, float colG, float colB, float opacity, float durSec) {
         if (!task.ped.valid() || !nat::doesEntityExist(task.ped)) return;

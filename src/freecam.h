@@ -1,4 +1,4 @@
-// src/freecam.h — Detached FreeFly + Orbit camera for GTA VI (1.0.2.1 / VODKA / ViceHook).
+// src/freecam.h — Detached FreeFly + Orbit camera for GTA VI (ViceHook / VISE).
 // Modeled on proven Kerosene/src/freecam.cpp + Kerosene/src/game.cpp:learnRotationUnits.
 #pragma once
 
@@ -67,7 +67,7 @@ public:
         }
     }
 
-    // Default on GTA VI 1.0.2.1 is radians when rotUnits_ == 0 (matches Kerosene Spooner).
+    // Default on GTA VI is radians when rotUnits_ == 0 (matches Kerosene Spooner).
     bool rotIsDegrees() const { return rotUnits_ == 1; }
     bool rotUnitsKnown() const { return rotUnits_ != 0; }
 
@@ -80,7 +80,7 @@ public:
                 (std::fabs(gpRot.x) > 3.2f || std::fabs(gpRot.z) > 6.4f)) {
                 rotUnits_ = 1;  // degrees
             } else {
-                rotUnits_ = 2;  // radians (GTA VI 1.0.2.1)
+                rotUnits_ = 2;  // radians (GTA VI)
             }
         }
     }
@@ -98,7 +98,7 @@ public:
                 (std::fabs(gpRot.x) > 3.2f || std::fabs(gpRot.z) > 6.4f)) {
                 rotUnits_ = 1;  // degrees
             } else {
-                rotUnits_ = 2;  // radians (GTA VI 1.0.2.1)
+                rotUnits_ = 2;  // radians (GTA VI)
             }
         }
 

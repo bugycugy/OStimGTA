@@ -1,6 +1,6 @@
-// tools/vodka_mcp/src/VodkaMCPBridge.cpp
+// tools/game_mcp/src/GameMCPBridge.cpp
 // Standalone ViceHook .asi plugin providing a low-latency Named Pipe IPC bridge
-// (\\.\pipe\VodkaMCPBridge) for external automation CLI and MCP server.
+// (\\.\pipe\GameMCPBridge) for external automation CLI and MCP server.
 //
 // Capabilities (v1.4.3):
 //   - Full 128-bit entity IDs ("0xA:0xB") in STATUS & PEDS + SEH-guarded live bone world positions
@@ -10,7 +10,7 @@
 //   - Zero-focus in-process ViceHook KEY dispatch, timed KEY_HOLD (NtUserGetAsyncKeyState),
 //     offscreen OVERLAY_SHOT capture, camera-forward BRING_NPC, and MEASURE_FPS telemetry
 //
-// Completely independent of OStimGTA.asi — works with any GTA VI / VODKA mod.
+// Completely independent of OStimGTA.asi — works with any GTA VI mod.
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -38,7 +38,7 @@ namespace {
 
 using namespace ostim;
 
-static constexpr const wchar_t* kPipeName    = L"\\\\.\\pipe\\VodkaMCPBridge";
+static constexpr const wchar_t* kPipeName    = L"\\\\.\\pipe\\GameMCPBridge";
 static constexpr const char*    kVersion     = "1.4.3";
 static constexpr float          kPi          = 3.14159265358979323846f;
 static constexpr float          kDeg2Rad     = kPi / 180.0f;
@@ -46,7 +46,7 @@ static constexpr float          kRad2Deg     = 180.0f / kPi;
 static constexpr uint32_t       kBuild1021   = 1794606036u;
 static constexpr uint32_t       kImage1021   = 0x0B06D000u;
 
-// Verified GTA VI 1.0.2.1 RVAs for read-only live bone world position lookup (guarded by sig check + SEH).
+// Verified GTA VI RVAs for read-only live bone world position lookup (guarded by sig check + SEH).
 static constexpr uint32_t kResolvePedRva = 0x0526E340u;
 static constexpr uint32_t kBoneIndexRva  = 0x000746E0u;
 static constexpr uint32_t kWorldPosRva   = 0x04FB4F10u;
@@ -122,7 +122,7 @@ static bool installSynthKeyHook() {
     //   8..15: F6 04 25 08 03 FE 7F 01  test byte ptr [7FFE0308h], 1
     if (!(target[0] == 0x4C && target[1] == 0x8B && target[2] == 0xD1 &&
           target[3] == 0xB8 && target[8] == 0xF6 && target[9] == 0x04 && target[10] == 0x25)) {
-        logLine("[VodkaMCPBridge] NtUserGetAsyncKeyState prologue unexpected; skipping KEY_HOLD hook");
+        logLine("[GameMCPBridge] NtUserGetAsyncKeyState prologue unexpected; skipping KEY_HOLD hook");
         return false;
     }
 
@@ -166,7 +166,7 @@ static bool installSynthKeyHook() {
     FlushInstructionCache(GetCurrentProcess(), target, SyntheticKeyHook::kPatchLen);
 
     g_synthKey.installed.store(true, std::memory_order_release);
-    logLine("[VodkaMCPBridge] installed zero-focus KEY_HOLD hook on win32u!NtUserGetAsyncKeyState");
+    logLine("[GameMCPBridge] installed zero-focus KEY_HOLD hook on win32u!NtUserGetAsyncKeyState");
     return true;
 }
 
@@ -224,7 +224,7 @@ static bool isExecutablePtr(uintptr_t addr) {
            !(mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS));
 }
 
-// Pure-C SEH helpers for read-only bone world positions on GTA VI 1.0.2.1 (never hold C++ objects in __try!)
+// Pure-C SEH helpers for read-only bone world positions on GTA VI (never hold C++ objects in __try!)
 static uintptr_t g_gameBase     = 0;
 static int       g_skelProbeSt  = 0;  // 0=uninit, 1=ready, -1=unavailable
 
@@ -273,7 +273,7 @@ static bool ensureBoneLookupReady() {
         guardedMatchSigOrJump(g_gameBase + kWorldPosRva,   kWorldPosSig,   sizeof(kWorldPosSig));
     g_skelProbeSt = ok ? 1 : -1;
     if (ok) {
-        logLine("[VodkaMCPBridge] live skeleton bone-world lookup active (GTA VI 1.0.2.1)");
+        logLine("[GameMCPBridge] live skeleton bone-world lookup active (GTA VI)");
     }
     return ok;
 }
@@ -390,12 +390,12 @@ static VhHandlerVec* resolveVhKeyboardVec() {
             auto* cand = reinterpret_cast<VhHandlerVec*>(target);
             if (verifyVhHandlerVec(cand)) {
                 g_vhKeyVec = cand;
-                logLine("[VodkaMCPBridge] resolved ViceHook keyboard handler vector (zero-focus KEY ready)");
+                logLine("[GameMCPBridge] resolved ViceHook keyboard handler vector (zero-focus KEY ready)");
                 return g_vhKeyVec;
             }
         }
     }
-    logLine("[VodkaMCPBridge] WARNING: could not resolve ViceHook keyboard handler vector");
+    logLine("[GameMCPBridge] WARNING: could not resolve ViceHook keyboard handler vector");
     return nullptr;
 }
 
@@ -455,7 +455,7 @@ static volatile char* resolveVhOverlayShotFlag() {
                         const uintptr_t flagAddr = (textS + j + 7) + static_cast<intptr_t>(fdisp);
                         if (flagAddr >= dataS && flagAddr < dataE) {
                             g_vhOverlayShotFlag = reinterpret_cast<volatile char*>(flagAddr);
-                            logLine("[VodkaMCPBridge] resolved ViceHook overlayshot flag (zero-focus OVERLAY_SHOT ready)");
+                            logLine("[GameMCPBridge] resolved ViceHook overlayshot flag (zero-focus OVERLAY_SHOT ready)");
                             return g_vhOverlayShotFlag;
                         }
                     }
@@ -463,7 +463,7 @@ static volatile char* resolveVhOverlayShotFlag() {
             }
         }
     }
-    logLine("[VodkaMCPBridge] WARNING: could not resolve ViceHook overlayshot flag");
+    logLine("[GameMCPBridge] WARNING: could not resolve ViceHook overlayshot flag");
     return nullptr;
 }
 
@@ -844,7 +844,7 @@ static bool resolvePedSelector(const std::string& rawSel, Ped& outPed, std::stri
     return false;
 }
 
-// Queries world-space anchor point for a ped body part (uses live GTA VI 1.0.2.1 skeleton when available,
+// Queries world-space anchor point for a ped body part (uses live GTA VI skeleton when available,
 // with automatic fallback to entity coords + ergonomic offset on unknown builds).
 static Vector3 getPedPartWorldPos(Ped ped, const std::string& rawPart, bool* outUsedLiveSkel = nullptr) {
     if (outUsedLiveSkel) *outUsedLiveSkel = false;
@@ -997,7 +997,7 @@ static void ensureRotUnitsDetected() {
         g_mcpCam.rotIsDegrees  = (std::fabs(r.x) > 3.2f || std::fabs(r.z) > 6.4f);
         g_mcpCam.rotUnitsKnown = true;
     } else {
-        // Verified default on GTA VI 1.0.2.1: radians
+        // Verified default on GTA VI: radians
         g_mcpCam.rotIsDegrees = false;
     }
 }
@@ -2093,7 +2093,7 @@ static std::string handleStatus() {
     char buf[1024];
     std::snprintf(
         buf, sizeof(buf),
-        "{\"ok\":true,\"mod\":\"VodkaMCPBridge\",\"version\":\"%s\",\"ingame\":%s,"
+        "{\"ok\":true,\"mod\":\"GameMCPBridge\",\"version\":\"%s\",\"ingame\":%s,"
         "\"player_ped\":\"%s\",\"alive\":%s,\"model\":\"0x%016llX\","
         "\"pos\":[%.3f,%.3f,%.3f],\"heading\":%.2f,"
         "\"cam_pos\":[%.3f,%.3f,%.3f],\"cam_rot\":[%.2f,%.2f,%.2f],\"cam_fov\":%.2f,"
@@ -2302,7 +2302,7 @@ static std::string dispatchCommandOnFiber(const std::string& rawCmd) {
     }
 
     if (verb == "PING") {
-        return std::string("{\"ok\":true,\"mod\":\"VodkaMCPBridge\",\"version\":\"") + kVersion + "\"}";
+        return std::string("{\"ok\":true,\"mod\":\"GameMCPBridge\",\"version\":\"") + kVersion + "\"}";
     }
     if (verb == "MEASURE_FPS") {
         int durMs = (toks.size() >= 2) ? std::atoi(toks[1].c_str()) : 2500;
@@ -2727,11 +2727,11 @@ static std::string executeOnFiber(const std::string& cmd) {
             if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
         }
         if (up == "PING") {
-            return std::string("{\"ok\":true,\"mod\":\"VodkaMCPBridge\",\"version\":\"") + kVersion +
+            return std::string("{\"ok\":true,\"mod\":\"GameMCPBridge\",\"version\":\"") + kVersion +
                    "\",\"fiber_ready\":false}";
         }
         if (up == "STATUS") {
-            return std::string("{\"ok\":true,\"mod\":\"VodkaMCPBridge\",\"version\":\"") + kVersion +
+            return std::string("{\"ok\":true,\"mod\":\"GameMCPBridge\",\"version\":\"") + kVersion +
                    "\",\"ingame\":false,\"fiber_ready\":false}";
         }
         return jsonError("game script fiber not running yet (still in menu/loading)");
@@ -2863,7 +2863,7 @@ static DWORD WINAPI pipeServerThread(LPVOID) {
 static void scriptMain() {
     g_startMs = GetTickCount64();
     g_fiberTicked.store(true, std::memory_order_release);
-    logLine("[VodkaMCPBridge] v1.4.2 started (pipe: \\\\.\\pipe\\VodkaMCPBridge, CAM_FRAME + Surface-Biased Macro DoF + SCAN_AREA/FIND_SPOT + SET_TIME/SET_WEATHER + KEY_HOLD + OVERLAY_SHOT ready)");
+    logLine("[GameMCPBridge] v1.4.2 started (pipe: \\\\.\\pipe\\GameMCPBridge, CAM_FRAME + Surface-Biased Macro DoF + SCAN_AREA/FIND_SPOT + SET_TIME/SET_WEATHER + KEY_HOLD + OVERLAY_SHOT ready)");
     resolveVhKeyboardVec();
     resolveVhOverlayShotFlag();
 
@@ -2917,7 +2917,7 @@ static void scriptMain() {
                 using ReloadFn = void (*)();
                 auto fn = reinterpret_cast<ReloadFn>(GetProcAddress(vh, "requestPluginReload"));
                 if (fn) {
-                    logLine("[VodkaMCPBridge] requesting ViceHook plugin reload");
+                    logLine("[GameMCPBridge] requesting ViceHook plugin reload");
                     fn();
                 }
             }

@@ -1451,7 +1451,7 @@ struct FacialPoseOut {
 
 class FacialEngine {
 public:
-    // Verified GTA VI 1.0.2.1 concatenated facial mood JOAAT hashes
+    // Verified GTA VI concatenated facial mood JOAAT hashes
     static constexpr uint32_t kMoodNormal       = 0xD4C40235u;  // moodnormal
     static constexpr uint32_t kMoodHappy        = 0x2C823F84u;  // moodhappy
     static constexpr uint32_t kMoodTired        = 0x8F43E955u;  // moodtired
@@ -1870,7 +1870,7 @@ private:
         if (outOralBias) *outOralBias = false;
         const std::string n = normalizeExprName(rawName);
 
-        // Calibrated OStimNG expression archetypes -> verified GTA VI 1.0.2.1 facial moods
+        // Calibrated OStimNG expression archetypes -> verified GTA VI facial moods
         // { jawOpen, eyePitch, eyeYaw, blink, brow, tongueOut, gazeWeight, moodHash }
         if (n == "tongue" || n == "licking") {
             return {0.85f, 0.06f, 0.0f, 0.08f, 0.22f, 0.85f, 0.85f, kMoodPanic};

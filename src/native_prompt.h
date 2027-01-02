@@ -16,7 +16,7 @@
 namespace ostim::native_prompt {
 
 // ============================================================================
-//  Verified GTA VI 1.0.2.1 Native Control Action Presets (lowercase joaat)
+//  Verified GTA VI Native Control Action Presets (lowercase joaat)
 //  Every preset is verified ACTIVE in GTA VI's CControl while RMB/LT interactive
 //  NPC focus is held (unlike INPUT_CONTEXT / INPUT_SPECIAL_ABILITY_ACTION /
 //  INPUT_LOOK_BEHIND, which GTA VI masks out when LT focus is held!), renders
@@ -231,7 +231,7 @@ private:
 #endif  // OSTIM_NATIVE_PROMPT_CORE_INCLUDED
 
 // ============================================================================
-//  Live GTA VI 1.0.2.1 HUD::_UI_PROMPT_* Runtime Controller (scriptMain fiber)
+//  Live GTA VI HUD::_UI_PROMPT_* Runtime Controller (scriptMain fiber)
 // ============================================================================
 #if defined(OSTIM_NATIVE_PROMPT_RUNTIME) && !defined(OSTIM_NATIVE_PROMPT_RUNTIME_INCLUDED) && !defined(OSTIM_PENGVIN)
 #define OSTIM_NATIVE_PROMPT_RUNTIME_INCLUDED

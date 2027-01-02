@@ -7,7 +7,7 @@ for every pack format without launching GTA VI:
   1. Skyrim HKX packs (`_ref/packs/*` vs `dist/OStimGTA/animations/*.oanim`)
   2. Sims 4 WickedWhims `.package` packs (`_ref/test_packs/ww/*.package` + `WW_Tibo131` / `WW_Anarcis`)
   3. Virt-A-Mate `.var` packs (`_ref/test_packs/vam/*.var` + `VaM_PornPlayer_Missionary`)
-  4. Corpus-wide structural & header checks (`dist/OStimGTA` + `%LOCALAPPDATA%/VODKA/mods/OStimGTA`)
+  4. Corpus-wide structural & header checks (`dist/OStimGTA` + `%GTA6_MODS_DIR%/OStimGTA`)
 
 Usage:
   python tools/verify_packs.py --mode all [--max-per-pack 10]

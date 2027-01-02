@@ -82,7 +82,7 @@ public:
 #else
 
 // ============================================================================
-//  Verified GTA VI 1.0.2.1 Smartphone UI Protocol Constants
+//  Verified GTA VI Smartphone UI Protocol Constants
 // ============================================================================
 namespace ui_proto {
 static constexpr uint32_t kChannelCellphone   = 0xC44A10D7u;
@@ -172,7 +172,7 @@ static constexpr uint32_t kTxtPromptSelect    = 0xD7ED7F0Cu;
 static constexpr uint32_t kTxtPromptBack      = 0xE5FC11CDu;
 
 // Verified resident stock textures in ttdb_ui.ttpf
-// Note: GTA VI 1.0.2.1 removed legacy GTA V PEDHEADSHOT natives (0 hits in game_scarlett_master.exe);
+// Note: GTA VI removed legacy GTA V PEDHEADSHOT natives (0 hits in game executable);
 // WhatUp avatars resolve strictly via 64-bit ttdb_ui.ttpf texture keys, so custom NPC portraits route
 // through PhoneIconRedirector's RDS5 128x128 BC7 redirect slots with clean fallback to stock portraits.
 static constexpr uint64_t kTexHomeAppIcon     = 0x904F71E17BE02FFCULL;  // Crisp green phone/contacts tile icon
@@ -230,7 +230,7 @@ static constexpr uint32_t kICollectionIfaceId = 0x8044C160u;
 }  // namespace ui_proto
 
 // ============================================================================
-//  RAGE 9 Engine Interop Structs (Verified against 1.0.2.1 disassembly)
+//  RAGE 9 Engine Interop Structs (Verified against engine disassembly)
 // ============================================================================
 struct UiPathBuffer {
     uint32_t* segs      = nullptr;  // +0x00
@@ -487,7 +487,7 @@ struct alignas(16) PersistentPhoneArena {
     // Live DataModel backing storage
     OStimPhoneRootData data;
 
-    // Process-persistent leaf RW attribute object (works on 1.0.2.1 AND signature-resolved builds!)
+    // Process-persistent leaf RW attribute object (works on known AND signature-resolved builds!)
     void*     rwAttrVtblPtr;         // &rwAttrVtbl[0]  <-- this address is passed as m_ExtraAttributes
     void*     rwAttrVtbl[3];         // {fnHas, fnFind, fnCount}
     uint64_t  rwAttrKeyAddr;         // &g_uiBindingKeyHash (base + ParRwAttrKey)
@@ -711,7 +711,7 @@ inline void detachAroundHook(AroundHookSlot& s, bool waitForDrain) {
 }
 
 // ============================================================================
-//  Verified 1.0.2.1 Clean Prologues for All 6 Hooked Phone UI Functions
+//  Verified Clean Prologues for All 6 Hooked Phone UI Functions
 // ============================================================================
 inline constexpr uint8_t kOrigStatRefresh[15] = {
     0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x4C, 0x8D, 0x74, 0x24, 0x28
@@ -1465,7 +1465,7 @@ private:
             if (!hooks::guardedPeek(addrDataModelMgr_, &dmMgr, sizeof(dmMgr)) || !dmMgr) return false;
 
             using FnCreate = void (*)(DmSharedPtr* outSp, const uint32_t* rootHash);
-            // Verified 1.0.2.1 ParBindDmNode (0x01B18240):
+            // Verified ParBindDmNode (0x01B18240):
             //   mov [rcx+0x4B8], rdx  (dataPtr)
             //   mov [rcx+0x4C0], r8   (parStructure*)
             //   mov [rcx+0x4C8], r9d  (flags)
@@ -2108,7 +2108,7 @@ private:
         if (channelHash == ui_proto::kChannelCellphone && evtStruct &&
             (self.appEnabled_.load(std::memory_order_acquire) ||
              self.appOpenAtomic_.load(std::memory_order_acquire))) {
-            // Verified 24-byte UiScriptEvent layout in GTA VI 1.0.2.1 (0x01B96570 / 0x04035020 / 0x011CF120 / 0x04035030):
+            // Verified 24-byte UiScriptEvent layout in GTA VI (0x01B96570 / 0x04035020 / 0x011CF120 / 0x04035030):
             //   +0x00 uint32_t eventTypeHash  (0x984750E7 Focused / 0xDA4D50F6 Unfocused / 0xB841988C Selected)
             //   +0x04 int32_t  intParam
             //   +0x08 uint32_t hashParam      (itemId / appId / hotkey action hash)

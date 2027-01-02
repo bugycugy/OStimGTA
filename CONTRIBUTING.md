@@ -4,7 +4,7 @@ Thank you for your interest in contributing to **OStimGTA**!
 This document explains how to build the project, what kinds of contributions are welcome, and how to submit a Pull Request.
 
 > [!TIP]
-> **AI-Assisted Contributing (No Coding Skills Required):** Even without programming experience, you can contribute using any AI coding agent (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, etc.). Just give your agent the link to this repository and describe the feature or bug fix you want — it can clone the repo and follow [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md), [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md), `.claude/skills/`, and `vodka-mcp` ([`.mcp.json`](.mcp.json)) through design, implementation, builds, offline tests, and automated in-game QA automatically. Submit the resulting changes as a **Pull Request**.  
+> **AI-Assisted Contributing (No Coding Skills Required):** Even without programming experience, you can contribute using any AI coding agent (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, etc.). Just give your agent the link to this repository and describe the feature or bug fix you want — it can clone the repo and follow [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md), [`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md), `.claude/skills/`, and `game-mcp` ([`.mcp.json`](.mcp.json)) through design, implementation, builds, offline tests, and automated in-game QA automatically. Submit the resulting changes as a **Pull Request**.  
 > **Feature Ideas & Priority:** See the interactive 13-language [**Feature Ideas Catalog**](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html?lang=en) (offline: [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)) for implementation examples. **Top priority for core OStimGTA PRs is mechanics directly related to scenes** (scene control, physics/IK, physiology, clothing/props, furniture/vehicles, audio/facial, camera/PhotoMode, and scene UI/UX); broader world, economy, crime, and social gameplay loops are lower priority for core and fit better as separate companion mods built on [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md).
 
 ---
@@ -84,5 +84,5 @@ If you modify converter, contact-baking, or scene logic, please run the relevant
 ## Reporting Bugs & Requesting Features
 
 - Use the **Bug Report** or **Feature Request** issue templates when opening an issue.
-- Include your OStimGTA version, mod loader (**ViceHook** / **VISE** / **PengVIn**), runner (**VODKA / Larp / VIctory / Darner**), and relevant log excerpts (`ViceHook.log` or `vise.log`).
+- Include your OStimGTA version, mod loader (**ViceHook** / **VISE** / **PengVIn**), and relevant log excerpts (`ViceHook.log` or `vise.log`).
 - For general installation questions or gameplay help, see [SUPPORT.md](SUPPORT.md).

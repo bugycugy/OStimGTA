@@ -37,7 +37,7 @@ char g_mod_sentinel   = 0;
 char g_title_sentinel = 0;
 char g_vh_sentinel    = 0;
 
-// ---- Build 1.0.2.1 spawn constants (same as PengVIn ViceHook port) ----
+// ---- Known build spawn constants (same as PengVIn ViceHook host) ----
 constexpr uint32_t kHookVersion       = 0x001D02u;
 constexpr uint32_t kBuild1021         = 1794606036u;
 constexpr uint64_t kPinRva            = 0x381A110ull;

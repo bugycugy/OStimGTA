@@ -518,7 +518,7 @@ public:
             furniture_.type       = "none";
             furniture_.label      = anchorVehicle_.valid() ? "Boat / Vehicle Deck" : "Current Ground";
             furniture_.pos        = {lead.savedPos.x, lead.savedPos.y, gZ};
-            // Note: GET_ENTITY_HEADING returns RADIANS in GTA VI 1.0.2.1.
+            // Note: GET_ENTITY_HEADING returns RADIANS in GTA VI.
             furniture_.headingRad = lead.savedHeading;
             furniture_.surfaceZ   = gZ;
             furniture_.valid      = true;
@@ -2477,7 +2477,7 @@ private:
             : (sceneOrigin.z + autoFloorLiftZ_ + a.originZOffset + actorOffZ + al.z + a.autoClearanceOff[2]);
         const float cmdZ = desiredCenterZ - a.coordsZShift;
 
-        // SET_ENTITY_HEADING takes RADIANS on GTA VI 1.0.2.1.
+        // SET_ENTITY_HEADING takes RADIANS on GTA VI.
         const float sceneOffX        = actorOffX + al.x + a.autoClearanceOff[0];
         const float sceneOffY        = actorOffY + al.y + a.autoClearanceOff[1];
         const float sceneOffZ        = actorOffZ + al.z + a.autoClearanceOff[2];

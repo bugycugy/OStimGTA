@@ -1,4 +1,4 @@
-// src/natives.h — Verified GTA VI (1.0.2.1 / VODKA) native IDs, typed wrappers,
+// src/natives.h — Verified GTA VI native IDs, typed wrappers,
 // hashing helpers (JOAAT + MurmurHash3_x64_128), and strict adult-only safety checks.
 #pragma once
 
@@ -45,7 +45,7 @@ constexpr uint64_t SET_ENTITY_AS_MISSION_ENTITY          = 0xF7D1A79123E63D77ull
 constexpr uint64_t IS_ENTITY_A_MISSION_ENTITY            = 0xB24B442EEC7E6F09ull;
 constexpr uint64_t SET_ENTITY_AS_NO_LONGER_NEEDED        = 0xE9D4698BB68E2D07ull;
 
-// ---- Companion Groups, Following & Vehicles (verified GTA VI 1.0.2.1) ----
+// ---- Companion Groups, Following & Vehicles (verified GTA VI) ----
 constexpr uint64_t GET_PED_GROUP_INDEX                   = 0x4B18598A0E9D1ECCull;
 constexpr uint64_t CREATE_GROUP                          = 0xF011E5C26FC8F141ull;
 constexpr uint64_t DOES_GROUP_EXIST                      = 0x060BF4418394F3DDull;
@@ -157,7 +157,7 @@ constexpr uint64_t CLEAR_FACIAL_IDLE_ANIM_OVERRIDE       = 0xE114E7D08D9DA933ull
 constexpr uint64_t PLAY_FACIAL_ANIM                      = 0x5363FF121E19A357ull;
 
 // ---- Ped dirt / blood ("noDirt" option & manual Clean/Wash Actors) ----
-// Source: _ref/vi-natives (PED/* & PERSCHAR/*, GTA VI 1.0.2.1 verified hashes).
+// Source: _ref/vi-natives (PED/* & PERSCHAR/*, GTA VI verified hashes).
 // Every call is guarded by nativeExists.
 constexpr uint64_t CLEAR_PED_ENV_DIRT                    = 0x597BAD5A9A7A26AAull;  // GTA V 0x6585D955A68452A5
 constexpr uint64_t CLEAR_PED_BLOOD_DAMAGE                = 0x5A5BA7E8701DD98Aull;  // GTA V 0x8FE22675A5A45817
@@ -183,14 +183,14 @@ constexpr uint64_t HIDE_PED_WEAPON_FOR_SCRIPTED_CUTSCENE = 0x68F53F867A8BBED0ull
 constexpr uint32_t kUnarmedWeaponHash                    = 0x5595784Fu;
 
 // ---- Physiology: Sweat, Wetness, Water, PTFX, Decals & Blush ----
-// Helper: converts a GTA V 64-bit native hash to its GTA VI 1.0.2.1 swap32+invert form
+// Helper: converts a GTA V 64-bit native hash to its GTA VI swap32+invert form
 // (matching verified CLEAR_PED_ENV_DIRT / CLEAR_PED_BLOOD_DAMAGE above).
 constexpr uint64_t swapInvertHash(uint64_t gtavHash) {
     return ~(((gtavHash & 0xFFFFFFFFull) << 32) | (gtavHash >> 32));
 }
 
 // Sweat & Wetness (OSweat / Wet Function)
-// Verified vi-natives GTA VI 1.0.2.1: SET_PED_SWEAT takes 0.0..1.0 (NOT GTA V's 0..100!)
+// Verified vi-natives GTA VI: SET_PED_SWEAT takes 0.0..1.0 (NOT GTA V's 0..100!)
 // and _CLEAR_PED_SWEAT (0xEBD9415696ACCF5C) zeroes the ped sweat component (+0x374) cleanly.
 constexpr uint64_t SET_PED_SWEAT_VI                      = swapInvertHash(0x27B0405F59637D1Full);
 constexpr uint64_t SET_PED_SWEAT_V                       = 0x27B0405F59637D1Full;
@@ -204,7 +204,7 @@ constexpr uint64_t CLEAR_PED_WETNESS_V                   = 0x9C720776DAA43E7Eull
 constexpr uint64_t IS_ENTITY_IN_WATER_VI                 = 0x53BB98DC221A3EDAull;  // verified vi-natives (corroborated, swapInvert(rdr3))
 constexpr uint64_t IS_ENTITY_IN_WATER_RDR                = swapInvertHash(0xCFB0A0D8EDD145A3ull);
 
-// Particles (OCum PTFX bursts — verified vi-natives GTA VI 1.0.2.1; asset & fx names take JOAAT Hash!)
+// Particles (OCum PTFX bursts — verified vi-natives GTA VI; asset & fx names take JOAAT Hash!)
 constexpr uint64_t REQUEST_NAMED_PTFX_ASSET_VI           = 0x43F2B1700D4DCAC4ull;  // corroborated (Hash)
 constexpr uint64_t REQUEST_NAMED_PTFX_ASSET_RDR          = swapInvertHash(0xB80D8756B4668AB6ull);
 constexpr uint64_t HAS_NAMED_PTFX_ASSET_LOADED_VI        = 0x6EC70A299A448D0Dull;  // inferred-medium (Hash)
@@ -223,7 +223,7 @@ constexpr uint64_t START_PTFX_NON_LOOPED_ON_BONE_VI      = 0x57CE79C1E5D77DA6ull
 constexpr uint64_t SET_PED_WETNESS_AMOUNT_VI             = 0x8F175D3406300A44ull;  // _SET_PED_WETNESS_AMOUNT (3 cells)
 constexpr uint64_t START_PED_WETNESS_EFFECT_VI           = 0x44AA727631184CF8ull;  // _START_PED_WETNESS_EFFECT (2 cells)
 
-// Verified GTA VI 1.0.2.1 hygiene, target-lock & UI prompt natives (_ref/vi-natives)
+// Verified GTA VI hygiene, target-lock & UI prompt natives (_ref/vi-natives)
 constexpr uint64_t GET_PED_WETNESS_LEVEL_VI              = 0x0D0B08D30A857C71ull;  // float _GET_PED_WETNESS_LEVEL(Ped)
 constexpr uint64_t GET_PED_WETNESS_AMOUNT_VI             = 0x4C68AA237855126Aull;  // float _GET_PED_WETNESS_AMOUNT(Ped)
 constexpr uint64_t GET_RAIN_LEVEL_VI                     = 0x3ECFDDB46CE4A0B3ull;  // float GET_RAIN_LEVEL()
@@ -266,13 +266,13 @@ constexpr uint64_t DISABLE_ALL_CONTROL_ACTIONS_VI        = swapInvertHash(0x5F4B
 constexpr uint64_t DISABLE_ALL_CONTROL_ACTIONS_V         = 0x5F4B6931816E599Bull;
 constexpr uint64_t DISABLE_CONTROL_ACTION_VI             = swapInvertHash(0xFE99B66D079CF6BCull);
 constexpr uint64_t DISABLE_CONTROL_ACTION_V              = 0xFE99B66D079CF6BCull;
-constexpr uint64_t ENABLE_CONTROL_ACTION_VI              = 0xA29B3EAACAEDDFDAull;  // PAD::ENABLE_CONTROL_ACTION (verified 1.0.2.1)
-constexpr uint64_t IS_CONTROL_JUST_PRESSED_VI            = 0xE224B6D0A7FBE8EFull;  // PAD::IS_CONTROL_JUST_PRESSED (verified 1.0.2.1)
-constexpr uint64_t IS_CONTROL_PRESSED_VI                 = 0x6A8DA5B50C5DE432ull;  // PAD::IS_CONTROL_PRESSED (verified 1.0.2.1)
-constexpr uint64_t GET_CONTROL_UNBOUND_NORMAL_VI         = 0x13ADF63AA47B2F63ull;  // PAD::GET_CONTROL_UNBOUND_NORMAL (verified 1.0.2.1)
-constexpr uint64_t SET_INPUT_EXCLUSIVE_VI                = 0x11D6124E121B891Aull;  // PAD::SET_INPUT_EXCLUSIVE (verified 1.0.2.1)
+constexpr uint64_t ENABLE_CONTROL_ACTION_VI              = 0xA29B3EAACAEDDFDAull;  // PAD::ENABLE_CONTROL_ACTION (verified)
+constexpr uint64_t IS_CONTROL_JUST_PRESSED_VI            = 0xE224B6D0A7FBE8EFull;  // PAD::IS_CONTROL_JUST_PRESSED (verified)
+constexpr uint64_t IS_CONTROL_PRESSED_VI                 = 0x6A8DA5B50C5DE432ull;  // PAD::IS_CONTROL_PRESSED (verified)
+constexpr uint64_t GET_CONTROL_UNBOUND_NORMAL_VI         = 0x13ADF63AA47B2F63ull;  // PAD::GET_CONTROL_UNBOUND_NORMAL (verified)
+constexpr uint64_t SET_INPUT_EXCLUSIVE_VI                = 0x11D6124E121B891Aull;  // PAD::SET_INPUT_EXCLUSIVE (verified)
 
-// ---- HUD / Waypoint & 3D World Blip Suppression During Scenes (GTA VI 1.0.2.1 verified) ----
+// ---- HUD / Waypoint & 3D World Blip Suppression During Scenes (GTA VI verified) ----
 constexpr uint64_t IS_WAYPOINT_ACTIVE                    = 0x3954A11BDFD4E440ull;  // HUD::IS_WAYPOINT_ACTIVE
 constexpr uint64_t GET_ACTIVE_WAYPOINT_COORDS            = 0x3C0878C4D64CF2F8ull;  // MAP::_GET_ACTIVE_WAYPOINT_COORDS
 constexpr uint64_t SET_WAYPOINT_OFF                      = 0xFDF2CBC60573BE17ull;  // MAP::SET_WAYPOINT_OFF
@@ -282,7 +282,7 @@ constexpr uint64_t BLIP_ADD_MODIFIER                     = 0x40E921D099D2C9B5ull
 constexpr uint64_t BLIP_REMOVE_MODIFIER                  = 0xC2873E904FA62842ull;  // MAP::BLIP_REMOVE_MODIFIER
 constexpr uint32_t kBlipModifierHiddenHash               = 0xB946AEF0u;            // joaat("blip_modifier_hidden")
 
-// ---- Wanted Level Suppression During Scenes (GTA VI 1.0.2.1 verified) ----
+// ---- Wanted Level Suppression During Scenes (GTA VI verified) ----
 constexpr uint64_t GET_PLAYER_INDEX                      = 0x26A8372BB81C7A4Full;  // PLAYER::GET_PLAYER_INDEX
 constexpr uint64_t GET_MAX_WANTED_LEVEL                  = 0x1D4867B52FB3052Eull;  // PLAYER::GET_MAX_WANTED_LEVEL
 constexpr uint64_t SET_MAX_WANTED_LEVEL                  = 0x11DC91E6D75B42D3ull;  // PLAYER::SET_MAX_WANTED_LEVEL
@@ -291,7 +291,7 @@ constexpr uint64_t GET_PLAYER_WANTED_LEVEL               = 0xF6740262543ACD06ull
 constexpr uint64_t SET_DISABLE_PLAYER_WANTED_LEVEL       = 0xC6E004E4798B2EC7ull;  // PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL
 constexpr uint64_t SET_POLICE_IGNORE_PLAYER              = 0x3CDC5451252F7504ull;  // PLAYER::SET_POLICE_IGNORE_PLAYER
 
-// ---- Player Target / Interactive Focus (GTA VI 1.0.2.1 verified) ----
+// ---- Player Target / Interactive Focus (GTA VI verified) ----
 constexpr uint64_t IS_PLAYER_INTERACTIVE_FOCUSING_VI     = 0xF8F71B7DE5AE4019ull;  // PLAYER::_IS_PLAYER_INTERACTIVE_FOCUSING (RVA 0x045032B0)
 
 }  // namespace nid
@@ -489,7 +489,7 @@ inline void clearPlayerWantedLevel(Ped playerPed) {
     if (playerPed.valid()) {
         vh::invoke<void>(nid::CLEAR_PLAYER_WANTED_LEVEL, playerPed);
     }
-    // Dual-form safety: some 1.0.2.1 builds/hooks also accept player index
+    // Dual-form safety: some builds/hooks also accept player index
     vh::invoke<void>(nid::CLEAR_PLAYER_WANTED_LEVEL, getPlayerIndex());
 }
 inline void setDisablePlayerWantedLevel(Ped playerPed, bool disable) {
@@ -799,7 +799,7 @@ inline bool setCamDofParamsSafe(Cam cam,
         return false;
     }
 }
-// Deletes & nulls the custom DoF block at cam +0x280 (verified GTA VI 1.0.2.1 CAMERA::_CLEAR_CAM_DOF_PARAMS).
+// Deletes & nulls the custom DoF block at cam +0x280 (verified GTA VI CAMERA::_CLEAR_CAM_DOF_PARAMS).
 inline bool clearCamDofParamsSafe(Cam cam) {
     static bool s_faulted = false;
     if (s_faulted || cam <= 0 || !nativeExists(nid::_CLEAR_CAM_DOF_PARAMS)) return false;
@@ -1094,7 +1094,7 @@ inline PhysiologyNativeSupport queryPhysiologyNativeSupport() {
     return s;
 }
 
-// GTA VI 1.0.2.1 SET_PED_SWEAT uses 0.0..1.0 (NOT GTA V's 0..100; values >1 overdrive RAGE9's water-drip sheet!).
+// GTA VI SET_PED_SWEAT uses 0.0..1.0 (NOT GTA V's 0..100; values >1 overdrive RAGE9's water-drip sheet!).
 inline bool setPedSweat(Ped ped, float sweat0to1) {
     if (!ped.valid()) return false;
     static const uint64_t h = phys_nat_detail::resolveOne(nid::SET_PED_SWEAT_VI, nid::SET_PED_SWEAT_V);
@@ -1625,7 +1625,7 @@ inline bool setPedHeadOverlayColor(Ped ped, int overlayId, int colorType, int co
 }
 
 // ---- Localization (strictly call on scriptMain fiber only!) ----
-// In GTA VI 1.0.2.1, GET_CURRENT_LANGUAGE returns the JOAAT hash of the ISO language tag
+// In GTA VI, GET_CURRENT_LANGUAGE returns the JOAAT hash of the ISO language tag
 // (e.g. joaat("en") = 0x08659ED8, joaat("ru") = 0xCF079985), not a 0..12 integer.
 inline bool getCurrentLanguageSafe(uint32_t& outVal) {
     outVal = 0u;
@@ -1683,29 +1683,29 @@ inline bool disableMenuNavConflictActions(int padIndex = 0) {
 
     static constexpr uint32_t kDisableRelatedActions[] = {
         0x4CF871D0u, // INPUT_PHONE (DPAD_UP; matches VISE phone_comms.luau)
-        0xE31C6A41u, // INPUT_MAP (verified 1.0.2.1 RVA 0x061917E8; blocks LMB/TrueMap M map key)
-        0xD82E0BD2u, // INPUT_FRONTEND_PAUSE (verified 1.0.2.1 RVA 0x06191868)
-        0x4A903C11u, // INPUT_FRONTEND_PAUSE_ALTERNATE (verified 1.0.2.1 RVA 0x0619186C)
-        0x171910DCu, // INPUT_FRONTEND_SELECT (verified 1.0.2.1 RVA 0x061918B0)
-        0x80F28E95u, // INPUT_PLAYER_MENU (verified 1.0.2.1 RVA 0x06191430)
-        0xE2B557A3u, // INPUT_OPEN_EMOTE_WHEEL (verified 1.0.2.1 RVA 0x06191438)
-        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified 1.0.2.1 RVA 0x06191454)
-        0x580C4473u, // INPUT_HUD_SPECIAL (verified 1.0.2.1 RVA 0x061913B0)
-        0xCF8A4ECAu, // INPUT_REVEAL_HUD (verified 1.0.2.1 DPAD_DOWN HUD/radar/markers reveal!)
+        0xE31C6A41u, // INPUT_MAP (verified RVA 0x061917E8; blocks M map key)
+        0xD82E0BD2u, // INPUT_FRONTEND_PAUSE (verified RVA 0x06191868)
+        0x4A903C11u, // INPUT_FRONTEND_PAUSE_ALTERNATE (verified RVA 0x0619186C)
+        0x171910DCu, // INPUT_FRONTEND_SELECT (verified RVA 0x061918B0)
+        0x80F28E95u, // INPUT_PLAYER_MENU (verified RVA 0x06191430)
+        0xE2B557A3u, // INPUT_OPEN_EMOTE_WHEEL (verified RVA 0x06191438)
+        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified RVA 0x06191454)
+        0x580C4473u, // INPUT_HUD_SPECIAL (verified RVA 0x061913B0)
+        0xCF8A4ECAu, // INPUT_REVEAL_HUD (verified DPAD_DOWN HUD/radar/markers reveal!)
         0x0F39B3D4u, // INPUT_SELECT_RADAR_MODE (DPAD_DOWN)
-        0x548B5C3Fu, // 1.0.2.1 radar/HUD group (adjacent to INPUT_SELECT_RADAR_MODE)
-        0x5FEF1B6Du, // 1.0.2.1 radar/HUD group (adjacent to INPUT_EXPAND_RADAR)
-        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified 1.0.2.1)
-        0x51AA7A35u, // 1.0.2.1 radar/HUD group (adjacent to INPUT_EXPAND_RADAR)
-        0x462CDB2Cu, // 1.0.2.1 radar/HUD group
+        0x548B5C3Fu, // radar/HUD group (adjacent to INPUT_SELECT_RADAR_MODE)
+        0x5FEF1B6Du, // radar/HUD group (adjacent to INPUT_EXPAND_RADAR)
+        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified)
+        0x51AA7A35u, // radar/HUD group (adjacent to INPUT_EXPAND_RADAR)
+        0x462CDB2Cu, // radar/HUD group
         0x972F8D1Eu, // INPUT_CHARACTER_WHEEL (DPAD_DOWN hold)
         0xE8342FF2u, // INPUT_MULTIPLAYER_INFO (DPAD_DOWN)
-        0x5E2D66CDu, // 1.0.2.1 multiplayer/HUD info group
-        0x1F65AE1Cu, // 1.0.2.1 multiplayer/HUD info group
+        0x5E2D66CDu, // multiplayer/HUD info group
+        0x1F65AE1Cu, // multiplayer/HUD info group
         0x580C4473u, // INPUT_HUD_SPECIAL (DPAD_DOWN)
-        0x4403F97Fu, // INPUT_GAME_MENU_DOWN (verified 1.0.2.1 DPAD_DOWN)
-        0xB1DA5574u, // INPUT_SCRIPT_PAD_DOWN (verified 1.0.2.1 DPAD_DOWN)
-        0x05CA7C52u, // INPUT_FRONTEND_DOWN (verified 1.0.2.1 DPAD_DOWN)
+        0x4403F97Fu, // INPUT_GAME_MENU_DOWN (verified DPAD_DOWN)
+        0xB1DA5574u, // INPUT_SCRIPT_PAD_DOWN (verified DPAD_DOWN)
+        0x05CA7C52u, // INPUT_FRONTEND_DOWN (verified DPAD_DOWN)
         // Weapon wheel, holster, shoulder & cover actions (prevents LB/RB bleeding through menus & Quick Align)
         0xAC4BD4F1u, // INPUT_OPEN_WHEEL_MENU
         0x080B8809u, // INPUT_SELECT_WEAPON
@@ -1780,7 +1780,7 @@ inline bool disableWorldInteractPromptsActions(int padIndex = 0) {
 
 // Cleanly suppresses GTA VI world interaction HUD prompts ("F: Close Door", "E: Sit", etc.) during an
 // active scene and guarantees full restoration on scene end, live setting toggle-off, or mod unload.
-// Verified in game_scarlett_master.exe 1.0.2.1: PromptMgr_WriteHudDataModel (RVA 0x006FB270) checks
+// Verified in known GTA VI build: PromptMgr_WriteHudDataModel (RVA 0x006FB270) checks
 // DWORD g_promptDisplayMode (RVA 0x074F7468); 0 clears the prompt HUD data model, 1..3 renders prompts.
 struct WorldPromptSuppressor {
     int32_t* pMode_      = nullptr;
@@ -1823,7 +1823,7 @@ struct WorldPromptSuppressor {
                 return reinterpret_cast<int32_t*>(const_cast<uint8_t*>(base + static_cast<uint32_t>(targetRva)));
             };
 
-            // Fast-path check at known 1.0.2.1 RVA 0x006FB270
+            // Fast-path check at known RVA 0x006FB270
             if (int32_t* fast = checkAt(0x006FB270u)) return fast;
 
             // General .text scan for future builds
@@ -1923,7 +1923,7 @@ inline bool disableAllControlActions(int padIndex = 0) {
         vh::invoke<void>(hAll, padIndex);
         return true;
     }
-    // GTA VI 1.0.2.1 has no PAD::DISABLE_ALL_CONTROL_ACTIONS native; instead PAD::DISABLE_CONTROL_ACTION
+    // GTA VI has no PAD::DISABLE_ALL_CONTROL_ACTIONS native; instead PAD::DISABLE_CONTROL_ACTION
     // (0xF863094301664992) takes RDR2/GTA6 JOAAT INPUT_* action hashes (verified from VISE ui_kit_game.luau).
     static const uint64_t hOne = phys_nat_detail::resolveOne(nid::DISABLE_CONTROL_ACTION_VI,
                                                              nid::DISABLE_CONTROL_ACTION_V);
@@ -1938,33 +1938,33 @@ inline bool disableAllControlActions(int padIndex = 0) {
     }
 
     // Phone & DPAD_DOWN HUD/radar/map-marker actions with disableRelated=true on both
-    // pad 0 (PLAYER_CONTROL) and pad 2 (FRONTEND_CONTROL). Verified against GTA VI 1.0.2.1
-    // CControl action hash table (0x061900E0..0x0619025C in game_scarlett_master.exe).
+    // pad 0 (PLAYER_CONTROL) and pad 2 (FRONTEND_CONTROL). Verified against GTA VI
+    // CControl action hash table (0x061900E0..0x0619025C in the game executable).
     static constexpr uint32_t kDisableRelatedActions[] = {
         0x4CF871D0u, // INPUT_PHONE (DPAD_UP; matches VISE phone_comms.luau)
-        0xE31C6A41u, // INPUT_MAP (verified 1.0.2.1 RVA 0x061917E8; blocks LMB/TrueMap M map key)
-        0xD82E0BD2u, // INPUT_FRONTEND_PAUSE (verified 1.0.2.1 RVA 0x06191868)
-        0x4A903C11u, // INPUT_FRONTEND_PAUSE_ALTERNATE (verified 1.0.2.1 RVA 0x0619186C)
-        0x171910DCu, // INPUT_FRONTEND_SELECT (verified 1.0.2.1 RVA 0x061918B0)
-        0x80F28E95u, // INPUT_PLAYER_MENU (verified 1.0.2.1 RVA 0x06191430)
-        0xE2B557A3u, // INPUT_OPEN_EMOTE_WHEEL (verified 1.0.2.1 RVA 0x06191438)
-        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified 1.0.2.1 RVA 0x06191454)
-        0x580C4473u, // INPUT_HUD_SPECIAL (verified 1.0.2.1 RVA 0x061913B0)
-        0xCF8A4ECAu, // INPUT_REVEAL_HUD (verified 1.0.2.1 DPAD_DOWN HUD/radar/markers reveal!)
+        0xE31C6A41u, // INPUT_MAP (verified RVA 0x061917E8; blocks M map key)
+        0xD82E0BD2u, // INPUT_FRONTEND_PAUSE (verified RVA 0x06191868)
+        0x4A903C11u, // INPUT_FRONTEND_PAUSE_ALTERNATE (verified RVA 0x0619186C)
+        0x171910DCu, // INPUT_FRONTEND_SELECT (verified RVA 0x061918B0)
+        0x80F28E95u, // INPUT_PLAYER_MENU (verified RVA 0x06191430)
+        0xE2B557A3u, // INPUT_OPEN_EMOTE_WHEEL (verified RVA 0x06191438)
+        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified RVA 0x06191454)
+        0x580C4473u, // INPUT_HUD_SPECIAL (verified RVA 0x061913B0)
+        0xCF8A4ECAu, // INPUT_REVEAL_HUD (verified DPAD_DOWN HUD/radar/markers reveal!)
         0x0F39B3D4u, // INPUT_SELECT_RADAR_MODE (DPAD_DOWN)
-        0x548B5C3Fu, // 1.0.2.1 radar/HUD group (adjacent to INPUT_SELECT_RADAR_MODE)
-        0x5FEF1B6Du, // 1.0.2.1 radar/HUD group (adjacent to INPUT_EXPAND_RADAR)
-        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified 1.0.2.1)
-        0x51AA7A35u, // 1.0.2.1 radar/HUD group (adjacent to INPUT_EXPAND_RADAR)
-        0x462CDB2Cu, // 1.0.2.1 radar/HUD group
+        0x548B5C3Fu, // radar/HUD group (adjacent to INPUT_SELECT_RADAR_MODE)
+        0x5FEF1B6Du, // radar/HUD group (adjacent to INPUT_EXPAND_RADAR)
+        0xCF0B11DEu, // INPUT_EXPAND_RADAR (verified)
+        0x51AA7A35u, // radar/HUD group (adjacent to INPUT_EXPAND_RADAR)
+        0x462CDB2Cu, // radar/HUD group
         0x972F8D1Eu, // INPUT_CHARACTER_WHEEL (DPAD_DOWN hold)
         0xE8342FF2u, // INPUT_MULTIPLAYER_INFO (DPAD_DOWN)
-        0x5E2D66CDu, // 1.0.2.1 multiplayer/HUD info group
-        0x1F65AE1Cu, // 1.0.2.1 multiplayer/HUD info group
+        0x5E2D66CDu, // multiplayer/HUD info group
+        0x1F65AE1Cu, // multiplayer/HUD info group
         0x580C4473u, // INPUT_HUD_SPECIAL (DPAD_DOWN)
-        0x4403F97Fu, // INPUT_GAME_MENU_DOWN (verified 1.0.2.1 DPAD_DOWN)
-        0xB1DA5574u, // INPUT_SCRIPT_PAD_DOWN (verified 1.0.2.1 DPAD_DOWN)
-        0x05CA7C52u, // INPUT_FRONTEND_DOWN (verified 1.0.2.1 DPAD_DOWN)
+        0x4403F97Fu, // INPUT_GAME_MENU_DOWN (verified DPAD_DOWN)
+        0xB1DA5574u, // INPUT_SCRIPT_PAD_DOWN (verified DPAD_DOWN)
+        0x05CA7C52u, // INPUT_FRONTEND_DOWN (verified DPAD_DOWN)
         // Weapon wheel, holster, shoulder & cover actions (prevents LB/RB bleeding through menus & Quick Align)
         0xAC4BD4F1u, // INPUT_OPEN_WHEEL_MENU
         0x080B8809u, // INPUT_SELECT_WEAPON

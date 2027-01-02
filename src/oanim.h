@@ -586,7 +586,7 @@ struct OAnimClip {
 
         // Legacy Sims 4 WW clips (reserved[0] == 0, skyPelvisHeight == 0.992):
         // Older packs (e.g. dist WW_Tibo131) used pure M_SKY_BIND (mean clavicle-vs-spine2 yaw ~+0.28),
-        // while newer packs converted with _S4_BIND_OVERRIDES (e.g. VODKA WW_Anarcis) have mean ~0.00.
+        // while newer packs converted with _S4_BIND_OVERRIDES (e.g. WW_Anarcis) have mean ~0.00.
         // Detect _S4_BIND_OVERRIDES from the 4-bone signed rest signature so pure clips are never double-shifted,
         // and upgrade overridden clips losslessly in-memory on load to pure M_SKY_BIND + true Sims 4 spine0Off!
         if (h.reserved[0] == 0u && std::fabs(h.skyPelvisHeight - 0.992f) < 0.002f && clip->valid()) {

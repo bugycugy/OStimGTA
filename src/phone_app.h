@@ -14,7 +14,7 @@ namespace ostim {
 
 namespace phone_const {
 
-// Cellphone UI event channel & stock event-type hashes (verified in GTA VI 1.0.2.1).
+// Cellphone UI event channel & stock event-type hashes (verified in GTA VI).
 constexpr uint32_t kChannelCellphone     = 0xC44A10D7u;  // CI_JOAAT("CELLPHONE")
 constexpr uint32_t kEvtItemFocused       = 0x984750E7u;
 constexpr uint32_t kEvtItemUnfocused     = 0xDA4D50F6u;

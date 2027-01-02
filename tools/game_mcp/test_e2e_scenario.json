@@ -1,7 +1,7 @@
 [
   {"action": "start", "timeout_s": 180, "auto_enter": true, "wait_ingame": true},
   {"action": "sleep", "seconds": 5},
-  {"action": "notify", "text": "VodkaMCPBridge E2E OK"},
+  {"action": "notify", "text": "GameMCPBridge E2E OK"},
   {"action": "tp_rel", "dx": 0, "dy": 2, "dz": 0},
   {"action": "sleep", "seconds": 1},
   {"action": "shot", "name": "e2e_world.jpg", "max_width": 1280},

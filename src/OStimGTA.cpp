@@ -1,4 +1,4 @@
-// src/OStimGTA.cpp — OStimGTA.asi (v6.1.0) for Grand Theft Auto VI (1.0.2.1 / VODKA / ViceHook)
+// src/OStimGTA.cpp — OStimGTA.asi (v6.1.0) for Grand Theft Auto VI (ViceHook / VISE)
 //
 // Architecture:
 //   - Fiber 1 (scriptMain): Config/Graph/Audio/Alignment loading, OStimThread simulation,
@@ -6,7 +6,7 @@
 //   - Fiber 2 (uiScriptMain): Pure 2D ViceHook overlay rendering via UiOverlay (ZERO native calls).
 //   - Lazy Pose Hook (0x04DA5740): Installed only on first scene start or skeleton dump via
 //     process-persistent chainable VirtualAlloc trampoline (reload-safe, coexists with sibling mods like Kerosene).
-//   - Persistent IAT Keyboard Filter: Blocks menu/FreeCam keys from reaching vodka.exe / SDL3.dll.
+//   - Persistent IAT Keyboard Filter: Blocks menu/FreeCam keys from reaching the host executable / SDL3.dll.
 //
 // 65% Keyboard Right-Hand Defaults (configurable in OStimGTA.ini):
 //   ;  (Tap)         : Open Start Menu (idle) / Toggle Scene Menu (in-scene)
@@ -1671,7 +1671,7 @@ static void safeDeleteSpawnedPed(Ped ped) {
     nat::setEntityAsMissionEntity(ped, true, true);
     nat::deletePed(&ped);
     if (nat::doesEntityExist(ped)) {
-        // Fallback if DELETE_PED was deferred/ignored by the runner (e.g. VODKA Continued):
+        // Fallback if DELETE_PED was deferred/ignored by the host loader:
         // move out of view, release mission flag, and retry deletion once.
         const Vector3 cur = nat::getEntityCoords(ped);
         nat::freezeEntityPosition(ped, true);
@@ -2474,7 +2474,7 @@ static bool             g_savedWaypointActive = false;
 static Vector3          g_savedWaypointPos{};
 static std::vector<int> g_hiddenWorldBlips;
 
-// SEH-guarded read of GTA VI 1.0.2.1 Global Blip Pool (RVA 0x07BC6828) for nearby active blip handles.
+// SEH-guarded read of GTA VI Global Blip Pool (RVA 0x07BC6828) for nearby active blip handles.
 static void collectNearbyWorldBlipHandlesSeh(uintptr_t gameBase, const Vector3& center,
                                              float maxDistSq, std::vector<int>& outHandles) {
     __try {
@@ -6386,7 +6386,7 @@ static void tickGamepad(uint64_t nowMs) {
     const bool inScene  = g_thread.isActive();
 
     // ---- 1. Suppress conflicting GTA native & launcher-layer controls when OStim UI or FreeCam is active ----
-    // Must run even when no gamepad is connected: under LARP/LMB/VODKA, the layer translates keyboard
+    // Must run even when no gamepad is connected: some input layers translate keyboard
     // keys (e.g. Up Arrow -> DPAD_UP -> in-game phone, WASD -> move, Enter/B -> melee) into pad actions
     // outside game.exe/SDL3.dll IAT. Hold suppression for a brief 150ms grace window after menu close so
     // the closing key/button press cannot bleed into a punch or phone open on the exit frame.
@@ -6916,7 +6916,7 @@ static void scriptMainImpl() {
          g_cfg.redressOnEnd ? 1 : 0,
          g_cfg.noDirt ? 1 : 0);
 
-    // 2. Initialize skeleton engine (validates 1.0.2.1 fingerprint & signatures; pose hook stays lazy!)
+    // 2. Initialize skeleton engine (validates build fingerprint & signatures; pose hook stays lazy!)
     const uintptr_t gameBase = reinterpret_cast<uintptr_t>(getGameBase());
     g_engineReady            = skel::init(gameBase, g_cfg.allowSignatureResolve);
     if (!g_engineReady && addr::g_resolution.decision == addr::Decision::SignatureResolved) {
@@ -8172,7 +8172,7 @@ static void scriptMainImpl() {
                     const Ped povPed = actors[static_cast<size_t>(g_cineCam.povActorIdx())].ped;
                     // Only hide the POV actor's head & strand-hair while the actual rendered camera is
                     // close to that actor's head (<0.45 m). If any external camera (PhotoMode, external
-                    // FreeCam, vodka_cam_frame, Rockstar cam) takes over from afar, restore the head so
+                    // FreeCam, script camera, Rockstar cam) takes over from afar, restore the head so
                     // the actor is never rendered headless in third-person views.
                     bool hideHead = true;
                     Vector3 eyePos{}, eyeFwd{}, eyeUp{};

@@ -1,6 +1,6 @@
 # Superseded: src/sig_patterns.inc now comes from the game file (make_signatures.py --pe). Kept as the small
 # input of the fallback text mode and its test.
-# Byte evidence for GTA VI 1.0.2.1 (stamp 1794606036, image 0x0B06D000) that already existed locally.
+# Byte evidence for known GTA VI build (stamp 1794606036, image 0x0B06D000) that already existed locally.
 # 48..176-byte entries: hex dumps in earlier research transcripts (antigravity brain folders 63690d98, 6084f766,
 # ad836ea1, 66496f09, 2bfebab3). Short entries: the prologue checks compiled into the mod. Nothing here is
 # guessed; addresses without bytes (ExprIdx1..3, EngineLock) are simply absent.

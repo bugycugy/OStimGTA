@@ -1,6 +1,6 @@
 // tests/test_mouse_fallback.cpp — Regression test for WndProc mouse-wheel fallback
 // Ensures:
-//   1) Raw Input registrations (e.g. truekeys / larp-more-better / suspect) are never touched.
+//   1) Raw Input registrations (e.g. sibling input mods / SDL3) are never touched.
 //   2) Inactive wheel capture is 100% pass-through to original WndProc.
 //   3) Active fallback captures WM_MOUSEWHEEL deltas and suppresses original WndProc weapon scroll.
 //   4) Primary Raw Input recent timestamp prevents double-counting.
@@ -90,7 +90,7 @@ int main() {
         DispatchMessageW(&msg);
     }
 
-    // Register Raw Input for generic mouse (simulates truekeys / larp-more-better / suspect / SDL3).
+    // Register Raw Input for generic mouse (simulates sibling input mods / SDL3).
     RAWINPUTDEVICE rid{};
     rid.usUsagePage = 0x01;
     rid.usUsage     = 0x02;

@@ -38,7 +38,7 @@ VH_API BOOL nativeExists(uint64_t id);
 // Called on the script thread for each key transition while the game window
 // has focus (pad buttons also while it's in plain view: see gameInView). Same
 // signature as Script Hook V's KeyboardHandler. Pad buttons
-// (see getPadState: XInput, and SDL 3 under larp) arrive here too, as VK_GAMEPAD_A ... VK_GAMEPAD_VIEW
+// (see getPadState: XInput and SDL 3 backends) arrive here too, as VK_GAMEPAD_A ... VK_GAMEPAD_VIEW
 // (winuser.h): A B X Y, the shoulders, the triggers, the d-pad, Menu and View.
 // No keys reach plugins while ViceHook's console is open.
 typedef void (*KeyboardHandler)(DWORD key, WORD repeats, BYTE scanCode, BOOL isExtended,
@@ -47,14 +47,14 @@ VH_API void keyboardHandlerRegister(KeyboardHandler handler);
 VH_API void keyboardHandlerUnregister(KeyboardHandler handler);
 // Keeps input from the game for this frame: call it every frame you need it
 // (it lapses on its own). The game reads the keyboard through the layer, which
-// is blocked for every key; for pads only the d-pad, A and B are blocked: Xbox
-// pads read through XInput, and under larp every pad it reads through SDL 3.
+// is blocked for every key; for pads only the d-pad, A and B are blocked:
+// pads read through XInput, and every pad read through SDL 3.
 #define VH_BLOCK_KEYBOARD 1
 #define VH_BLOCK_PAD_NAV 2
 VH_API void blockGameInput(uint32_t what);
-// Every pad ViceHook reads, merged: XInput pads (Xbox pads, and anything
+// Every pad ViceHook reads, merged: XInput pads (standard controllers, and anything
 // DS4Windows or Steam shows as one) and, under a layer that reads controllers
-// through SDL 3 (larp), the pads it sees, PlayStation pads included. Same layout
+// through SDL 3, the pads it sees, PlayStation pads included. Same layout
 // as XINPUT_GAMEPAD: XINPUT_GAMEPAD_* button bits (A is cross, B circle), sticks
 // -32768..32767 with up and right positive, triggers 0..255. Never blocked.
 // FALSE, all zero, without a pad. From a script fiber. Newer than ViceHook
@@ -111,7 +111,7 @@ VH_API BOOL spawnVehicle(uint64_t modelKey, Vector3 pos, float heading, Vehicle*
 VH_API BOOL spawnPed(uint64_t modelKey, Vector3 pos, float heading, Ped* out);
 
 // ---- Misc -----------------------------------------------------------------
-// The game executable's PE timestamp (1794606036 = Xbox Series 1.0.2.1).
+// The game executable's PE timestamp (1794606036 = known GTA VI build).
 VH_API uint32_t getGameVersion();
 // ViceHook's own version, 0xMMmmpp.
 VH_API uint32_t getHookVersion();

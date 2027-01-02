@@ -2,7 +2,7 @@
 // & Studio Lighting Toolkit (up to 3 custom placeable scene lights).
 //
 // Inspired by TMS_OStimAutoLight & Skyrim Lighting Toolkits, built natively for
-// GTA VI (1.0.2.1 / ViceHook) via GRAPHICS::DRAW_LIGHT_WITH_RANGE, CLOCK, and
+// GTA VI (ViceHook / VISE) via GRAPHICS::DRAW_LIGHT_WITH_RANGE, CLOCK, and
 // INTERIOR natives.
 //
 // Pure-math core (`ostim::light_math`) can be compiled standalone with

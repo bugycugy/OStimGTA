@@ -1,4 +1,4 @@
-// Auto-generated from OStimGTA Tribute logo (128x128 BC7 Mode-6, Xbox Scarlett tiled layout).
+// Auto-generated from OStimGTA Tribute logo (128x128 BC7 Mode-6, tiled layout).
 // Zero external disk files required; injected purely at runtime via Rds5EnqueueRead (0x04FFD520) redirection.
 #pragma once
 

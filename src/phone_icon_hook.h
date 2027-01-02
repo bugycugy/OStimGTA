@@ -49,8 +49,8 @@ struct TtdbSlotLocation {
     uint64_t fileSize       = 0;
 };
 
-// Exact DirectStorage Xbox request layout used by Rds5EnqueueRead (0x04FFD520) -> IDStorageQueue::vtable[3].
-struct alignas(8) DStorageRequestXbox {
+// Exact DirectStorage request layout used by Rds5EnqueueRead (0x04FFD520) -> IDStorageQueue::vtable[3].
+struct alignas(8) DStorageRequest {
     uint64_t options;       // +0x00: 0x400000 (SOURCE_MEMORY) | (gpuRes ? 0x200000 : 0)
     void*    destination;   // +0x08: gpuRes ? gpuRes : dstBuf
     uint64_t destOffset;    // +0x10: gpuRes ? (uintptr_t(dstBuf) & 0xFFFFULL) : 0ULL
@@ -63,12 +63,12 @@ struct alignas(8) DStorageRequestXbox {
     uint64_t tag;           // +0x38: 0
     uint64_t pad40;         // +0x40: 0
 };
-static_assert(sizeof(DStorageRequestXbox) == 0x48, "DStorageRequestXbox must be 72 bytes");
+static_assert(sizeof(DStorageRequest) == 0x48, "DStorageRequest must be 72 bytes");
 
 // Pure helper constructing an uncompressed memory-source DirectStorage request for the 128x128 BC7 icon.
-inline DStorageRequestXbox buildMemoryIconDStorageRequest(
+inline DStorageRequest buildMemoryIconDStorageRequest(
     void* iconSrc, void* dstBuf, void* gpuRes, uint32_t byteSize) {
-    DStorageRequestXbox req{};
+    DStorageRequest req{};
     req.options      = 0x400000ULL | (gpuRes ? 0x200000ULL : 0ULL);
     req.destination  = gpuRes ? gpuRes : dstBuf;
     req.destOffset   = gpuRes ? (reinterpret_cast<uintptr_t>(dstBuf) & 0xFFFFULL) : 0ULL;
@@ -810,12 +810,12 @@ private:
                 gpuRes = reinterpret_cast<FnLookupGpu>(fnLookupGpuDst)(iconDst);
             }
             outUsedGpu = (gpuRes != nullptr);
-            DStorageRequestXbox req = buildMemoryIconDStorageRequest(iconBc7Buf, iconDst, gpuRes, byteSize);
+            DStorageRequest req = buildMemoryIconDStorageRequest(iconBc7Buf, iconDst, gpuRes, byteSize);
             void* dsQueue = *reinterpret_cast<void**>(reinterpret_cast<uint8_t*>(queueObj) + 0x18);
             if (!dsQueue) return false;
             void** vtbl = *reinterpret_cast<void***>(dsQueue);
             if (!vtbl || !vtbl[3]) return false;
-            using FnEnqueue = void(__fastcall*)(void*, const DStorageRequestXbox*);
+            using FnEnqueue = void(__fastcall*)(void*, const DStorageRequest*);
             reinterpret_cast<FnEnqueue>(vtbl[3])(dsQueue, &req);
             return true;
         } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -921,46 +921,66 @@ private:
         return parseTtdbSlotFromStream(f, fsz, kCustomIconTexKey, out);
     }
 
-    static std::wstring utf8ToWide(const std::string& s) {
-        if (s.empty()) return {};
-        const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), nullptr, 0);
-        if (n <= 0) return {};
-        std::wstring out(static_cast<size_t>(n), L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), out.data(), n);
-        return out;
+    static void appendParentCandidates(std::wstring dir, int maxUp, std::vector<std::wstring>& out) {
+        auto pushUnique = [&](const std::wstring& root) {
+            if (root.empty()) return;
+            std::wstring p = root;
+            while (!p.empty() && (p.back() == L'\\' || p.back() == L'/')) p.pop_back();
+            if (p.empty()) return;
+            p += L"\\data\\ttdb\\ui\\ttdb_ui.ttpf";
+            for (const auto& existing : out) {
+                if (_wcsicmp(existing.c_str(), p.c_str()) == 0) return;
+            }
+            out.push_back(std::move(p));
+        };
+        for (int depth = 0; depth <= maxUp && !dir.empty(); ++depth) {
+            pushUnique(dir);
+            const size_t slash = dir.find_last_of(L"\\/");
+            if (slash == std::wstring::npos || slash <= 2) break;
+            dir.resize(slash);
+        }
+    }
+
+    static std::vector<std::wstring> collectTtdbCandidatePaths() {
+        std::vector<std::wstring> paths;
+        // 1. Relative to current working directory (and parent folders)
+        wchar_t buf[MAX_PATH] = {};
+        if (GetCurrentDirectoryW(MAX_PATH, buf) > 0) {
+            appendParentCandidates(std::wstring(buf), 2, paths);
+        }
+        // 2. Relative to the running host executable (and parent folders)
+        if (GetModuleFileNameW(nullptr, buf, MAX_PATH) > 0) {
+            std::wstring exeDir(buf);
+            const size_t slash = exeDir.find_last_of(L"\\/");
+            if (slash != std::wstring::npos) {
+                exeDir.resize(slash);
+                appendParentCandidates(exeDir, 3, paths);
+            }
+        }
+        // 3. Relative to OStimGTA.asi itself (e.g. mods\, plugins\, native\plugins\)
+        HMODULE hSelf = nullptr;
+        if (GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(&collectTtdbCandidatePaths), &hSelf) &&
+            hSelf != nullptr &&
+            GetModuleFileNameW(hSelf, buf, MAX_PATH) > 0) {
+            std::wstring modDir(buf);
+            const size_t slash = modDir.find_last_of(L"\\/");
+            if (slash != std::wstring::npos) {
+                modDir.resize(slash);
+                appendParentCandidates(modDir, 4, paths);
+            }
+        }
+        // 4. Optional GTA6_GAME_DIR override
+        if (GetEnvironmentVariableW(L"GTA6_GAME_DIR", buf, MAX_PATH) > 0) {
+            appendParentCandidates(std::wstring(buf), 0, paths);
+        }
+        return paths;
     }
 
     static bool locateTtdbIconSlot(TtdbSlotLocation& out) {
-        // 1. Relative to current working directory
-        wchar_t cwd[MAX_PATH] = {};
-        if (GetCurrentDirectoryW(MAX_PATH, cwd) > 0) {
-            std::wstring p = std::wstring(cwd) + L"\\data\\ttdb\\ui\\ttdb_ui.ttpf";
+        for (const auto& p : collectTtdbCandidatePaths()) {
             if (tryParseTtdbPath(p, out)) return true;
-        }
-        // 2. VODKA launcher-config.json "gameDir"
-        wchar_t appData[MAX_PATH] = {};
-        if (GetEnvironmentVariableW(L"APPDATA", appData, MAX_PATH) > 0) {
-            std::wstring cfgPath = std::wstring(appData) + L"\\app.skuza.vodka\\launcher-config.json";
-            std::ifstream f(cfgPath);
-            if (f.is_open()) {
-                std::string json((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-                const size_t kPos = json.find("\"gameDir\"");
-                if (kPos != std::string::npos) {
-                    const size_t col = json.find(':', kPos + 9);
-                    const size_t q1  = (col != std::string::npos) ? json.find('"', col + 1) : std::string::npos;
-                    if (q1 != std::string::npos) {
-                        std::string rawDir;
-                        for (size_t i = q1 + 1; i < json.size(); ++i) {
-                            char c = json[i];
-                            if (c == '\\' && i + 1 < json.size()) { rawDir.push_back(json[++i]); continue; }
-                            if (c == '"') break;
-                            rawDir.push_back(c);
-                        }
-                        std::wstring p = utf8ToWide(rawDir) + L"\\data\\ttdb\\ui\\ttdb_ui.ttpf";
-                        if (tryParseTtdbPath(p, out)) return true;
-                    }
-                }
-            }
         }
         return false;
     }
@@ -980,34 +1000,8 @@ private:
     static bool locateTtdbPortraitSlots(
         const std::vector<uint64_t>& keys,
         std::vector<std::pair<uint64_t, TtdbSlotLocation>>& out) {
-        wchar_t cwd[MAX_PATH] = {};
-        if (GetCurrentDirectoryW(MAX_PATH, cwd) > 0) {
-            std::wstring p = std::wstring(cwd) + L"\\data\\ttdb\\ui\\ttdb_ui.ttpf";
+        for (const auto& p : collectTtdbCandidatePaths()) {
             if (tryParseTtdbPortraitSlotsPath(p, keys, out)) return true;
-        }
-        wchar_t appData[MAX_PATH] = {};
-        if (GetEnvironmentVariableW(L"APPDATA", appData, MAX_PATH) > 0) {
-            std::wstring cfgPath = std::wstring(appData) + L"\\app.skuza.vodka\\launcher-config.json";
-            std::ifstream f(cfgPath);
-            if (f.is_open()) {
-                std::string json((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-                const size_t kPos = json.find("\"gameDir\"");
-                if (kPos != std::string::npos) {
-                    const size_t col = json.find(':', kPos + 9);
-                    const size_t q1  = (col != std::string::npos) ? json.find('"', col + 1) : std::string::npos;
-                    if (q1 != std::string::npos) {
-                        std::string rawDir;
-                        for (size_t i = q1 + 1; i < json.size(); ++i) {
-                            char c = json[i];
-                            if (c == '\\' && i + 1 < json.size()) { rawDir.push_back(json[++i]); continue; }
-                            if (c == '"') break;
-                            rawDir.push_back(c);
-                        }
-                        std::wstring p = utf8ToWide(rawDir) + L"\\data\\ttdb\\ui\\ttdb_ui.ttpf";
-                        if (tryParseTtdbPortraitSlotsPath(p, keys, out)) return true;
-                    }
-                }
-            }
         }
         return false;
     }

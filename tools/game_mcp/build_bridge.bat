@@ -37,14 +37,14 @@ if not exist "%ROOT%\sdk\ViceHook.lib" (
     if errorlevel 1 exit /b 2
 )
 
-echo === Compiling VodkaMCPBridge.asi ===
-cl /nologo /std:c++20 /O2 /MT /EHa /utf-8 /W4 /WX- /I"%ROOT%\src" /I"%ROOT%\sdk" /LD src\VodkaMCPBridge.cpp /Fe:VodkaMCPBridge.asi /link "%ROOT%\sdk\ViceHook.lib" user32.lib kernel32.lib
+echo === Compiling GameMCPBridge.asi ===
+cl /nologo /std:c++20 /O2 /MT /EHa /utf-8 /W4 /WX- /I"%ROOT%\src" /I"%ROOT%\sdk" /LD src\GameMCPBridge.cpp /Fe:GameMCPBridge.asi /link "%ROOT%\sdk\ViceHook.lib" user32.lib kernel32.lib
 if errorlevel 1 (
     echo [ERROR] Compilation or linking failed.
     exit /b 3
 )
 
-del /Q VodkaMCPBridge.obj VodkaMCPBridge.exp VodkaMCPBridge.lib 2>nul
-for %%F in (VodkaMCPBridge.asi) do echo === BUILD SUCCEEDED: %%~fF (%%~zF bytes) ===
+del /Q GameMCPBridge.obj GameMCPBridge.exp GameMCPBridge.lib 2>nul
+for %%F in (GameMCPBridge.asi) do echo === BUILD SUCCEEDED: %%~fF (%%~zF bytes) ===
 exit /b 0
 endlocal

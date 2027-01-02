@@ -1,6 +1,6 @@
-# GTA VI (`1.0.2.1`) Engine & Modding Reference
+# GTA VI Engine & Modding Reference
 
-> **Target Build:** Grand Theft Auto VI Xbox Series `1.0.2.1` (`game_scarlett_master.exe`, PE timestamp `1794606036`, `SizeOfImage = 0x0B06D000`) running under **VODKA / Larp / VIctory / Darner** (Windows, ViceHook / VISE) or **PengVIn** (Linux x86-64).
+> **Target Build:** Grand Theft Auto VI (PE timestamp `1794606036`, `SizeOfImage = 0x0B06D000`) on Windows (ViceHook / VISE) or **PengVIn** (Linux x86-64).
 
 This guide captures verified engine internals, RVAs, 64-bit native hashes, skeleton/facial/MetaPed rules, and hot-reload invariants used across `OStimGTA`.
 
@@ -24,17 +24,17 @@ flowchart LR
    - `scriptMain()` runs heavy native operations (streaming, spawning, MetaPed changes, `WAIT(...)`).
    - `uiScriptMain()` renders the 2D overlay every frame (`WAIT(0)` when open, **zero native calls**). Mixing slow native waits with overlay drawing causes severe UI flicker.
 2. **No native 2D drawing API in GTA VI:** Use ViceHook's `drawRect`, `drawText`, `createTexture`, and `drawImage` (normalized `0.0..1.0` screen space, `0xRRGGBBAA` color).
-3. **Entity / Ped handles are 16 bytes (`uint64_t a, b`), NEVER `int32_t`:** In GTA VI `1.0.2.1`, `a` can be shared across peds while `b` distinguishes individuals. Always store and compare the full 128-bit handle.
+3. **Entity / Ped handles are 16 bytes (`uint64_t a, b`), NEVER `int32_t`:** In GTA VI, `a` can be shared across peds while `b` distinguishes individuals. Always store and compare the full 128-bit handle.
 4. **Model hashes are 64-bit (`uint64_t`), NOT 32-bit JOAAT:** Computed via `MurmurHash3_x64_128(lowercase_name, seed=0)` taking the low 64 bits (`h1`).
 5. **Selective keyboard filtering & reading keys while input is blocked:**
    - `blockGameInput(VH_BLOCK_KEYBOARD)` blocks all keyboard input and ViceHook hooks `user32.dll!GetAsyncKeyState` via MinHook, returning `0` even to `.asi` plugins while blocked.
    - To read live key states inside FreeCam or overlays when game input is suppressed, call `win32u.dll!NtUserGetAsyncKeyState` (see `src/freecam.h`) or track transitions in `KeyboardHandler`.
-   - Selective key suppression (e.g., blocking menu arrows or FreeCam WASD while allowing everything else) uses process-persistent IAT hooks on `user32.dll` (`GetAsyncKeyState`, `GetKeyState`, `GetKeyboardState`, `GetRawInputData`) in `vodka.exe` / `SDL3.dll` (see `src/hook_stub.h`).
+   - Selective key suppression (e.g., blocking menu arrows or FreeCam WASD while allowing everything else) uses process-persistent IAT hooks on `user32.dll` (`GetAsyncKeyState`, `GetKeyState`, `GetKeyboardState`, `GetRawInputData`) in the host executable / `SDL3.dll` (see `src/hook_stub.h`).
 
 ### Reserved Hotkeys (Avoid Conflicts)
 | Keys | Owner |
 |---|---|
-| `F5`–`F10` | VODKA overlay / FPS / settings |
+| `F5`–`F10` | Host overlay / FPS / settings |
 | `F2`–`F4`, `F11`–`F12` | Kerosene / sibling trainers |
 | `~`, `Insert` | ViceHook console & plugin reload |
 | `=` / `+` (`VK_OEM_PLUS`) | Frame Generation overlays |
@@ -42,11 +42,11 @@ flowchart LR
 
 ---
 
-## 2. Verified Engine RVA Map (`1.0.2.1`) & 64-Bit Natives
+## 2. Verified Engine RVA Map & 64-Bit Natives
 
-> **Safety Gate:** Always resolve addresses through `src/addr_resolver.h` + `src/sig_patterns.inc` (which checks PE timestamp `1794606036`, `SizeOfImage == 0x0B06D000`, and prologue bytes — or signature scans when `allowSignatureResolve=true`). Note that runners may install a 10-byte `E9 rel32 + 5x NOP` detour on `0x027AB720` (`RemoveCategories`); accept both clean prologues and detours.
+> **Safety Gate:** Always resolve addresses through `src/addr_resolver.h` + `src/sig_patterns.inc` (which checks PE timestamp `1794606036`, `SizeOfImage == 0x0B06D000`, and prologue bytes — or signature scans when `allowSignatureResolve=true`). Note that host loaders may install a 10-byte `E9 rel32 + 5x NOP` detour on `0x027AB720` (`RemoveCategories`); accept both clean prologues and detours.
 
-### 2.1. Key Engine RVAs (`game_scarlett_master.exe`)
+### 2.1. Key Engine RVAs
 | RVA | Purpose | Notes |
 |---|---|---|
 | `0x0526E340` | `ResolvePed` (`Ped{a,b}` → `CPed*`) | `uint64_t(const uint64_t ref[2])` |
@@ -80,7 +80,7 @@ flowchart LR
 - **All angles are in RADIANS, NOT degrees** (`GET_ENTITY_HEADING`, `SET_ENTITY_HEADING`, `SET_PED_DESIRED_HEADING`, `GET_GAMEPLAY_CAM_ROT`, `SET_CAM_ROT`, `GET_FINAL_RENDERED_CAM_ROT`).
 - **`SET_ENTITY_COORDS` adds half capsule height (~0.97–1.03 m)** while `GET_ENTITY_COORDS` returns the capsule center. Always calibrate `coordsZShift` from `actual.z - desired.z` (and re-check after removing shoes).
 - **`FREEZE_ENTITY_POSITION(true)` does NOT lock player yaw:** Moving the mouse/camera still rotates `m_fDesiredHeading`. Read live `GET_ENTITY_HEADING(ped)` and if drift `> 0.004 rad`, apply `SET_ENTITY_HEADING` + `SET_PED_DESIRED_HEADING` + `FORCE_ALL_HEADING_VALUES_TO_ALIGN`.
-- **`TASK_PLAY_ANIM`, `CREATE_SYNCHRONIZED_SCENE`, and `INVALIDATE_IDLE_CAM` do not exist in `1.0.2.1`:** Custom animations run through `SkeletonPose` + `PoseJob` / `CopyJob` / `MotionTreeClothJob`; AFK idle camera is cancelled per-tick via `CAMERA::IS_CINEMATIC_IDLE_CAM_RENDERING` (`0x7A1B32DF74B52D9A`) → `CAMERA::_TRIGGER_CINEMATIC_CAM_EXIT` (`0x2C3F3E766539A5C9`).
+- **`TASK_PLAY_ANIM`, `CREATE_SYNCHRONIZED_SCENE`, and `INVALIDATE_IDLE_CAM` do not exist in this build:** Custom animations run through `SkeletonPose` + `PoseJob` / `CopyJob` / `MotionTreeClothJob`; AFK idle camera is cancelled per-tick via `CAMERA::IS_CINEMATIC_IDLE_CAM_RENDERING` (`0x7A1B32DF74B52D9A`) → `CAMERA::_TRIGGER_CINEMATIC_CAM_EXIT` (`0x2C3F3E766539A5C9`).
 - **Hash trap:** `0xE140157F368C1995` is `CLOCK::_IS_CLOCK_PAUSED`, **not** `IS_CINEMATIC_IDLE_CAM_RENDERING` (`0x7A1B32DF74B52D9A`).
 - **`SET_ENTITY_COLLISION` ignores `keepPhysics` on `CPed`:** It only sets bucket `2` (`0x48391B87`) in `PedPhysicsCtrl`. To disable ped-vs-ped collision without disabling world collision, use `SET_ENTITY_NO_COLLISION_ENTITY`.
 - **Never call `PAUSE_CLOCK`** from an `.asi` plugin (null-script access violation). Lock time by periodically re-applying `SET_CLOCK_TIME` (`0x04D21127C5AD3A60`, `p3=FALSE`).

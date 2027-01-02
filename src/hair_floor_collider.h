@@ -1,11 +1,11 @@
-// src/hair_floor_collider.h — Multi-actor strand-hair floor collider injection for GTA VI (1.0.2.1).
+// src/hair_floor_collider.h — Multi-actor strand-hair floor collider injection for GTA VI.
 //
 // Hooks CollectHairColliders (RVA 0x0518B610) via job_hook::g_hairCollectJob (post-hook) and inserts
 // a synthetic 30 m radius sphere collider (packed shape type 2, {30, 30, 0}) at index 0 of the engine's
 // HairCollider vector at HairComponent + 0xC0 so GPU strand-hair simulation (smh_sim) rests cleanly on
 // floors and furniture surfaces instead of falling through them.
 //
-// Verified format (game_scarlett_master.exe 1.0.2.1):
+// Verified format (known GTA VI build):
 //   - HairComponent + 0x08 -> owner ptr; *(uintptr_t*)owner == CPed*
 //   - HairComponent + 0xC0 -> ColliderVec { int32_t capacity; int32_t count; Collider* data; } (16 bytes)
 //   - Collider stride: 0x54 bytes (0x04DB6760; first 0x50 bytes uploaded to GPU in 0x003B0180)
@@ -341,7 +341,7 @@ inline bool guardedApplyFloor(uintptr_t comp,
                     *outHasTmplPos = 1;
                 }
 
-                // GTA VI 1.0.2.1 stores HairCollider::pos in UNSCALED PED OBJECT SPACE (0x05090430 -> 0x04DB6760).
+                // GTA VI stores HairCollider::pos in UNSCALED PED OBJECT SPACE (0x05090430 -> 0x04DB6760).
                 // When world-space direct check returns NotWorldSpace, transform world Floor via CPed + 0x40!
                 if (r == Result::NotWorldSpace) {
                     float m[16];

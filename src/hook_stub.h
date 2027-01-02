@@ -211,7 +211,7 @@ inline TargetDetourMode inspectTargetDetour(uintptr_t target,
         return TargetDetourMode::PatchTargetPtr64;
     }
 
-    // Case 2: 5-byte E9 <rel32> (VISF bbc_mods.dll / larp_loader::detour / MinHook / etc.)
+    // Case 2: 5-byte E9 <rel32> (VISF bbc_mods.dll / loader detour / MinHook / etc.)
     if (curBytes[0] == 0xE9) {
         int32_t rel = 0;
         std::memcpy(&rel, curBytes + 1, 4);
@@ -225,7 +225,7 @@ inline TargetDetourMode inspectTargetDetour(uintptr_t target,
             relayBytes[0] == 0xFF && relayBytes[1] == 0x25 &&
             relayBytes[2] == 0x00 && relayBytes[3] == 0x00 &&
             relayBytes[4] == 0x00 && relayBytes[5] == 0x00) {
-            // Case 2A: relay is FF 25 00 00 00 00 <u64> (larp_loader::detour or our Case 2B near-relay)
+            // Case 2A: relay is FF 25 00 00 00 00 <u64> (loader detour or our Case 2B near-relay)
             uint64_t existingDest = 0;
             std::memcpy(&existingDest, relayBytes + 6, 8);
             if (!isExecutable(static_cast<uintptr_t>(existingDest), 1)) {
@@ -864,7 +864,7 @@ namespace expr_hook {
 
 using ExprCallback = void (*)(uintptr_t frameProxy);
 
-// Verified GTA VI 1.0.2.1 (stamp=1794606036, SizeOfImage=0x0B06D000) prologue at RVA 0x0011B580:
+// Verified GTA VI (stamp=1794606036, SizeOfImage=0x0B06D000) prologue at RVA 0x0011B580:
 //   push rbp; push r15..r12; push rsi; push rdi; push rbx; sub rsp, 0x78  (16 bytes, zero RIP-rel)
 inline uint32_t           kExprProcessAllRva = 0x0011B580u;  // replaced only by skel::applyResolvedAddresses()
 static constexpr size_t   kPatchSize         = 16;
@@ -1194,7 +1194,7 @@ inline bool installAllHooksBatch(uintptr_t gameBase,
 }
 
 // ============================================================================
-//  2. KbFilterStub — Persistent IAT Input Filter (vodka.exe + SDL3.dll)
+//  2. KbFilterStub — Persistent IAT Input Filter (host executable + SDL3.dll)
 // ============================================================================
 namespace kb_filter {
 
@@ -1311,7 +1311,7 @@ inline std::atomic<bool>      g_forceInputFallback{false};
 
 // Independent game-window WndProc mouse-wheel fallback (no global WH_MOUSE_LL hook, no
 // worker thread, and NO DirectInput8 — DirectInput8 Acquire() calls RegisterRawInputDevices
-// internally on Windows 10/11 and steals WM_INPUT mouse deltas from truekeys / larp / suspect!).
+// internally on Windows 10/11 and steals WM_INPUT mouse deltas from sibling input mods / SDL3!).
 // Reuses a persistent StubPage/StubSlot trampoline so DllMain(DLL_PROCESS_DETACH) NEVER calls
 // SetWindowLongPtrW under Loader Lock; unloading simply nulls activeHook and drains inFlight.
 static constexpr uint32_t kWndProcTag = 0x300u;
@@ -1856,7 +1856,7 @@ inline LRESULT CALLBACK hkGameWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
 
     if (msg == WM_INPUT && lParam != 0) {
         // Read-only peek via original GetRawInputData so WM_INPUT stays completely untouched
-        // for the game and sibling mods (truekeys / larp-more-better / suspect).
+        // for the game and sibling input mods.
         RAWINPUT ri{};
         UINT sz = static_cast<UINT>(sizeof(ri));
         RawInputFn origRaw = reinterpret_cast<RawInputFn>(g_origRaw[0].load(std::memory_order_acquire));

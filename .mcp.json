@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "vodka-mcp": {
+    "game-mcp": {
       "type": "stdio",
       "command": "python",
       "args": [
-        "tools/vodka_mcp/vodka_mcp_server.py"
+        "tools/game_mcp/game_mcp_server.py"
       ]
     }
   }

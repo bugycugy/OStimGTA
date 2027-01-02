@@ -5,7 +5,7 @@
 // the job's own frame, runs the job and puts the original values back. OFF by default ([Compatibility]
 // hairClothFix): 0 = not installed, 1 = read-only probe, 2 = write.
 //
-// Proven by disassembly of game_scarlett_master.exe 1.0.2.1:
+// Proven by disassembly of the known GTA VI build:
 //   - 0x04F833B0 is the only code that creates this job. It stores a 32-bit frame INDEX at job+0x28, and
 //     0x048AA469..0x048AA49F turns it into a full 64-bit pointer before any job is started (if the arena
 //     allocation fails, 0x048AA4ED starts no job at all).

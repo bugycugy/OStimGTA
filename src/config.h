@@ -1,6 +1,6 @@
 // src/config.h — OStimGTA.ini configuration loader, writer & 65%-keyboard keybinding defaults.
 //
-// Ergonomic 65% Keyboard Right-Hand Defaults (NO Numpad; zero conflicts with VODKA F5-F10,
+// Ergonomic 65% Keyboard Right-Hand Defaults (NO Numpad; zero conflicts with host F5-F10,
 // Kerosene F2-F4/F11-F12, ViceHook ~/Insert, RTXMFG =/+):
 //   ;  (VK_OEM_1)      : Tap = open menu / start 2P scene; Hold 1.0s = solo 1P scene
 //   End (VK_END)       : End active scene immediately
@@ -1009,8 +1009,8 @@ struct OStimConfig {
         auto bstr = [](bool v) { return v ? "true" : "false"; };
         char fbuf[32];
 
-        f << "; OStimGTA.ini — Configuration for OStimGTA.asi (Grand Theft Auto VI 1.0.2.1 / ViceHook / VISE)\n";
-        f << "; Ergonomic 65% keyboard defaults (NO Numpad; zero conflicts with VODKA / Kerosene / ViceHook)\n";
+        f << "; OStimGTA.ini — Configuration for OStimGTA.asi (Grand Theft Auto VI / ViceHook / VISE)\n";
+        f << "; Ergonomic 65% keyboard defaults (NO Numpad; zero conflicts with Kerosene / ViceHook / VISE)\n";
         f << "; Key values accept VK_* names (VK_OEM_1, VK_END, ...), single letters (K, L, P), or hex codes (0xBA).\n\n";
 
         f << "[Keys]\n";

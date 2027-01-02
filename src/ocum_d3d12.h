@@ -1088,8 +1088,8 @@ private:
         // ---- TIER 1b (FLEXIBLE-SPACING PRE-DOF `2->1` + `1->3` + `0x07` DOF PROOF — ZERO EARLY-PASS HIJACK!) ----
         // RAGE9 ALSO has an early `CL[1](2->1) + CL[2](1->3)` pair followed by `CL[3/4](3->3) + CL[8](3->2)`!
         // Strictly require `CL[k]` (`0x07` Bokeh DoF) within `m+1..m+5` after `1->3` (and NO `1->2`/`3->2` in between)
-        // so Tier 1b ONLY catches true Pre-DoF `CL[k-3]` when LARP inserts extra CLs between CL[k-3], CL[k-2], CL[k]!
-        // When LARP splits CL[k-3] into an earlier batch without CL[k], Tier 1c / Tier 1d catches CL[k-2] / CL[k] in the next batch!
+        // so Tier 1b ONLY catches true Pre-DoF `CL[k-3]` when extra CLs are inserted between CL[k-3], CL[k-2], CL[k]!
+        // When CL[k-3] is split into an earlier batch without CL[k], Tier 1c / Tier 1d catches CL[k-2] / CL[k] in the next batch!
         if (knownRT) {
             for (UINT j = searchStart; j < num; ++j) {
                 const ClTrackEntry* clJ = findClEntryLocked(lists[j]);
@@ -1154,7 +1154,7 @@ private:
             // ---- TIER 1c (SPLIT-BATCH `CL[k-2]` `1->3` UAV + `CL[k]` `0x07` CONFIRMATION — ZERO EARLY-LIGHTING UAV!) ----
             // RAGE9 has an EARLY `1->3` UAV barrier on `sceneRT` during deferred lighting (`CL 7/33`) long before Pre-DoF!
             // Strictly require `CL[k]` (`0x07` Bokeh DoF) within `j+1 .. j+4` (with no intervening `1->2` RT return) so
-            // Tier 1c ONLY matches the true Pre-DoF `CL[k-2]` when LARP splits `CL[k-3]` into the previous batch!
+            // Tier 1c ONLY matches the true Pre-DoF `CL[k-2]` when `CL[k-3]` was split into the previous batch!
             for (UINT j = searchStart; j < num; ++j) {
                 const ClTrackEntry* clJ = findClEntryLocked(lists[j]);
                 if (!clJ || clJ->hdrEvCount == 0) continue;
@@ -1295,9 +1295,9 @@ private:
 
         clSpin_.unlock();
 
-        // ---- TIER 3 (DARNER / DOF-OFF GENERIC HDR SCENE RT FALLBACK) ----
+        // ---- TIER 3 (DOF-OFF GENERIC HDR SCENE RT FALLBACK) ----
         // Only activates when Tier 1 has been inactive >16 frames AND Tier 2 did not match,
-        // after >=15 direct-exec misses (or once already locked onto Tier 3). Zero impact on VODKA!
+        // after >=15 direct-exec misses (or once already locked onto Tier 3). Zero impact on Tier 1/2!
         const bool t1Inactive = (lastT1 == 0u || curSeq < lastT1 || (curSeq - lastT1) > 16u);
         const bool t3Allowed  = t1Inactive &&
                                 (diagNoSplitTicks_.load(std::memory_order_relaxed) >= 15u ||
@@ -1676,7 +1676,7 @@ private:
             // Allow up to 64 Present ticks slack for Kerosene / DLSS-G 2x/3x/4x Multi-Frame Generation pipelining
             // (scoring below still strongly prioritizes fresh age <= 6u depth buffers!)
             if (e.lastFrameSeq == 0 || curSeq < e.lastFrameSeq || (curSeq - e.lastFrameSeq) > 64u) continue;
-            // Accept ALL pixel-shader-readable Enhanced depth layouts (0=COMMON on Darner, 1=GENERIC_READ,
+            // Accept ALL pixel-shader-readable Enhanced depth layouts (0=COMMON, 1=GENERIC_READ,
             // 5=DEPTH_READ, 6=SHADER_RESOURCE, 19=0x13 RAGE9 combined DEPTH_STENCIL_READ|SHADER_RESOURCE)
             const bool enhDepthReadable = (e.lastEnhLayout == kEnhLayCommon ||
                                            e.lastEnhLayout == kEnhLayGenericRead ||

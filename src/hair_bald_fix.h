@@ -1,5 +1,5 @@
 // src/hair_bald_fix.h — Strand-hair head-tilt baldness fixer (ShieldStrong physics mode)
-// for GTA VI 1.0.2.1 (VODKA / ViceHook).
+// for GTA VI (ViceHook / VISE).
 //
 // Keeps GPU strand-hair simulation (smh_sim) 100% active while preventing loose/unpinned hair
 // from exposing the dark scalp on bent-over / tilted / inverted heads:
@@ -36,7 +36,7 @@ static constexpr float    kPi            = 3.14159265358979323846f;
 static constexpr float    kDeg2Rad       = kPi / 180.0f;
 static constexpr float    kRad2Deg       = 180.0f / kPi;
 static constexpr uint32_t kHashSkelHead  = 0x34C53E77u;  // verified at 0x003B0180:627
-static constexpr uint32_t kImageSize     = 0x0B06D000u;  // GTA VI 1.0.2.1
+static constexpr uint32_t kImageSize     = 0x0B06D000u;  // known GTA VI build
 static constexpr uint32_t kBoneIndexRva  = 0x000746E0u;  // GetBoneIndexById(crSkeleton*, uint32_t hash, int* outIdx)
 static constexpr uint32_t kMaxFaults     = 8u;
 

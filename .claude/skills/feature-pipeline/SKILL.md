@@ -1,6 +1,6 @@
 ---
 name: feature-pipeline
-description: End-to-end contributor workflow for OStimGTA — turns a plain-language feature request or bug report into a designed, implemented, built, unit-tested, live-verified (via vodka-mcp when available), and PR-ready change across Windows (ViceHook/VISE) and Linux (PengVIn).
+description: End-to-end contributor workflow for OStimGTA — turns a plain-language feature request or bug report into a designed, implemented, built, unit-tested, live-verified (via game-mcp when available), and PR-ready change across Windows (ViceHook/VISE) and Linux (PengVIn).
 ---
 
 # OStimGTA End-to-End Feature & Bugfix Pipeline
@@ -20,7 +20,7 @@ Before designing or writing code, verify the request against [`CLAUDE.md`](../..
 3. **Environment Check:** Note what is available on this machine:
    - Windows MSVC (`build.bat`),
    - Linux / WSL GCC (`build_pengvin.sh`),
-   - Local VODKA + GTA VI (`%LOCALAPPDATA%\VODKA\vodka.exe` + `%APPDATA%\app.skuza.vodka\launcher-config.json` or `GTA6_GAME_DIR`) for automated live QA.
+   - Local GTA VI (`GTA6_RUNNER_EXE`, `GTA6_MODS_DIR`, `GTA6_GAME_DIR` via env or `tools/game_mcp/.env`) for automated live QA.
 4. **Feature Backlog & Scene-Core Priority:** If the contributor asks for ideas to build or picks from the roadmap, consult [`docs/ostim_ideas_catalog.html`](../../../docs/ostim_ideas_catalog.html) (13 languages, [live web catalog](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html)). Always prioritize **mechanics directly related to scenes** (`tier: "core"`: scene control, physics/IK, physiology, clothing/props, furniture/vehicles, audio/facial, camera/PhotoMode, scene UI/UX) for PRs into core OStimGTA; suggest standalone companion mods via [`docs/EXTERNAL_API.md`](../../../docs/EXTERNAL_API.md) for broader world/economy/crime/social loops.
 
 ---
@@ -43,7 +43,7 @@ Implement all required layers together so nothing is left half-wired:
      - **SEH (`/EHa`):** No C++ objects with destructors inside `__try / __except`.
      - **Worker threads:** Zero heap allocations, zero blocking locks, zero native calls.
      - **Hot-reload:** Route new hooks through process-persistent chainable stubs (`src/hook_stub.h`); never touch XAudio2/COM or patch executable game memory inside `DllMain(DLL_PROCESS_DETACH)`.
-     - **Radians:** Remember GTA VI `1.0.2.1` heading/camera natives use **radians**, not degrees.
+     - **Radians:** Remember GTA VI heading/camera natives use **radians**, not degrees.
      - **128-bit `Ped` handles & 64-bit model keys:** Never truncate to `int32_t`.
 2. **Configuration (`src/config.h`):**
    - If adding a user setting or keybind: add the struct field with safe default, wire `resetGameplayDefaults()` (unless it's a keybind/path), wire INI load + save, and keep backward compatibility with older `OStimGTA.ini` files.
@@ -81,17 +81,17 @@ Execute all applicable offline checks and fix **all** errors/warnings before mov
 
 ## Phase 4 — Automated In-Game Verification (Live QA)
 
-### When VODKA + GTA VI are available locally
-Follow **[`.claude/skills/vodka-test/SKILL.md`](../vodka-test/SKILL.md)** strictly:
-1. If `tools/vodka_mcp/VodkaMCPBridge.asi` is not yet built/deployed, build and deploy it once (`tools\vodka_mcp\build_bridge.bat` + `tools\vodka_mcp\deploy_bridge.bat`) and ensure `pip install -r tools/vodka_mcp/requirements.txt`.
-2. Back up `%LOCALAPPDATA%\VODKA\mods\OStimGTA.ini` before testing if your scenario modifies settings.
-3. Deploy the freshly built `OStimGTA.asi` (`vodka_deploy_mod` or `python tools/vodka_mcp/game_ctl.py deploy OStimGTA.asi --mode hot` — always end any active scene first!).
+### When GTA VI is available locally
+Follow **[`.claude/skills/game-test/SKILL.md`](../game-test/SKILL.md)** strictly:
+1. If `tools/game_mcp/GameMCPBridge.asi` is not yet built/deployed, build and deploy it once (`tools\game_mcp\build_bridge.bat` + `tools\game_mcp\deploy_bridge.bat`) and ensure `pip install -r tools/game_mcp/requirements.txt`.
+2. Back up `%GTA6_MODS_DIR%\OStimGTA.ini` before testing if your scenario modifies settings.
+3. Deploy the freshly built `OStimGTA.asi` (`game_deploy_mod` or `python tools/game_mcp/game_ctl.py deploy OStimGTA.asi --mode hot` — always end any active scene first!).
 4. Formulate a **Pre-Capture Shot Specification** (before → active → aftermath, unobstructed camera angle, explicit visual pass/fail criteria).
-5. Run a single batched `vodka_run_scenario` / `game_ctl.py run` scenario using `FIND_SPOT` + `CAM_FRAME` (and `record_clip` for motion/physics effects, `measure_fps` for performance-sensitive changes).
+5. Run a single batched `game_run_scenario` / `game_ctl.py run` scenario using `FIND_SPOT` + `CAM_FRAME` (and `record_clip` for motion/physics effects, `measure_fps` for performance-sensitive changes).
 6. Inspect every captured screenshot/GIF and `ViceHook.log`. Never declare `PASS` from logs alone; if a visual defect or occluded frame appears, fix/re-shoot until proof is unambiguous.
-7. Restore `OStimGTA.ini` from backup and stop the game (`vodka_stop`) when finished.
+7. Restore `OStimGTA.ini` from backup and stop the game (`game_stop`) when finished.
 
-### When VODKA / GTA VI are NOT available locally
+### When GTA VI is NOT available locally
 Do not fake or skip reporting test coverage:
 - State clearly which offline builds and unit tests passed.
 - Provide a concise, step-by-step **Manual In-Game Test Checklist** (exact hotkeys from `src/config.h`, expected visual/audio behavior, and `ViceHook.log`/`vise.log` lines to check).
@@ -102,7 +102,7 @@ Do not fake or skip reporting test coverage:
 
 Before handing the result back to the user:
 1. Run `git status` and `git diff --stat`:
-   - Confirm NO stray `*.obj`, `*.exe`, `*.asi`, `*.so`, `*.log`, `*.ini`, or QA screenshots (`tools/vodka_mcp/shots/`) are staged or untracked outside `.gitignore`.
+   - Confirm NO stray `*.obj`, `*.exe`, `*.asi`, `*.so`, `*.log`, `*.ini`, or QA screenshots (`tools/game_mcp/shots/`) are staged or untracked outside `.gitignore`.
    - Confirm `tools/prebuilt/OStimGTA_Installer.exe` and `tools/installer_stub.rc` are untouched.
 2. Check every box from [`.github/PULL_REQUEST_TEMPLATE.md`](../../../.github/PULL_REQUEST_TEMPLATE.md):
    - Clean build (Windows MSVC and/or Linux GCC)

@@ -127,7 +127,7 @@ public:
         nat::getGroundZAndNormal({pPos.x, pPos.y, pPos.z + 0.5f}, groundZ);
 
         // Always include Current Ground ("none") as entry 0
-        // Note: GET_ENTITY_HEADING returns RADIANS in GTA VI 1.0.2.1.
+        // Note: GET_ENTITY_HEADING returns RADIANS in GTA VI.
         FurnitureSpot groundSpot{};
         groundSpot.type       = "none";
         groundSpot.label      = "Current Ground";

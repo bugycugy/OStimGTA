@@ -12,7 +12,7 @@ Most installation, keybind, and upgrade questions are answered in [README.md](RE
 Common quick checks:
 - **Upgrading from v1.5.x:** Use the latest `OStimGTA_Installer.exe` from **GitHub Releases** and click **Install / Update** (your existing packs are preserved).
 - **VISE users:** Place `OStimGTA.asi` and the `OStimGTA\` folder inside VISE's `plugins\` directory and make sure `enable_overlay = true` is set in `vise.ini`.
-- **ViceHook users:** Place them inside `mods\` (usually `%LOCALAPPDATA%\VODKA\mods`).
+- **ViceHook users:** Place them inside your `mods\` folder.
 
 ---
 

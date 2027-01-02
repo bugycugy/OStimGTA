@@ -95,7 +95,7 @@ using LogFn = void (*)(const char*);
 
 struct Resolution {
     Decision decision         = Decision::Undecided;
-    bool     knownLayout      = false;  // true on KnownBuild OR patched-SizeOfImage 1.0.2.1 with intact .text RVAs
+    bool     knownLayout      = false;  // true on KnownBuild OR patched-SizeOfImage known build with intact .text RVAs
     uint32_t imageSize        = 0;
     uint32_t rva[kIdCount]    = {};  // 0 = unresolved
     Status   status[kIdCount] = {};
@@ -108,7 +108,7 @@ struct Resolution {
     }
     // The address, or 0 when any address of the feature is missing.
     uint32_t forFeature(FeatureId f, Id id) const { return featureOk(f) ? rva[id] : 0u; }
-    // True when the 1.0.2.1 .text/.data layout is verified (exact build OR same timestamp with matching core RVAs).
+    // True when the known build .text/.data layout is verified (exact build OR same timestamp with matching core RVAs).
     bool isKnownLayout() const {
         return decision == Decision::KnownBuild ||
                (decision == Decision::SignatureResolved && knownLayout);
@@ -249,9 +249,9 @@ inline Decision resolve(uintptr_t base, bool allowUnknown, LogFn log) {
         return r.decision;
     }
 
-    // Same GTA VI 1.0.2.1 PE timestamp with a modified SizeOfImage (e.g. Tequila 0.7.2,
-    // Larp More Better, or repack/shim section patches): internal struct offsets still belong
-    // to 1.0.2.1, so signature resolution is safe to enable automatically as long as all core addresses match.
+    // Same GTA VI PE timestamp with a modified SizeOfImage (e.g. loader/shim section patches):
+    // internal struct offsets still belong to the known build, so signature resolution is safe
+    // to enable automatically as long as all core addresses match.
     const bool knownStampPatched = (img.stamp == kKnownStamp);
     const bool allow             = allowUnknown || knownStampPatched;
 
@@ -259,9 +259,9 @@ inline Decision resolve(uintptr_t base, bool allowUnknown, LogFn log) {
     sigscan::Match m[kIdCount];
     if (!cached) scanTable(img, r, m);
 
-    // On a patched-SizeOfImage 1.0.2.1 build, check whether the .text layout is intact (all resolved
-    // core entries match their known 1.0.2.1 RVAs). If another mod/launcher detoured a function's
-    // prologue before OStimGTA scanned (NotFound on a Func entry), safely recover its known 1.0.2.1
+    // On a patched-SizeOfImage known build, check whether the .text layout is intact (all resolved
+    // core entries match their known RVAs). If another mod/loader detoured a function's
+    // prologue before OStimGTA scanned (NotFound on a Func entry), safely recover its known
     // RVA when the known address starts with a valid detour (E9 / FF 25) or IntimateGate patch (31 C0 C3).
     if (knownStampPatched) {
         bool coreMatchesKnown = true;
@@ -307,7 +307,7 @@ inline Decision resolve(uintptr_t base, bool allowUnknown, LogFn log) {
         if (knownStampPatched) {
             char msg[224];
             std::snprintf(msg, sizeof(msg),
-                          "[OStimGTA] sig: GTA VI 1.0.2.1 timestamp matches with patched image size "
+                          "[OStimGTA] sig: known GTA VI timestamp matches with patched image size "
                           "(0x%08X != 0x%08X); auto-resolved via signatures (knownLayout=%d)",
                           img.size, kKnownImageSize, r.knownLayout ? 1 : 0);
             log(msg);
@@ -320,7 +320,7 @@ inline Decision resolve(uintptr_t base, bool allowUnknown, LogFn log) {
 }
 
 // ============================================================================
-//  Debug fallback (known build only): bytes for tools/make_signatures.py. Not needed for 1.0.2.1, whose
+//  Debug fallback (known build only): bytes for tools/make_signatures.py. Not needed for the known build, whose
 //  signatures were made from the game file with --pe; kept for a build whose file cannot be read offline.
 // ============================================================================
 static constexpr uint32_t kDumpBefore      = 16;

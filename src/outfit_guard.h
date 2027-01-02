@@ -14,7 +14,7 @@ namespace ostim::outfit_guard {
 using hooks::job_hook::JobStubPage;
 using hooks::job_hook::Slot;
 
-// GTA VI 1.0.2.1. Copy whole instructions only, before RIP-relative addressing.
+// GTA VI. Copy whole instructions only, before RIP-relative addressing.
 inline constexpr uint32_t kEcsOffset = 0x9C;
 inline constexpr uint8_t requestEntry[] = {
     0x41,0x56,0x56,0x57,0x55,0x53,0x48,0x81,0xEC,0x80,0,0,0,0x48,0x89,0xCF

@@ -4,7 +4,7 @@ OStimGTA Standalone GUI Installer & Pack Manager (tkinter, dark OStim theme).
 
 Features:
   - 13-language UI (EN, FR, DE, IT, ES, PT, PL, RU, KO, JA, ZH-CN, ZH-TW, TR; auto-detected + dropdown).
-  - Auto-detects VODKA / Larp / VIctory mods folder, ViceHook.dll, and OStimGTA.asi.
+  - Detects ViceHook / VISE mods & plugins folders, ViceHook.dll, and OStimGTA.asi.
   - Built-in OStimNG base (GPL-3.0) + universal importer for any GitHub repo or local .zip/.7z OStim pack.
   - Preserves existing installed packs on OStimGTA.asi updates and auto-bakes contact_tracks.bin.
   - Persistent download & extract cache in %LOCALAPPDATA%\\OStimGTA_Installer\\cache\\
@@ -1310,8 +1310,8 @@ def get_cache_root() -> str:
 
 
 def resolve_loader_subdir(path: str) -> Tuple[str, Optional[str]]:
-    """If the user selected a VISE or VODKA root folder instead of plugins\\ / mods\\,
-    return (resolved_subfolder, kind) where kind is 'vise_plugins' or 'vodka_mods'.
+    """If the user selected a VISE or ViceHook root folder instead of plugins\\ / mods\\,
+    return (resolved_subfolder, kind) where kind is 'vise_plugins' or 'vicehook_mods'.
     Otherwise return (normpath, None).
     """
     if not path:
@@ -1331,16 +1331,15 @@ def resolve_loader_subdir(path: str) -> Tuple[str, Optional[str]]:
     if has_vise_marker:
         return os.path.join(norm, "plugins"), "vise_plugins"
 
-    # Case B: VODKA / runner root folder containing a mods\ subfolder
+    # Case B: Game / loader root folder containing a mods\ subfolder
     sub_mods = os.path.join(norm, "mods")
     if os.path.isdir(sub_mods) and (
         os.path.isfile(os.path.join(sub_mods, "ViceHook.dll"))
         or os.path.isfile(os.path.join(sub_mods, ASI_NAME))
         or os.path.isdir(os.path.join(sub_mods, "OStimGTA"))
         or os.path.isfile(os.path.join(norm, "ViceHook.dll"))
-        or os.path.isfile(os.path.join(norm, "VODKA.exe"))
     ):
-        return sub_mods, "vodka_mods"
+        return sub_mods, "vicehook_mods"
 
     return norm, None
 
@@ -1454,8 +1453,8 @@ def _has_script_loader(mods_dir: str) -> Tuple[bool, bool]:
 def detect_default_mods_dir() -> str:
     """Restore only the last mods/plugins folder explicitly selected by the user.
 
-    Automatic runner/VODKA folder detection is intentionally disabled so users with
-    multiple runners (VODKA, LMB, VIctory, VISE, etc.) always pick their target folder
+    Automatic folder guessing is intentionally disabled so users with multiple
+    installations or loaders (ViceHook, VISE, etc.) always pick their target folder
     explicitly on first launch.
     """
     return load_last_mods_dir()

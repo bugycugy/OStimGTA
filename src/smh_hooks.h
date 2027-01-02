@@ -1,4 +1,4 @@
-// src/smh_hooks.h — Strand hair (smh) fixes for scene actors (GTA VI 1.0.2.1).
+// src/smh_hooks.h — Strand hair (smh) fixes for scene actors (GTA VI).
 //
 // Strand roots are skinned from the same crSkeleton palette as the body, but in scenes the hair still came out
 // wrong (pubic hair sinking under the skin, bald patch on the head). Two game-side causes, the same ones the

@@ -6,7 +6,7 @@
 //     Wine / Proton / PengVIn safety).
 //   - Optional dynamic fallback to ViceHook 0.3.3+ getPadState() for SDL3 / PlayStation pads.
 //   - Clean, zero-overhead synthetic XINPUT_STATE injection (both in-process API for unit tests
-//     and file-drop JSON override for automated live VODKA testing without a physical gamepad),
+//     and file-drop JSON override for automated live testing without a physical gamepad),
 //     always auto-expiring after duration_ms so inputs can never stick.
 //   - Proper stick deadzones, trigger thresholds, hysteresis, button edge detection, chord
 //     detection (with single-button suppression), and accelerated UI auto-repeat.
@@ -1144,7 +1144,7 @@ public:
         blockViceHookInput(2u);  // VH_BLOCK_PAD_NAV
     }
 
-    // ---- Low-level Xbox GameInput Reading Filter (reloads safely, chains cleanly over Kerosene) ----
+    // ---- Low-level GameInput Reading Filter (reloads safely, chains cleanly over Kerosene) ----
     // Strips face, D-pad, shoulder (LB/RB), and thumbstick-click buttons + zeros triggers/sticks in
     // IGameInputReading::GetGamepadState (vtable slot 22) so LB/RB never draw/holster weapons or rotate
     // the camera while OStim menu or Quick Align is active.
@@ -1415,7 +1415,7 @@ private:
         PadGamepad merged{};
         bool connected = false;
 
-        // 1. ViceHook 0.3.3+ merged pad (XInput + SDL3/PlayStation pads under larp).
+        // 1. ViceHook 0.3.3+ merged pad (XInput + SDL3/PlayStation pads).
         //    CRITICAL: getPadState() is NEVER blocked by blockGameInput(VH_BLOCK_PAD_NAV).
         if (vhGetPadState_) {
             PadGamepad vh{};
@@ -1426,9 +1426,9 @@ private:
         }
 
         // 2. Physical Sony DualSense / DualShock 4 via standard winmm joystick API (VID 0x054C).
-        //    Fixes native PS5/PS4 pads on VISE 1.2.2 where compat getPadState() returns all-zeros,
-        //    while NEVER reading VODKA/LARP's virtual keyboard-to-GameInput gamepad.
-        //    Guarded with SEH (pollPhysicalSonyWinmmSafe) because some Larp + VISE setups fault inside DINPUT.DLL.
+        //    Fixes native DualSense/DualShock 4 pads on VISE 1.2.2 where compat getPadState() returns all-zeros,
+        //    while NEVER reading virtual keyboard-to-GameInput gamepads.
+        //    Guarded with SEH (pollPhysicalSonyWinmmSafe) because some loader + VISE setups fault inside DINPUT.DLL.
         PadGamepad sony{};
         if (pollPhysicalSonyWinmmSafe(sony)) {
             connected = true;
@@ -1610,7 +1610,7 @@ private:
                 return nullptr;
             }
         }
-        // Fallback when loader repoints import dir at empty sentinel (matches Larp / VISE / Kerosene)
+        // Fallback when loader repoints import dir at empty sentinel (matches VISE / Kerosene)
         const auto* sec = IMAGE_FIRST_SECTION(nt);
         static const char kName[] = "GameInput.dll";
         for (WORD si = 0; si < nt->FileHeader.NumberOfSections; ++si) {
@@ -1819,7 +1819,7 @@ private:
     }
 
     // SEH-isolated POD wrapper around pollPhysicalSonyWinmm (zero C++ destructors inside __try).
-    // Prevents startup crashes on Larp + VISE 1.2.5 where joyGetDevCapsW faults inside DINPUT.DLL.
+    // Prevents startup crashes on VISE 1.2.5 setups where joyGetDevCapsW faults inside DINPUT.DLL.
     bool pollPhysicalSonyWinmmSafe(PadGamepad& outGp) {
         if (!winmmSonyEnabled_ || winmmBroken_) return false;
         bool faulted = false;

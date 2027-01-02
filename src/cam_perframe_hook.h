@@ -1,4 +1,4 @@
-// src/cam_perframe_hook.h — Per-Render-Frame Camera Hook (80+ FPS) for OStimGTA (GTA VI 1.0.2.1).
+// src/cam_perframe_hook.h — Per-Render-Frame Camera Hook (80+ FPS) for OStimGTA (GTA VI).
 //
 // Why this exists:
 //   ViceHook 0.9.1 wakes script fibers (WAIT(0)) on game script thread 6 at ~11-16 Hz with
@@ -26,7 +26,7 @@
 
 namespace ostim::cam_hook {
 
-// Verified GTA VI 1.0.2.1 (Xbox Series / VODKA) RVAs:
+// Verified GTA VI RVAs:
 //   camManager::Update()             @ 0x00A81940 (14-byte clean non-RIP prologue)
 //   camManager::ResolveCamHandle(id) @ 0x05855030 (jmp 0x1B3A9E0 -> camBaseCamera*)
 //   dlDrawListMgr::RenderDrawList()  @ 0x043C38A0 (16-byte clean non-RIP prologue, sole caller 0x023CF4ED on RenderThread
@@ -38,7 +38,7 @@ static constexpr uint8_t  kCamUpdateOrig[14]   = {
     0x48, 0x81, 0xEC, 0x00, 0x01, 0x00, 0x00
 };
 static constexpr uint32_t kResolveCamHandleRva = 0x05855030u;
-static constexpr uint32_t kDrawLightWithRangeRva = 0x03C07A90u; // verified GTA VI 1.0.2.1 build 1794606036 (id=0xF206D80B2D261FB3, args=7)
+static constexpr uint32_t kDrawLightWithRangeRva = 0x03C07A90u; // verified GTA VI build 1794606036 (id=0xF206D80B2D261FB3, args=7)
 
 static constexpr int kMaxPerFrameLights = 6;
 
@@ -96,7 +96,7 @@ static constexpr uint8_t  kRenderDrawListOrig[16] = {
     0x48, 0x83, 0xEC, 0x78
 };
 
-// Verified GTA VI 1.0.2.1 (Xbox Series / VODKA) RAGE9 buffered grcViewport pipeline:
+// Verified GTA VI RAGE9 buffered grcViewport pipeline:
 //   Inside camManager::Update() @ 0x00A81940:
 //     +0x1F1 (0x00A81B31): 4C 63 3D <disp32>  movsxd r15, [g_updateBufferIndex]  (RVA 0x0A210D10; +4 = g_renderBufferIndex @ 0x0A210D14)
 //     +0x1F8 (0x00A81B38): 4C 8D 35 <disp32>  lea r14, [g_bufferedViewports]     (RVA 0x0A94BBB0, 4 slots x 0x730 bytes)
@@ -1265,7 +1265,7 @@ inline bool readRenderThreadViewport(RenderedViewportState& out, bool preferRend
 
 // Captures the EXACT Frame-K RAGE9 Render-Thread grcViewport + all active actors' 13 OCum bone zones
 // at entry to dlDrawListMgr::RenderDrawList (0x043C38A0), strictly BEFORE FlipRenderBufIdx (0x023CF3E0)
-// flips g_renderBufferIndex to Frame K+1! Eliminates LARP async Submit-vs-Render 1-frame camera-shake parallax!
+// flips g_renderBufferIndex to Frame K+1! Eliminates async Submit-vs-Render 1-frame camera-shake parallax!
 inline void onRenderDrawListPre(uintptr_t /*drawListMgr*/) {
     g_camHook.rtHookCalls.fetch_add(1u, std::memory_order_relaxed);
     RenderedViewportState vp{};

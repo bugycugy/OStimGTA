@@ -1,4 +1,4 @@
-// src/cinematic_cam.h — Cinematic Camera Director + First-Person POV for OStimGTA (GTA VI 1.0.2.1 / ViceHook).
+// src/cinematic_cam.h — Cinematic Camera Director + First-Person POV for OStimGTA (GTA VI / ViceHook).
 // Inspired by Skyrim OStim's Cinematic Camera & Improved Camera POV ecosystems.
 //
 // Architecture:

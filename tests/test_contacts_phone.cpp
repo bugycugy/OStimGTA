@@ -471,13 +471,13 @@ void testPhoneIconParserAndAssets() {
     CHECK(std::memcmp(kOStimLogoPng, kPngSig, 8) == 0);
     CHECK(kCustomIconTexKey == 0x02834FADA1522BD0ULL);
 
-    // DirectStorage Xbox request builder: CPU destination vs GPU destination
+    // DirectStorage request builder: CPU destination vs GPU destination
     uint8_t dummySrc[16] = {};
     uint8_t dummyDst[16] = {};
     void* fakeDstAddr = reinterpret_cast<void*>(static_cast<uintptr_t>(0x123456780000ABCDULL));
     void* fakeGpuRes  = reinterpret_cast<void*>(static_cast<uintptr_t>(0x0000020000010000ULL));
 
-    const DStorageRequestXbox cpuReq = buildMemoryIconDStorageRequest(dummySrc, dummyDst, nullptr, 16384u);
+    const DStorageRequest cpuReq = buildMemoryIconDStorageRequest(dummySrc, dummyDst, nullptr, 16384u);
     CHECK(cpuReq.options == 0x400000ULL);
     CHECK(cpuReq.destination == dummyDst);
     CHECK(cpuReq.destOffset == 0ULL);
@@ -487,7 +487,7 @@ void testPhoneIconParserAndAssets() {
     CHECK(cpuReq.sourceSize == 16384u);
     CHECK(cpuReq.tag == 0ULL);
 
-    const DStorageRequestXbox gpuReq = buildMemoryIconDStorageRequest(dummySrc, fakeDstAddr, fakeGpuRes, 16384u);
+    const DStorageRequest gpuReq = buildMemoryIconDStorageRequest(dummySrc, fakeDstAddr, fakeGpuRes, 16384u);
     CHECK(gpuReq.options == 0x600000ULL);
     CHECK(gpuReq.destination == fakeGpuRes);
     CHECK(gpuReq.destOffset == 0xABCDULL);

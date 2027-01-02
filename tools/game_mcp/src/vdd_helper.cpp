@@ -1,8 +1,8 @@
-// tools/vodka_mcp/src/vdd_helper.cpp
+// tools/game_mcp/src/vdd_helper.cpp
 // Lightweight user-mode Parsec Virtual Display Driver controller.
 // Plugs in 1 virtual display on start, keeps it alive via VDD_IOCTL_UPDATE,
 // writes its Win32 display device name (e.g. \\.\DISPLAY6) to a JSON state file,
-// and cleanly unplugs it when stopped (via Local\VodkaVddStop event or Ctrl+C).
+// and cleanly unplugs it when stopped (via Local\GameVddStopEvent or Ctrl+C).
 //
 // Usage:
 //   vdd_helper.exe start <state_json_path>
@@ -32,7 +32,7 @@ static constexpr DWORD kIoctlAdd     = 0x0022e004;
 static constexpr DWORD kIoctlRemove  = 0x0022a008;
 static constexpr DWORD kIoctlUpdate  = 0x0022a00c;
 static constexpr DWORD kIoctlVersion = 0x0022e010;
-static constexpr const wchar_t* kStopEventName = L"Local\\VodkaVddStopEvent";
+static constexpr const wchar_t* kStopEventName = L"Local\\GameVddStopEvent";
 
 static HANDLE openVddAdapter() {
     HDEVINFO devInfo = SetupDiGetClassDevsW(

@@ -1,5 +1,5 @@
-// tools/vodka_mcp/src/wgc_shot.cpp
-// Captures a single frame from any non-minimized Win32 HWND (including D3D12 / VODKA)
+// tools/game_mcp/src/wgc_shot.cpp
+// Captures a single frame from any non-minimized Win32 HWND (including D3D12)
 // using Windows.Graphics.Capture WITHOUT focusing or raising the target window.
 // Usage: wgc_shot.exe <hwnd_decimal_or_hex> <out.bmp|out.bgra> [--bgra]
 

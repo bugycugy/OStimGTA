@@ -143,7 +143,10 @@ static void testRealClip(const std::string& path, float maxSp2Nk, float maxNkHd,
 
 int main() {
     testSynthetic();
-    const std::string base = R"(C:\Users\imperator\AppData\Local\VODKA\mods\OStimGTA\animations\)";
+    const char* envMods = std::getenv("GTA6_MODS_DIR");
+    const std::string base = (envMods && *envMods)
+        ? (std::string(envMods) + "\\OStimGTA\\animations\\")
+        : "dist\\OStimGTA\\animations\\";
     testRealClip(base + "ostim2pcowgirlmf_s1_1.oanim",               38.0f, 28.0f, 1.0f);
     testRealClip(base + "ostim2pcowgirlholdingbreastmf_s1_1.oanim",  38.0f, 28.0f, 1.0f);
     std::printf("test_neck_sanitize: ALL PASSED\n");

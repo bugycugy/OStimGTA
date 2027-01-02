@@ -1,4 +1,4 @@
-// src/undress_metaped.h — Safe GTA VI (1.0.2.1 / VODKA) MetaPed undress/redress & skin-matched anatomy.
+// src/undress_metaped.h — Safe GTA VI MetaPed undress/redress & skin-matched anatomy.
 // Reuses verified RVAs, struct offsets, State-7 streaming protection, donor pinning, and hole-free
 // stripping rules from MODDING_GUIDE.md.
 // All SEH (__try/__except) is strictly isolated in pure-C guardedXxx() helpers (zero C++ destructors).
@@ -30,7 +30,7 @@ namespace ostim {
 
 namespace metaped_detail {
 
-// ---- Verified GTA VI 1.0.2.1 Build Fingerprint & RVAs ----
+// ---- Verified GTA VI Build Fingerprint & RVAs ----
 constexpr uint32_t kBuildStamp     = 1794606036u;
 constexpr uint32_t kImageSize      = 0x0B06D000u;
 
@@ -57,7 +57,7 @@ inline    uint64_t kRvaEngineLock  = 0x0AAD44E0ull;  // Global recursive engine 
 inline    uint64_t kRvaLockAcquire = 0x00004B40ull;  // EngineLockAcquire(void* lock)
 inline    uint64_t kRvaLockRelease = 0x04D9DAB0ull;  // EngineLockRelease(void* lock)
 
-// ---- GTA VI 1.0.2.1 Kind-3 Composed Outfit Request RVAs (verified from 0x03850C10) ----
+// ---- GTA VI Kind-3 Composed Outfit Request RVAs (verified from 0x03850C10) ----
 // Story/wardrobe/save outfits (e.g. Lucia in Chapter 2) are stored as Kind-3 composed layers.
 // Direct RemoveCategories leaves the Kind-3 piece list intact, so any rebuild re-equips the outfit.
 inline    uint64_t kHasKind3Rva      = 0x00ABF950ull;  // HasKind3Layer(CMetaPed*) -> uint8_t
@@ -620,7 +620,7 @@ inline bool sameOrDetoured(uint64_t rva, const uint8_t* sig, size_t n, size_t pr
     if (!readable(addr, 5)) return false;
     const uint8_t* p = reinterpret_cast<const uint8_t*>(addr);
 
-    // 5-byte near jump detour: E9 <rel32> (VISF / larp_loader::detour / MinHook / etc.)
+    // 5-byte near jump detour: E9 <rel32> (VISF / loader detour / MinHook / etc.)
     if (p[0] == 0xE9) {
         int32_t rel = 0;
         std::memcpy(&rel, p + 1, 4);
@@ -1031,7 +1031,7 @@ __declspec(noinline) inline int guardedOutfitItemsSeh(const uint8_t* key16, uint
     }
 }
 
-// 3-layer CrExpressions pointer walk (GTA VI 1.0.2.1):
+// 3-layer CrExpressions pointer walk (GTA VI):
 //   root = GetAnimRoot(ecs) [0x04D9FA40]
 //   n1   = findExprNodeSlot(root, *(u8*)(base + 0xABC3B18)) -> p1 = *(u64*)(n1 + 0x08)
 //   n2   = findExprNodeSlot(p1,   *(u8*)(base + 0x99A9FE8)) -> p2 = *(u64*)(n2 + 0x18)
@@ -2797,7 +2797,7 @@ inline int garmentLayerPriority(uint32_t cat) {
 
 #ifndef OSTIM_PENGVIN
 inline void protectOutfit(Ped ped, uintptr_t cped) {
-    // Kind-3 support requires a verified 1.0.2.1 layout. The hook slots also
+    // Kind-3 support requires a verified known layout. The hook slots also
     // check their own entry bytes or chain an existing supported detour.
     static_assert(kEcsOff == outfit_guard::kEcsOffset);
     if (!g_canKind3Req || !outfit_guard::inScene) return;

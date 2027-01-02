@@ -124,4 +124,4 @@ Additional optional third-party animation packs are **not bundled** and are impo
 
 ## Disclaimer
 
-OStimGTA contains no Rockstar Games / Take-Two Interactive code, data, or assets. Grand Theft Auto VI is a trademark of Take-Two Interactive Software, Inc. This project is an independent, non-commercial community modification and is not affiliated with Rockstar Games, Take-Two Interactive, the VODKA / Larp / VIctory / Darner authors, or the ViceHook authors.
+OStimGTA contains no Rockstar Games / Take-Two Interactive code, data, or assets. Grand Theft Auto VI is a trademark of Take-Two Interactive Software, Inc. This project is an independent, non-commercial community modification and is not affiliated with Rockstar Games, Take-Two Interactive, or the ViceHook / VISE authors.

@@ -1,6 +1,6 @@
 // src/vicepeds_compat.h — Compatibility with VicePeds (FrosttysBots/VicePeds) custom imported characters.
 //
-// How VicePeds characters work in GTA VI (1.0.2.1):
+// How VicePeds characters work in GTA VI:
 //   1. CustomCharacters.exe injects custom 3D character meshes as a lower-body "carrier" MetaPed
 //      garment (pants/trousers/dress) while all other MetaPed slots draw an invisible NOTHING piece.
 //      Stripping kLowerCats (auto-undress) or applying vanilla GTA VI anatomy onto a VicePeds ped

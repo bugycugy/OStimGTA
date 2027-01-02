@@ -33,16 +33,13 @@ body:
       required: true
 
   - type: dropdown
-    id: runner
+    id: platform
     attributes:
-      label: GTA VI Runner / Environment
-      description: Which runner are you using for GTA VI (1.0.2.1)?
+      label: Platform / Environment
+      description: Which platform are you running GTA VI on?
       options:
-        - VODKA
-        - Larp
-        - VIctory
-        - Darner
-        - Linux (PengVIn)
+        - Windows
+        - Linux (PengVIn / Steam Deck)
         - Other
     validations:
       required: true

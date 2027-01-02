@@ -608,7 +608,7 @@ def run_tests() -> None:
         # ------------------------------------------------------------------
         # TEST 9: Switching mods_dir NEVER silently disables previously imported packs
         # ------------------------------------------------------------------
-        alt_mods_partial = tmp_root / "vodka_continued_mods"
+        alt_mods_partial = tmp_root / "alt_game_mods"
         (alt_mods_partial / "OStimGTA" / "animations").mkdir(parents=True, exist_ok=True)
         (alt_mods_partial / "OStimGTA" / "animations" / "manifest.json").write_text("{}", encoding="utf-8")
         (alt_mods_partial / "OStimGTA" / "data" / "scenes" / "OStim").mkdir(parents=True, exist_ok=True)
@@ -683,7 +683,7 @@ def run_tests() -> None:
         # ------------------------------------------------------------------
         # TEST 11: Sibling duplicate OStimGTA.asi auto-disable (VISE plugins/ vs mods/)
         # ------------------------------------------------------------------
-        vc_root = tmp_root / "vodka_continued"
+        vc_root = tmp_root / "alt_loader_root"
         vc_mods = vc_root / "mods"
         vc_plugins = vc_root / "plugins"
         vc_mods.mkdir(parents=True, exist_ok=True)
@@ -758,9 +758,9 @@ def run_tests() -> None:
         # TEST 13: VISE vise.ini enable_overlay auto-enabler
         # ------------------------------------------------------------------
         vise_root = tmp_root / "vise_test"
-        vise_plugins = vise_root / "tequila-win64" / "native" / "plugins"
+        vise_plugins = vise_root / "loader-win64" / "native" / "plugins"
         vise_plugins.mkdir(parents=True, exist_ok=True)
-        vise_ini = vise_root / "tequila-win64" / "native" / "vise.ini"
+        vise_ini = vise_root / "loader-win64" / "native" / "vise.ini"
         vise_ini.write_text("[vise]\nenable_overlay = false\nother_opt = 1\n", encoding="utf-8")
         res_vise = launcher.ensure_vise_overlay_enabled(str(vise_plugins))
         assert res_vise == str(vise_ini), f"Expected VISE overlay fix path {vise_ini}, got {res_vise}"
