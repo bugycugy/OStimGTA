@@ -20,6 +20,7 @@
 
 #include "addr_resolver.h"
 #include "appearance_config.h"
+#include "outfit_guard.h"
 #include "natives.h"
 #include "saved_characters.h"
 #include "vicepeds_compat.h"
@@ -1393,6 +1394,9 @@ __declspec(noinline) inline int guardedKind3BatchSeh(uint64_t cped, uint32_t ecs
                                                      const ItemPackPair* addPairs, uint32_t addCount) {
     if (!g_canKind3Req || !cped || !ecs) return 0;
     if ((!removeItems || removeCount == 0) && (!addPairs || addCount == 0)) return 0;
+#ifndef OSTIM_PENGVIN
+    outfit_guard::Request* tracked = nullptr;
+#endif
     __try {
         // Compute pedPoolHandle matching 0x03850D86..0x03850DFE
         const uint64_t poolPtr = *reinterpret_cast<const uint64_t*>(g_base + kPedPoolPtrRva);
@@ -1461,13 +1465,23 @@ __declspec(noinline) inline int guardedKind3BatchSeh(uint64_t cped, uint32_t ecs
             g_base + kReqDestroyRva
         };
 
+#ifndef OSTIM_PENGVIN
+        // Register before submission: an already streamed request may complete inline.
+        tracked = outfit_guard::remember(cped, ecs, reqHandle);
+#endif
         const uint8_t ok = reinterpret_cast<ReqSubmitFn>(g_base + kReqSubmitRva)(reqHandle, 1, &onComplete, &onFail);
         if (!ok) {
+#ifndef OSTIM_PENGVIN
+            if (tracked) tracked->ticket.store(0);
+#endif
             reinterpret_cast<ReqReleaseFn>(g_base + kReqReleaseRva)(reqHandle);
             return 0;
         }
         return ops;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
+#ifndef OSTIM_PENGVIN
+        if (tracked) tracked->ticket.store(0);
+#endif
         return 0;
     }
 }
@@ -2781,6 +2795,29 @@ inline int garmentLayerPriority(uint32_t cat) {
     return 7;
 }
 
+#ifndef OSTIM_PENGVIN
+inline void protectOutfit(Ped ped, uintptr_t cped) {
+    // Kind-3 support requires a verified 1.0.2.1 layout. The hook slots also
+    // check their own entry bytes or chain an existing supported detour.
+    static_assert(kEcsOff == outfit_guard::kEcsOffset);
+    if (!g_canKind3Req || !outfit_guard::inScene) return;
+    const bool scene = outfit_guard::inScene(ped);
+    if (!scene && ped == nat::playerPedId()) {
+        outfit_guard::release(ped); // leave the free-roam player wardrobe usable
+        return;
+    }
+    uint32_t ecs{};
+    if (!hooks::guardedPeek(cped + kEcsOff, &ecs, sizeof(ecs)) || !ecs) return;
+    static int state = 0; // script fiber only
+    if (!state) {
+        state = outfit_guard::install(g_base) ? 1 : -1;
+        logLine(state > 0 ? "[OStimGTA] Outfit guard installed" :
+                            "[OStimGTA] Outfit guard unavailable; using wardrobe fallback");
+    }
+    if (state > 0) outfit_guard::hold(ped, cped, ecs, scene);
+}
+#endif
+
 // Strips `catsToRemove` (and corresponding `itemsToRemove`) from `ped`.
 // When `ped` has a Kind-3 composed outfit layer (story/wardrobe/save outfit, e.g. Lucia Ch.2),
 // submits a single batched Kind-3 clothing request so the composed outfit's own piece list is
@@ -2798,6 +2835,9 @@ inline int stripCategoriesFromPed(const Ped& ped,
     uint64_t cped = 0, meta = 0;
     if (!getObjects(ped, &cped, &meta)) return 0;
 
+#ifndef OSTIM_PENGVIN
+    protectOutfit(ped, cped);
+#endif
     std::vector<uint32_t> remainingCats = catsToRemove;
 
     if (isModmeeLoaded()) {
@@ -2889,6 +2929,7 @@ inline int stripCategoriesFromPed(const Ped& ped,
             return static_cast<int>(catsToRemove.size());
         }
     }
+    if (!outUsedKind3 || !*outUsedKind3) outfit_guard::release(ped);
     return (outUsedKind3 && *outUsedKind3) ? static_cast<int>(catsToRemove.size()) : 0;
 }
 
@@ -3639,6 +3680,7 @@ inline int applyPedUndressMask(Ped ped, uint16_t targetStripMask, bool applyAnat
         }
     }
 
+    if (!targetStripMask) outfit_guard::release(ped);
     if (catsToRemove.empty() && toRestore.empty()) {
         return 0;
     }
@@ -3865,6 +3907,7 @@ inline int applyPedUndressMask(Ped ped, uint16_t targetStripMask, bool applyAnat
     }
 
     // Clean up map entry if everything was restored cleanly (e.g. "Fully Dressed" preset)
+    if (saved.removedItems.empty()) outfit_guard::release(ped);
     if (saved.removedItems.empty() && saved.addedAnatomyCats.empty()) {
         g_savedWardrobes.erase(mapKey);
     }
@@ -3904,6 +3947,17 @@ inline int setPedClothSlotStripped(Ped ped, vsu::ClothSlot slot, bool strip, boo
 // wardrobe/shop interactions outside scenes are never interfered with.
 inline void tickUndressEnforcement(bool sceneActive) {
     using namespace metaped_detail;
+#ifndef OSTIM_PENGVIN
+    // Cast changes and redressOnEnd=false can skip redressPed. Standalone
+    // controls retain their own guards until restoration or actor removal.
+    for (auto& actor : outfit_guard::actors) {
+        const Ped ped = actor.handle;
+        if (!ped.valid()) continue;
+        if ((actor.scene ? !outfit_guard::inScene(ped) : ped == nat::playerPedId()) ||
+            !nat::doesEntityExist(ped) || nat::isPedDeadOrDying(ped) ||
+            guardedResolve(ped.a, ped.b) != actor.cped.load()) actor.clear();
+    }
+#endif
     if (!sceneActive || g_savedWardrobes.empty() || g_initState <= 0) return;
 
     const ULONGLONG now = GetTickCount64();
@@ -4153,6 +4207,7 @@ inline bool applyPedAppearanceLive(Ped ped, bool isFemale, bool isPlayer,
 inline int redressPed(Ped ped) {
     using namespace metaped_detail;
     if (!ped.valid()) return 0;
+    outfit_guard::release(ped);
 
     const PedMapKey mapKey{ped.a, ped.b};
     auto it = g_savedWardrobes.find(mapKey);
@@ -5310,6 +5365,7 @@ inline bool resetBodyMorphs(Ped ped, std::vector<SavedCharacterExpr>* ioSavedExp
 // Removes a ped's entry from g_savedWardrobes without redressing (used before deleting temporary spawned peds).
 inline void forgetSavedWardrobe(Ped ped) {
     if (!ped.valid()) return;
+    outfit_guard::release(ped);
     const uint64_t lKey = metaped_detail::pedLiftKey(ped);
     metaped_detail::g_savedWardrobes.erase(metaped_detail::PedMapKey{ped.a, ped.b});
     metaped_detail::g_pedBreastLift.erase(lKey);
@@ -5395,6 +5451,9 @@ inline void tickDonorPins() {
 // hot-reloads rather than unpatching live game code without suspending threads under Loader Lock
 // (patchIntimateGate() is idempotent on reload).
 inline void shutdownUndresser(bool processTerminating = false) {
+#ifndef OSTIM_PENGVIN
+    outfit_guard::shutdown(processTerminating);
+#endif
     if (!processTerminating) {
         metaped_detail::g_savedWardrobes.clear();
         metaped_detail::g_transientMorphOffsets.clear();

@@ -1720,6 +1720,13 @@ static ThreadCallbacks makeThreadCallbacks() {
         g_exprDirector.clearActor(ped);
     };
 
+#ifndef OSTIM_PENGVIN
+    outfit_guard::inScene = [](Ped ped) {
+        if (!g_thread.isActive()) return false;
+        for (const auto& actor : g_thread.actors()) if (actor.ped == ped) return true;
+        return false;
+    };
+#endif
     static bool s_vpUndressWarnedThisScene = false;
     cb.onUndress = [](Ped ped, uint32_t stripMask, bool fullStrip,
                       const FemaleAppearance& femApp, const MaleAppearance& maleApp) {
