@@ -399,6 +399,26 @@ inline int parseQuickAlignMode(const std::string& raw, int fallback = kQuickAlig
 }
 
 // ============================================================================
+//  Align Speed Boost Modifier (Part 1: non-conflicting 3x speed while held)
+//  X / Square and L3 are unused in both ALIGN_MENU and Quick-Align modes,
+//  avoiding conflicts with LB (fine / Hold-QA), RB (Rot/target), A (Save),
+//  B (Exit), Y (Reset), and R3 (LB+R3 Quick-Align toggle).
+// ============================================================================
+inline constexpr uint16_t kAlignBoostButtonMask = static_cast<uint16_t>(kBtnX | kBtnLeftThumb);
+inline constexpr float    kAlignBoostMultiplier = 3.0f;
+inline constexpr float    kAlignFineMultiplier  = 0.30f;
+
+inline float computeAlignSpeedMultiplier(uint16_t heldButtons, bool allowFineLb = true) {
+    if ((heldButtons & kAlignBoostButtonMask) != 0) {
+        return kAlignBoostMultiplier;
+    }
+    if (allowFineLb && (heldButtons & kBtnLeftShoulder) != 0) {
+        return kAlignFineMultiplier;
+    }
+    return 1.0f;
+}
+
+// ============================================================================
 //  Pure Math Helpers (Deadzones & Normalization)
 // ============================================================================
 inline float applyStickDeadzone1D(int16_t rawVal, int deadzone) {
@@ -1078,6 +1098,7 @@ public:
         winmmNextScanMs_ = 0;
         winmmLogged_     = false;
 #endif
+        winmmBroken_      = false;
         xinputGetState_   = nullptr;
         vhGetPadState_    = nullptr;
         vhBlockGameInput_ = nullptr;
@@ -1167,6 +1188,11 @@ public:
     bool isConnected() const { return connected_; }
     int  activeUserIndex() const { return activeUser_; }
     const std::string& loadedXInputDll() const { return xinputDllName_; }
+
+    // Controls optional physical Sony DS4/DualSense winmm HID polling (can be disabled via INI if DINPUT.DLL faults).
+    void setWinmmSonyEnabled(bool enabled) { winmmSonyEnabled_ = enabled; }
+    bool isWinmmSonyEnabled() const { return winmmSonyEnabled_; }
+    bool isWinmmBroken() const { return winmmBroken_; }
 
     // ---- Per-Tick Poll (reads synthetic -> XInput 0..3 -> ViceHook getPadState) ----
     GamepadFrame poll(uint64_t nowMs, bool enabled, int menuChord,
@@ -1402,8 +1428,9 @@ private:
         // 2. Physical Sony DualSense / DualShock 4 via standard winmm joystick API (VID 0x054C).
         //    Fixes native PS5/PS4 pads on VISE 1.2.2 where compat getPadState() returns all-zeros,
         //    while NEVER reading VODKA/LARP's virtual keyboard-to-GameInput gamepad.
+        //    Guarded with SEH (pollPhysicalSonyWinmmSafe) because some Larp + VISE setups fault inside DINPUT.DLL.
         PadGamepad sony{};
-        if (pollPhysicalSonyWinmm(sony)) {
+        if (pollPhysicalSonyWinmmSafe(sony)) {
             connected = true;
             mergePadGamepad(merged, sony);
         }
@@ -1791,6 +1818,32 @@ private:
         return st;
     }
 
+    // SEH-isolated POD wrapper around pollPhysicalSonyWinmm (zero C++ destructors inside __try).
+    // Prevents startup crashes on Larp + VISE 1.2.5 where joyGetDevCapsW faults inside DINPUT.DLL.
+    bool pollPhysicalSonyWinmmSafe(PadGamepad& outGp) {
+        if (!winmmSonyEnabled_ || winmmBroken_) return false;
+        bool faulted = false;
+        bool gotPad  = false;
+        __try {
+            gotPad = pollPhysicalSonyWinmm(outGp);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            faulted = true;
+        }
+        if (faulted) {
+            winmmBroken_     = true;
+            winmmJoyId_      = -1;
+            winmmPid_        = 0;
+            winmmLogged_     = false;
+            outGp            = PadGamepad{};
+            if (logCb_) {
+                logCb_("Gamepad WARNING: winmm joyGetDevCapsW/joyGetPosEx raised an exception (DINPUT.DLL); "
+                       "disabling Sony winmm polling for this session (set [Gamepad] gamepadWinmmSony=false).");
+            }
+            return false;
+        }
+        return gotPad;
+    }
+
     bool pollPhysicalSonyWinmm(PadGamepad& outGp) {
         if (winmmJoyId_ >= 0) {
             JOYINFOEX ji{};
@@ -1897,6 +1950,8 @@ private:
 
     mutable bool vhPadBlockThisTick_ = false;
     bool         vhPadBlockActive_   = false;
+    bool         winmmSonyEnabled_   = true;
+    bool         winmmBroken_        = false;
 
     std::string xinputDllName_;
     std::string injectPath_;

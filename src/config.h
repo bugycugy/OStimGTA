@@ -55,6 +55,7 @@ struct OStimConfig {
     DWORD keyPhotoMode     = 'J';            // J (in-scene: instant Freeze-Frame PhotoMode toggle)
     DWORD keyAutoLight     = 'U';            // U (in-scene: cycle AutoLight Off/Auto/On; Shift+U: Photo & Lighting Studio)
     DWORD keySeqNext       = VK_OEM_6;       // ']' (RU 'Ъ') — advance active Sequence to next step (works without HUD; Shift = prev)
+    DWORD keyMarkTarget    = VK_OEM_4;       // '[' (RU 'Х') — lock/clear looked-at adult NPC as scene partner #0
 
     // ---- Gameplay ----
     char  language[16]          = "auto"; // "auto", "en", "fr", "de", "it", "es", "pt", "pl", "ru", "ko", "ja", "zh-cn", "zh-tw"
@@ -73,7 +74,8 @@ struct OStimConfig {
     float npcSearchRadius       = 12.0f;  // meters (4.0 .. 40.0)
     float furnitureSearchRadius = 6.0f;   // meters (2.0 .. 20.0)
     bool  autoUseFurniture      = false;
-    bool  suppressWantedInScene = true;   // suppress police/wanted level while an OStim scene is active (restored on end)
+    bool  suppressWantedInScene   = true; // suppress police/wanted level while an OStim scene is active (restored on end)
+    bool  lockGameControlsInScene = true; // block vanilla phone/weapon/combat/movement controls during an active scene
     bool  enablePenetrationAim  = true;   // vaginal/anal scenes: aim at the partner on top of the scene's bend
     float maxPartnerScaleChange = 0.08f;  // auto-scale: max partner resize relative to original size (0.0 .. 0.25)
 
@@ -219,6 +221,7 @@ struct OStimConfig {
     int   gamepadBindSearchMenu   = gamepad::kBindX;                // Default: X
     int   gamepadBindToggleHud    = gamepad::kBindNone;             // Default: Off
     int   gamepadQuickAlignMode   = gamepad::kQuickAlignToggle;     // 0=Off, 1=Toggle (LB+R3), 2=Hold LB
+    bool  gamepadWinmmSony        = true;                           // Physical Sony DS4/DualSense winmm polling (SEH-guarded)
 
     // ---- Compatibility (debug / unknown game builds; not touched by resetGameplayDefaults) ----
     bool  allowSignatureResolve = false;  // run on an unknown game build if all core addresses are found
@@ -245,6 +248,7 @@ struct OStimConfig {
         furnitureSearchRadius       = def.furnitureSearchRadius;
         autoUseFurniture            = def.autoUseFurniture;
         suppressWantedInScene       = def.suppressWantedInScene;
+        lockGameControlsInScene     = def.lockGameControlsInScene;
         enablePenetrationAim        = def.enablePenetrationAim;
         maxPartnerScaleChange       = def.maxPartnerScaleChange;
 
@@ -376,6 +380,7 @@ struct OStimConfig {
         gamepadBindSwapRoles        = def.gamepadBindSwapRoles;
         gamepadBindSearchMenu       = def.gamepadBindSearchMenu;
         gamepadBindToggleHud        = def.gamepadBindToggleHud;
+        gamepadWinmmSony            = def.gamepadWinmmSony;
     }
 
     // ---- Paths ----
@@ -780,6 +785,7 @@ struct OStimConfig {
                 else if (key == "KEYPHOTOMODE")     keyPhotoMode     = parseVk(val, keyPhotoMode);
                 else if (key == "KEYAUTOLIGHT")     keyAutoLight     = parseVk(val, keyAutoLight);
                 else if (key == "KEYSEQNEXT")       keySeqNext       = parseVk(val, keySeqNext);
+                else if (key == "KEYMARKTARGET")    keyMarkTarget    = parseVk(val, keyMarkTarget);
                 // Legacy keyInstantInvite ignored gracefully (superseded by [HUD] instantInvitePromptAction)
             } else if (section == "GAMEPLAY") {
                 if      (key == "LANGUAGE") {
@@ -805,6 +811,7 @@ struct OStimConfig {
                 else if (key == "FURNITURESEARCHRADIUS")    furnitureSearchRadius    = parseFloat(val, furnitureSearchRadius, 2.0f, 20.0f);
                 else if (key == "AUTOUSEFURNITURE")         autoUseFurniture         = parseBool(val, autoUseFurniture);
                 else if (key == "SUPPRESSWANTEDINSCENE")    suppressWantedInScene    = parseBool(val, suppressWantedInScene);
+                else if (key == "LOCKGAMECONTROLSINSCENE")  lockGameControlsInScene  = parseBool(val, lockGameControlsInScene);
                 else if (key == "ENABLEPENETRATIONAIM")     enablePenetrationAim     = parseBool(val, enablePenetrationAim);
                 else if (key == "MAXPARTNERSCALECHANGE")    maxPartnerScaleChange    = parseFloat(val, maxPartnerScaleChange, 0.0f, 0.25f);
                 // Backward-compatible legacy keys from older OStimGTA.ini (never override an explicit [Undressing] section)
@@ -959,6 +966,7 @@ struct OStimConfig {
                 else if (key == "GAMEPADBINDTOGGLEHUD")      gamepadBindToggleHud      = gamepad::parseActionBind(val, gamepadBindToggleHud);
                 // Legacy gamepadBindInstantInvite ignored gracefully (superseded by [HUD] instantInvitePromptAction)
                 else if (key == "GAMEPADQUICKALIGNMODE")   gamepadQuickAlignMode   = gamepad::parseQuickAlignMode(val, gamepadQuickAlignMode);
+                else if (key == "GAMEPADWINMMSONY")        gamepadWinmmSony        = parseBool(val, gamepadWinmmSony);
             } else if (section == "COMPATIBILITY") {
                 if      (key == "ALLOWSIGNATURERESOLVE") allowSignatureResolve = parseBool(val, allowSignatureResolve);
                 else if (key == "DUMPSIGNATUREBYTES")    dumpSignatureBytes    = parseBool(val, dumpSignatureBytes);
@@ -1005,7 +1013,8 @@ struct OStimConfig {
         f << "keyHideAllUi="    << vkToIniToken(keyHideAllUi)    << " ; H - hide/show ALL OStim UI (menus + HUD + hints)\n";
         f << "keyPhotoMode="     << vkToIniToken(keyPhotoMode)     << " ; J - instant Freeze-Frame PhotoMode toggle (in-scene)\n";
         f << "keyAutoLight="     << vkToIniToken(keyAutoLight)     << " ; U - cycle AutoLight Off/Auto/On (Shift+U: Photo & Lighting Studio)\n";
-        f << "keySeqNext="       << vkToIniToken(keySeqNext)       << " ; ']' (RU 'Ъ') - advance active Sequence to next step (works without HUD; Shift = prev)\n\n";
+        f << "keySeqNext="       << vkToIniToken(keySeqNext)       << " ; ']' (RU 'Ъ') - advance active Sequence to next step (works without HUD; Shift = prev)\n";
+        f << "keyMarkTarget="    << vkToIniToken(keyMarkTarget)    << " ; '[' (RU 'Х') - lock/clear looked-at adult NPC as scene partner #0\n\n";
 
         f << "[Gameplay]\n";
         f << "language="              << (language[0] ? language : "auto") << "\n";
@@ -1031,7 +1040,8 @@ struct OStimConfig {
         std::snprintf(fbuf, sizeof(fbuf), "%.1f", std::clamp(furnitureSearchRadius, 2.0f, 20.0f));
         f << "furnitureSearchRadius=" << fbuf << "\n";
         f << "autoUseFurniture="      << bstr(autoUseFurniture)   << "\n";
-        f << "suppressWantedInScene=" << bstr(suppressWantedInScene) << " ; suppress police/wanted level while a scene is active\n\n";
+        f << "suppressWantedInScene="   << bstr(suppressWantedInScene)   << " ; suppress police/wanted level while a scene is active\n";
+        f << "lockGameControlsInScene=" << bstr(lockGameControlsInScene) << " ; block vanilla phone/weapons/combat/movement during an active scene\n\n";
 
         f << "[Undressing]\n";
         f << "autoUndress="       << bstr(autoUndress)       << "\n";
@@ -1240,7 +1250,9 @@ struct OStimConfig {
         f << "gamepadBindSearchMenu="   << gamepad::actionBindIniToken(gamepadBindSearchMenu) << "\n";
         f << "gamepadBindToggleHud="     << gamepad::actionBindIniToken(gamepadBindToggleHud) << "\n";
         f << "gamepadQuickAlignMode="   << gamepad::quickAlignModeIniToken(gamepadQuickAlignMode)
-          << " ; OFF | TOGGLE (LB+R3) | HOLD_LB\n\n";
+          << " ; OFF | TOGGLE (LB+R3) | HOLD_LB\n";
+        f << "gamepadWinmmSony="        << bstr(gamepadWinmmSony)
+          << " ; physical Sony DS4/DualSense winmm polling (set false if DINPUT.DLL faults)\n\n";
 
         f << "[Compatibility]\n";
         f << "allowSignatureResolve=" << bstr(allowSignatureResolve) << " ; RISKY: run on an unknown game build if all core addresses are found\n";

@@ -156,3 +156,16 @@ if (api && (api->GetCapabilities() & OSTIM_CAP_SCENE_ANCHOR)) {
     // Watch for {"event":"command.completed","commandId":cmdId,"ok":true,"sceneId":"..."}
 }
 ```
+
+---
+
+## 7. NPC Wardrobe & Story Script Compatibility Notes
+
+In GTA VI, story-character and save-file outfits (such as Lucia Caminos and Jason Duval chapter outfits) are represented in the MetaPed system as **Kind-3 composed outfit layers**. Calling direct category-removal or component-variation natives alone leaves the underlying Kind-3 piece list intact, so mission transitions, wardrobe triggers, or MetaPed rebuilds will automatically re-equip the story outfit and overwrite ad-hoc changes.
+
+External companion or wardrobe plugins that change NPC clothing alongside OStimGTA should follow three rules to avoid conflicts with story scripts and OStimGTA's undress/redress cycle:
+
+1. **Change baseline outfits outside active scenes:** Apply or switch a companion's persistent outfit **before** `scene.started` or **after** `scene.ended` (once `outfit.restore_started` has completed). OStimGTA snapshots each actor's active MetaPed layers at scene start and restores that snapshot when `redressOnEnd=true`, so mutating clothing mid-scene races with OStimGTA's restore step.
+2. **Coordinate with `appearance.changed` / `outfit.restore_started`:** Subscribe via `SubscribeSceneEvents` and defer any custom outfit re-application until after `scene.ended` so story/save Kind-3 layers are restored cleanly first.
+3. **Avoid fighting active story-mission wardrobe ownership:** On main story protagonists during active mission scripts, prefer temporary non-destructive per-category MetaPed overrides or wait until free-roam rather than clearing Kind-3 outfit definitions globally.
+

@@ -121,6 +121,7 @@ struct AtomicKeyMap {
     std::atomic<DWORD> photoMode{'J'};
     std::atomic<DWORD> autoLight{'U'};
     std::atomic<DWORD> seqNext{VK_OEM_6};
+    std::atomic<DWORD> markTarget{VK_OEM_4};
 
     void loadFrom(const OStimConfig& c) {
         menuStart.store(c.keyMenuStart, std::memory_order_relaxed);
@@ -138,6 +139,7 @@ struct AtomicKeyMap {
         photoMode.store(c.keyPhotoMode, std::memory_order_relaxed);
         autoLight.store(c.keyAutoLight, std::memory_order_relaxed);
         seqNext.store(c.keySeqNext, std::memory_order_relaxed);
+        markTarget.store(c.keyMarkTarget, std::memory_order_relaxed);
     }
 };
 
@@ -158,6 +160,7 @@ static std::atomic<bool>    g_sigOpenStartMenu{false};
 static std::atomic<bool>    g_sigToggleAlignMenu{false};
 static std::atomic<bool>    g_sigToggleSearchMenu{false};
 static std::atomic<bool>    g_sigTogglePhotoStudio{false};
+static std::atomic<bool>    g_sigMarkTarget{false};
 static std::atomic<bool>    g_needLangRefresh{false};
 static bool                 g_hasLastGtaLang = false;
 static uint32_t             g_lastGtaLangVal = 0u;
@@ -181,6 +184,7 @@ static native_prompt::NativeInvitePromptController g_nativeInvitePrompt;
 static SceneCastPresetStore         g_castPresets;
 static GraphTable                   g_graph;
 static AlignmentDB                  g_alignDB;
+static AnchorOffsetDB               g_anchorOffsetDB;
 static OAnimCache                   g_animCache;
 static skel::SkeletonManager        g_skelMgr;
 static OStimThread                  g_thread;
@@ -203,6 +207,7 @@ static std::atomic<bool>            g_gamepadEnabledAtomic{true};
 static std::string                  g_gameDir;
 static std::string                  g_dllDir;
 static std::string                  g_alignPath;
+static std::string                  g_anchorOffsetPath;
 static seq::Player                  g_seqPlayer;
 static seq::Recorder                g_seqRecorder;
 static std::vector<seq::Sequence>   g_sequences;
@@ -726,6 +731,166 @@ struct NearbyNpcCandidate {
     bool  isFemale = true;
 };
 
+static bool                 g_hasMarkedTarget    = false;
+static Ped                  g_markedTargetPed{};
+static bool                 g_markedTargetFemale = true;
+
+static bool validateMarkedTargetPed(const Ped& player) {
+    if (!g_hasMarkedTarget) return false;
+    if (!g_markedTargetPed.valid() || g_markedTargetPed == player ||
+        !nat::doesEntityExist(g_markedTargetPed) || !nat::isEntityVisible(g_markedTargetPed) ||
+        !safety::isAdultLivingHumanPed(g_markedTargetPed)) {
+        g_hasMarkedTarget = false;
+        g_markedTargetPed = Ped{};
+        return false;
+    }
+    return true;
+}
+
+static bool findLookAtAdultNpc(float maxRadius, Ped& outPed, float& outDist, bool& outFemale) {
+    const Ped player = nat::playerPedId();
+    if (!safety::isAdultLivingHumanPed(player)) return false;
+
+    const float radius = std::clamp(maxRadius, 4.0f, 30.0f);
+    g_freeCam.ensureRotationUnits();
+    const Vector3 camPos = nat::getFinalRenderedCamCoord();
+    const Vector3 camRot = nat::getFinalRenderedCamRot(2);
+    if (!std::isfinite(camPos.x + camPos.y + camPos.z + camRot.x + camRot.y + camRot.z)) {
+        return false;
+    }
+    const float k     = g_freeCam.rotIsDegrees() ? FreeCam::kDeg2Rad : 1.0f;
+    const float pitch = camRot.x * k;
+    const float yaw   = camRot.z * k;
+    const float cp    = std::cos(pitch), sp = std::sin(pitch);
+    const float cy    = std::cos(yaw),   sy = std::sin(yaw);
+    const float fwdX  = -sy * cp;
+    const float fwdY  =  cy * cp;
+    const float fwdZ  =  sp;
+
+    const Vector3 pPos = nat::getEntityCoords(player);
+
+    // 1. Direct synchronous LOS raycast along camera forward ray (flags 4 | 8 = peds)
+    {
+        const Vector3 rayEnd{camPos.x + fwdX * radius, camPos.y + fwdY * radius, camPos.z + fwdZ * radius};
+        const int handle = nat::startSyncLosProbe(camPos, rayEnd, 4 | 8, player, 7);
+        if (handle != 0) {
+            bool    hit = false;
+            Vector3 endPos{}, normal{};
+            Entity  hitEnt{};
+            nat::getShapeTestResult(handle, hit, endPos, normal, hitEnt, false);
+            if (hit && hitEnt.valid() && hitEnt != player &&
+                nat::doesEntityExist(hitEnt) && nat::isEntityVisible(hitEnt) &&
+                safety::isAdultLivingHumanPed(hitEnt)) {
+                const Vector3 ePos = nat::getEntityCoords(hitEnt);
+                const float dx = ePos.x - pPos.x;
+                const float dy = ePos.y - pPos.y;
+                const float dz = ePos.z - pPos.z;
+                const float d  = std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (d <= radius) {
+                    outPed    = hitEnt;
+                    outDist   = d;
+                    outFemale = vicepeds::isPedFemaleSmart(hitEnt);
+                    return true;
+                }
+            }
+        }
+    }
+
+    // 2. Narrow FOV cone selection (<= 18 degrees) over visible adult living human NPCs
+    constexpr float kMinCosAngle = 0.9510565f;  // cos(18 deg)
+    bool  found     = false;
+    float bestScore = -1.0f;
+    Ped   bestPed{};
+    float bestDist  = 0.0f;
+    bool  bestFem   = true;
+
+    nat::forEachNearbyPed(player, [&](Entity e) {
+        if (e == player) return;
+        if (!nat::isEntityVisible(e)) return;
+        if (!safety::isAdultLivingHumanPed(e)) return;
+
+        const Vector3 ePos = nat::getEntityCoords(e);
+        const float pdx = ePos.x - pPos.x;
+        const float pdy = ePos.y - pPos.y;
+        const float pdz = ePos.z - pPos.z;
+        const float pDist = std::sqrt(pdx * pdx + pdy * pdy + pdz * pdz);
+        if (pDist > radius || pDist < 0.25f) return;
+
+        // Aim toward torso/upper chest of the candidate NPC
+        const float vx = ePos.x - camPos.x;
+        const float vy = ePos.y - camPos.y;
+        const float vz = (ePos.z + 0.45f) - camPos.z;
+        const float vLen = std::sqrt(vx * vx + vy * vy + vz * vz);
+        if (vLen < 0.25f || vLen > radius + 5.0f) return;
+
+        const float dot = (vx * fwdX + vy * fwdY + vz * fwdZ) / vLen;
+        if (dot < kMinCosAngle) return;
+
+        // Prefer smallest angle to crosshair, slightly favoring closer NPCs
+        const float score = dot - 0.0025f * pDist;
+        if (!found || score > bestScore) {
+            found     = true;
+            bestScore = score;
+            bestPed   = e;
+            bestDist  = pDist;
+            bestFem   = vicepeds::isPedFemaleSmart(e);
+        }
+    });
+
+    if (found) {
+        outPed    = bestPed;
+        outDist   = bestDist;
+        outFemale = bestFem;
+    }
+    return found;
+}
+
+static void handleMarkTargetAction() {
+    if (g_thread.isActive()) return;
+    const Ped player = nat::playerPedId();
+    if (!safety::isAdultLivingHumanPed(player)) return;
+
+    const float searchR = std::max(g_cfg.npcSearchRadius, 20.0f);
+    Ped   cand{};
+    float dist = 0.0f;
+    bool  fem  = true;
+
+    if (findLookAtAdultNpc(searchR, cand, dist, fem)) {
+        if (g_hasMarkedTarget && g_markedTargetPed == cand) {
+            g_hasMarkedTarget = false;
+            g_markedTargetPed = Ped{};
+            setBanner(i18n::tr(i18n::Str::MsgTargetCleared), 2200ULL, true);
+        } else {
+            g_hasMarkedTarget    = true;
+            g_markedTargetPed    = cand;
+            g_markedTargetFemale = fem;
+            const uint64_t mk = nat::getEntityModel(cand);
+            std::string label = vicepeds::displayNameForModelKey(mk);
+            if (label.empty()) {
+                if (const char* story = ContactsStore::knownStoryNpcName(mk)) {
+                    label = story;
+                } else {
+                    label = i18n::tr(fem ? i18n::Str::GenderFemale : i18n::Str::GenderMale);
+                }
+            }
+            char msg[192];
+            std::snprintf(msg, sizeof(msg), i18n::tr(i18n::Str::MsgTargetMarkedFmt), label.c_str(), dist);
+            setBanner(msg, 3000ULL, true);
+            logf("MarkTarget: locked ped=%016llx%016llx ('%s', dist=%.1fm, fem=%d)",
+                 static_cast<unsigned long long>(cand.a), static_cast<unsigned long long>(cand.b),
+                 label.c_str(), dist, fem ? 1 : 0);
+        }
+        g_viewDirty = true;
+    } else if (g_hasMarkedTarget) {
+        g_hasMarkedTarget = false;
+        g_markedTargetPed = Ped{};
+        setBanner(i18n::tr(i18n::Str::MsgTargetCleared), 2200ULL, true);
+        g_viewDirty = true;
+    } else {
+        setBanner(i18n::tr(i18n::Str::MsgTargetNoneFound), 2200ULL, true);
+    }
+}
+
 static std::vector<NearbyNpcCandidate> gatherNearbyAdultNpcs(float maxRadius = 12.0f) {
     std::vector<NearbyNpcCandidate> out;
     const Ped player = nat::playerPedId();
@@ -756,17 +921,46 @@ static std::vector<NearbyNpcCandidate> gatherNearbyAdultNpcs(float maxRadius = 1
     std::sort(out.begin(), out.end(), [](const NearbyNpcCandidate& a, const NearbyNpcCandidate& b) {
         return a.distSq < b.distSq;
     });
-    // Prioritize actively target-locked adult NPC as partner #0, and active companion right next (or #0 when no other target locked)
+    // Prioritize explicitly marked target NPC (#0), then RMB-focused adult NPC, then active companion
     size_t nextPrioritySlot = 0;
+    if (validateMarkedTargetPed(player)) {
+        const Vector3 mPos = nat::getEntityCoords(g_markedTargetPed);
+        const float mdx = mPos.x - pPos.x;
+        const float mdy = mPos.y - pPos.y;
+        const float mdz = mPos.z - pPos.z;
+        const float md2 = mdx * mdx + mdy * mdy + mdz * mdz;
+        const float markedMaxR = std::max(maxRadius, 20.0f);
+        if (md2 <= markedMaxR * markedMaxR) {
+            auto it = std::find_if(out.begin(), out.end(), [&](const NearbyNpcCandidate& c) {
+                return c.ped == g_markedTargetPed;
+            });
+            if (it != out.end()) {
+                if (it != out.begin()) {
+                    std::rotate(out.begin(), it, it + 1);
+                }
+            } else {
+                NearbyNpcCandidate mc{};
+                mc.ped      = g_markedTargetPed;
+                mc.distSq   = md2;
+                mc.dist     = std::sqrt(md2);
+                mc.isFemale = vicepeds::isPedFemaleSmart(g_markedTargetPed);
+                out.insert(out.begin(), mc);
+            }
+            nextPrioritySlot = 1;
+        }
+    }
     if (g_hasFocusedNpc && g_focusedNpc.valid()) {
         auto it = std::find_if(out.begin(), out.end(), [&](const NearbyNpcCandidate& c) {
             return c.ped == g_focusedNpc;
         });
         if (it != out.end()) {
-            if (it != out.begin()) {
-                std::rotate(out.begin(), it, it + 1);
+            const size_t idx = static_cast<size_t>(it - out.begin());
+            if (idx > nextPrioritySlot && nextPrioritySlot < out.size()) {
+                std::rotate(out.begin() + static_cast<std::ptrdiff_t>(nextPrioritySlot), it, it + 1);
             }
-            nextPrioritySlot = 1;
+            if (idx >= nextPrioritySlot) {
+                nextPrioritySlot = std::min(nextPrioritySlot + 1, out.size());
+            }
         }
     }
     if (g_companion.isActive()) {
@@ -852,6 +1046,15 @@ static void performInstantInvite(uint64_t nowMs) {
         sc.isFemale  = vicepeds::isPedFemaleSmart(targetPed);
         sc.femaleApp = g_cfg.defaultFemale;
         sc.maleApp   = g_cfg.defaultMale;
+    }
+    // Preserve custom VicePeds character name if installed; otherwise leave empty so
+    // ContactsStore::resolveInitialName() assigns real story names (Lucia Caminos / Jason Duval)
+    // or a unique generated name.
+    const std::string vpName = vicepeds::displayNameForModelKey(sc.modelKey);
+    if (!vpName.empty()) {
+        sc.name = vpName;
+    } else {
+        sc.name.clear();
     }
     const uint32_t existingId = g_companion.isCompanionPed(targetPed) ? g_companion.contactId() : 0u;
     const ContactUpsertResult up = g_contacts.upsertFromCapture(std::move(sc), existingId);
@@ -942,6 +1145,13 @@ static void onPhoneDeleteArmed(uint32_t contactId) {
     g_viewDirty = true;
 }
 
+static void onPhoneRenameContact(uint32_t contactId) {
+    const ContactEntry* ce = g_contacts.findById(contactId);
+    if (!ce) return;
+    g_ui.beginContactRename(contactId, ce->character.name);
+    g_viewDirty = true;
+}
+
 static void onPhoneDeleteContact(uint32_t contactId) {
     const ContactEntry* ce = g_contacts.findById(contactId);
     if (!ce) return;
@@ -949,6 +1159,9 @@ static void onPhoneDeleteContact(uint32_t contactId) {
     if (g_companion.isActive() && g_companion.contactId() == contactId) {
         g_companion.dismiss(true);
     }
+#if !defined(OSTIM_PENGVIN)
+    phone_icon::PhoneIconRedirector::instance().unbindContactPortrait(contactId);
+#endif
     if (g_contacts.removeById(contactId)) {
         syncContactsToPhone();
         char msg[192];
@@ -2330,6 +2543,9 @@ static void stopActiveScene(bool redress) {
     g_sceneActive.store(false, std::memory_order_relaxed);
     setSceneActiveEnv(false);
     g_ui.closeMenuOnSceneEnd();
+    if (!g_ui.isMenuOpen()) {
+        g_gamepad.blockViceHookInput(0u);
+    }
     syncKbFilterMode();
     g_viewDirty = true;
 }
@@ -2427,6 +2643,12 @@ static bool startSceneWithPeds(std::vector<Ped> peds,
     }
 
     g_sceneActive.store(true, std::memory_order_relaxed);
+    if (g_cfg.lockGameControlsInScene) {
+        const Ped pl = nat::playerPedId();
+        nat::forcePedUnarmed(pl);
+        nat::hidePedWeaponForCutscene(pl, true);
+        phone_ui::PhoneUiBridge::instance().closePhoneIfOpen();
+    }
     if (!g_scriptedSceneCamMode) {
         nat::setScriptedSceneMode(true);
         g_scriptedSceneCamMode = true;
@@ -2741,6 +2963,7 @@ static void applyAllConfigToEngines() {
     g_phys.applyConfig(g_cfg);
     hair_fix::g_enabled.store(false, std::memory_order_relaxed);
     g_gamepadEnabledAtomic.store(g_cfg.gamepadEnabled, std::memory_order_relaxed);
+    g_gamepad.setWinmmSonyEnabled(g_cfg.gamepadWinmmSony);
 }
 
 // Resolves an index from the Actors Menu Saved Characters list (user-saved entries in g_savedChars only).
@@ -4122,6 +4345,38 @@ static void processUiCommands() {
                 break;
             }
 
+            case ui::UiCommandType::ALIGN_SAVE_OFFSET: {
+                if (!g_thread.isActive() || !g_thread.currentNode()) break;
+                const FurnitureSpot& furn = g_thread.furniture();
+                const std::string& sceneId = g_thread.currentNode()->id;
+                const AnchorOffset off = g_thread.currentAnchorOffsetLocal();
+                g_anchorOffsetDB.setForAnchor(furn.modelHash, furn.type, sceneId, off);
+                if (!g_anchorOffsetPath.empty() && g_anchorOffsetDB.save(g_anchorOffsetPath)) {
+                    setBanner(i18n::tr(i18n::Str::MsgAnchorOffsetSaved), 3000ULL, true);
+                    logf("AnchorOffsetDB: saved type='%s' hash=0x%016llx scene='%s' off=(%.3f,%.3f,%.3f,%.1f)",
+                         furn.type.c_str(), static_cast<unsigned long long>(furn.modelHash),
+                         sceneId.c_str(), off.dx, off.dy, off.dz, off.dRotDeg);
+                } else {
+                    setBanner(i18n::tr(i18n::Str::MsgAlignSaveErr), 3000ULL, true);
+                }
+                g_viewDirty = true;
+                break;
+            }
+
+            case ui::UiCommandType::ALIGN_RESET_OFFSET: {
+                if (!g_thread.isActive() || !g_thread.currentNode()) break;
+                const FurnitureSpot& furn = g_thread.furniture();
+                const std::string& sceneId = g_thread.currentNode()->id;
+                g_anchorOffsetDB.resetForAnchor(furn.modelHash, furn.type, sceneId);
+                if (!g_anchorOffsetPath.empty()) {
+                    g_anchorOffsetDB.save(g_anchorOffsetPath);
+                }
+                g_thread.resetScenePosition();
+                setBanner(i18n::tr(i18n::Str::MsgAnchorOffsetReset), 2500ULL, true);
+                g_viewDirty = true;
+                break;
+            }
+
             case ui::UiCommandType::APPLY_SETTINGS:
             case ui::UiCommandType::SAVE_CONFIG: {
                 const OStimConfig& p = cmd.configPayload;
@@ -4144,6 +4399,7 @@ static void processUiCommands() {
                 g_cfg.furnitureSearchRadius       = std::clamp(p.furnitureSearchRadius, 2.0f, 20.0f);
                 g_cfg.autoUseFurniture            = p.autoUseFurniture;
                 g_cfg.suppressWantedInScene       = p.suppressWantedInScene;
+                g_cfg.lockGameControlsInScene     = p.lockGameControlsInScene;
                 g_cfg.enablePenetrationAim        = p.enablePenetrationAim;
                 g_cfg.maxPartnerScaleChange       = std::clamp(p.maxPartnerScaleChange, 0.0f, 0.25f);
 
@@ -4297,6 +4553,7 @@ static void processUiCommands() {
                 g_cfg.keyPhotoMode     = p.keyPhotoMode;
                 g_cfg.keyAutoLight     = p.keyAutoLight;
                 g_cfg.keySeqNext       = p.keySeqNext;
+                g_cfg.keyMarkTarget    = p.keyMarkTarget;
 
                 applyAllConfigToEngines();
     logf("Config: ini='%s' loaded=%d autoUndress=%d undressAtStart=%d vsuMode=%d applyAnatomy=%d redressOnEnd=%d noDirt=%d",
@@ -4742,6 +4999,32 @@ static void processUiCommands() {
                     std::snprintf(msg, sizeof(msg), i18n::tr(i18n::Str::MsgCharRenamedFmt),
                                   sc ? sc->name.c_str() : cmd.strArg.c_str());
                     setBanner(msg, 2800ULL, false);
+                }
+                publishUiViewState();
+                g_viewDirty = false;
+                break;
+            }
+
+            case ui::UiCommandType::DISMISS_COMPANION: {
+                onPhoneDismissCompanion();
+                publishUiViewState();
+                g_viewDirty = false;
+                break;
+            }
+
+            case ui::UiCommandType::RENAME_CONTACT: {
+                const uint32_t cid = (cmd.intValue > 0) ? static_cast<uint32_t>(cmd.intValue) : 0u;
+                if (cid != 0 && g_contacts.renameById(cid, cmd.strArg)) {
+                    const ContactEntry* ce = g_contacts.findById(cid);
+                    const std::string finalName = ce ? ce->character.name : cmd.strArg;
+                    if (g_companion.isActive() && g_companion.contactId() == cid) {
+                        g_companion.updateContactIdentity(cid, finalName);
+                    }
+                    syncContactsToPhone();
+                    char msg[192];
+                    std::snprintf(msg, sizeof(msg), i18n::tr(i18n::Str::MsgContactRenamedFmt), finalName.c_str());
+                    setBanner(msg, 3000ULL, true);
+                    logf("PhoneRename: renamed contact id=%u to '%s'", cid, finalName.c_str());
                 }
                 publishUiViewState();
                 g_viewDirty = false;
@@ -5609,6 +5892,7 @@ static void onKey(DWORD key, WORD /*repeats*/, BYTE scanCode, BOOL isExtended,
     const DWORD kPhotoMode     = g_keys.photoMode.load(std::memory_order_relaxed);
     const DWORD kAutoLight     = g_keys.autoLight.load(std::memory_order_relaxed);
     const DWORD kSeqNext       = g_keys.seqNext.load(std::memory_order_relaxed);
+    const DWORD kMarkTarget    = g_keys.markTarget.load(std::memory_order_relaxed);
 
     // ---- 0b. Master Hide/Show ALL UI key (default 'H'; works even when a menu is open) ----
     if (!isUpNow && !wasDownBefore && kHideAllUi != 0 && key == kHideAllUi &&
@@ -5692,6 +5976,12 @@ static void onKey(DWORD key, WORD /*repeats*/, BYTE scanCode, BOOL isExtended,
             syncKbFilterMode();
             return;
         }
+    }
+
+    // ---- 2c. Pre-Scene Look-At Target NPC Hotkey (default '[') ----
+    if (!inScene && !menuOpen && !wasDownBefore && kMarkTarget != 0 && key == kMarkTarget) {
+        g_sigMarkTarget.store(true, std::memory_order_relaxed);
+        return;
     }
 
     // ---- 3. In-Scene Hotkeys (STRICTLY active only while a scene is running!) ----
@@ -5917,7 +6207,14 @@ static void tickGamepad(uint64_t nowMs) {
             g_gamepad.suppressGameInputMenu(250ULL);
         } else {
             nat::disableMenuNavConflictActions(0);
+            if (inScene && g_cfg.lockGameControlsInScene) {
+                nat::disableSceneGameplayControls(0);
+            }
         }
+    } else if (inScene && g_cfg.lockGameControlsInScene) {
+        // Active scene with menu closed: block phone, weapons, combat, jump, melee, interact & movement
+        // while keeping camera rotation (INPUT_LOOK_*), FreeCam, and ESC pause responsive.
+        nat::disableSceneGameplayControls(0);
     }
 
     static bool     s_gpQuickAlignActive    = false;
@@ -5928,10 +6225,11 @@ static void tickGamepad(uint64_t nowMs) {
     static gamepad::SceneChordTapFilter s_sceneTapFilter{};
 
     const bool inFreeCam = g_freeCam.isActive();
-    if (!inScene || menuOpen || inFreeCam || g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignHold) {
+    // Part 1: Allow Quick-Align (Toggle LB+R3 & Hold LB) even while FreeCam is active.
+    if (!inScene || menuOpen || g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignHold) {
         s_qaHoldState.reset();
     }
-    if (!inScene || inFreeCam || g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignToggle) {
+    if (!inScene || g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignToggle) {
         s_gpQuickAlignActive = false;
     }
     if (!inScene || menuOpen || !gf.connected) {
@@ -5939,20 +6237,21 @@ static void tickGamepad(uint64_t nowMs) {
     }
 
     const bool deferMenuChordForHoldQa =
-        gf.connected && inScene && !menuOpen && !inFreeCam &&
+        gf.connected && inScene && !menuOpen &&
         g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignHold &&
         g_cfg.gamepadMenuChord == gamepad::kChordLbRb;
 
     bool suppressMenuChordForQa  = false;
     bool allowDeferredMenuTap    = false;
-    if (gf.connected && inScene && !menuOpen && !inFreeCam &&
+    if (gf.connected && inScene && !menuOpen &&
         g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignHold) {
         suppressMenuChordForQa = s_qaHoldState.update(gf, nowMs, g_cfg.gamepadMenuChord, allowDeferredMenuTap);
     }
 
     // In Toggle Quick-Align mode (LB+R3), suppress GTA native / GameInput while LB is held waiting for R3
     // so holding LB before pressing R3 never opens GTA's weapon wheel or steals input.
-    if (gf.connected && inScene && !menuOpen && !inFreeCam &&
+    // While FreeCam is active and Toggle Quick-Align is OFF, keep LB free for FreeCam LB+LT/RT FOV zoom.
+    if (gf.connected && inScene && !menuOpen && (!inFreeCam || s_gpQuickAlignActive) &&
         g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignToggle &&
         ((gf.held & gamepad::kBtnLeftShoulder) != 0)) {
         g_gamepad.blockViceHookInput(2u);
@@ -6015,12 +6314,15 @@ static void tickGamepad(uint64_t nowMs) {
         s_lastGpMenuMs = nowMs;
 
         bool consumed = false;
-        const bool lbHeld = (gf.held & gamepad::kBtnLeftShoulder) != 0;
-        const bool rbHeld = (gf.held & gamepad::kBtnRightShoulder) != 0;
+        const bool lbHeld      = (gf.held & gamepad::kBtnLeftShoulder) != 0;
+        const bool rbHeld      = (gf.held & gamepad::kBtnRightShoulder) != 0;
+        const bool alignBoost  = (gf.held & gamepad::kAlignBoostButtonMask) != 0;
         const bool inAlignMenu = (g_ui.currentPanel() == ui::UiPanel::ALIGN_MENU);
+        g_ui.setGamepadAlignBoost(inAlignMenu && alignBoost);
 
         // Smooth analog stick control for alignment & menu sliders (VISF-style)
-        const bool analogConsumed = g_ui.handleGamepadAnalogMenu(gf.lx, gf.ly, gf.rx, gf.ry, gf.lt, gf.rt, lbHeld, rbHeld, gpDtSec);
+        const bool analogConsumed = g_ui.handleGamepadAnalogMenu(
+            gf.lx, gf.ly, gf.rx, gf.ry, gf.lt, gf.rt, lbHeld, rbHeld, gpDtSec, alignBoost);
         if (analogConsumed) {
             consumed = true;
         }
@@ -6108,19 +6410,20 @@ static void tickGamepad(uint64_t nowMs) {
         : s_sceneTapFilter.update(gf, nowMs, sceneChordPrefixMask, qaEngagedEarly, anyAnalogNow);
     if (inFreeCam) s_sceneTapFilter.reset();
 
-    // ---- 5a. VISF-Style Quick-Alignment while OSD menu is closed ----
+    // ---- 5a. VISF-Style Quick-Alignment while OSD menu is closed (also works in FreeCam!) ----
     bool qaActiveThisTick = false;
-    if (!inFreeCam && g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignOff) {
+    if (g_cfg.gamepadQuickAlignMode != gamepad::kQuickAlignOff) {
         const float qaDtSec = (s_lastGpQaMs > 0 && nowMs > s_lastGpQaMs && (nowMs - s_lastGpQaMs) < 250ULL)
                                   ? (static_cast<float>(nowMs - s_lastGpQaMs) * 0.001f)
                                   : 0.016f;
         s_lastGpQaMs = nowMs;
+        const bool alignBoostHeld = (gf.held & gamepad::kAlignBoostButtonMask) != 0;
 
         if (g_cfg.gamepadQuickAlignMode == gamepad::kQuickAlignToggle) {
             if (gf.quickAlignChordPressed) {
                 s_sceneTapFilter.markAllDirty();
                 s_gpQuickAlignActive = !s_gpQuickAlignActive;
-                logf("Quick Align Toggle: %s", s_gpQuickAlignActive ? "ON" : "OFF");
+                logf("Quick Align Toggle: %s (freeCam=%d)", s_gpQuickAlignActive ? "ON" : "OFF", inFreeCam ? 1 : 0);
                 const bool ru = (i18n::getLang() == i18n::Lang::RU);
                 if (!s_gpQuickAlignActive) {
                     s_wasQuickAlignActive = false;
@@ -6131,9 +6434,9 @@ static void tickGamepad(uint64_t nowMs) {
                     g_gamepad.suppressGameInputQuickAlign(200ULL);
                     return;
                 } else {
-                    setBanner(ru ? "Быстрое выравнивание ВКЛ. | LS: X/Y | LT/RT: Z | RS: Поворот | LB+R3/B: Выход"
-                                 : "Quick Align ON | LS: X/Y | LT/RT: Z | RS: Rot | LB+R3/B: Exit",
-                              1600ULL, false);
+                    setBanner(ru ? "Быстрое выравнивание ВКЛ. | LS: X/Y | LT/RT: Z | RS: Поворот | X/L3: ×3 | LB+R3/B: Выход"
+                                 : "Quick Align ON | LS: X/Y | LT/RT: Z | RS: Rot | X/L3: 3x | LB+R3/B: Exit",
+                              1800ULL, false);
                     g_gamepad.blockViceHookInput(2u);
                     nat::disableAllControlActions(0);
                     g_gamepad.suppressGameInputQuickAlign(200ULL);
@@ -6169,7 +6472,7 @@ static void tickGamepad(uint64_t nowMs) {
                 const bool bY = (gf.justPressed & gamepad::kBtnY) != 0;
                 if (g_ui.handleGamepadQuickAlign(gf.lx, gf.ly, gf.rx, gf.ry, gf.lt, gf.rt,
                                                  rbHeld, /*holdMode=*/false,
-                                                 dL, dR, dU, dD, bA, bY, qaDtSec, status)) {
+                                                 dL, dR, dU, dD, bA, bY, qaDtSec, status, alignBoostHeld)) {
                     g_viewDirty = true;
                 }
                 if (!status.empty()) setBanner(status, 350ULL, false);
@@ -6194,7 +6497,7 @@ static void tickGamepad(uint64_t nowMs) {
                 const bool dR = (gf.justPressed & gamepad::kBtnDpadRight) != 0;
                 if (g_ui.handleGamepadQuickAlign(gf.lx, gf.ly, gf.rx, gf.ry, gf.lt, gf.rt,
                                                  rbHeld, /*holdMode=*/true,
-                                                 dL, dR, false, false, false, false, qaDtSec, status)) {
+                                                 dL, dR, false, false, false, false, qaDtSec, status, alignBoostHeld)) {
                     s_sceneTapFilter.markAllDirty();
                     g_viewDirty = true;
                 }
@@ -6641,6 +6944,13 @@ static void scriptMainImpl() {
                                           : pjoin(g_dllDir, "OStimGTA_alignment.json"));
     g_alignDB.load(g_alignPath);
 
+    g_anchorOffsetPath = (!g_cfg.dataDir.empty() ? pjoin(g_cfg.dataDir, "align_offsets.ini")
+                                                 : pjoin(g_dllDir, "align_offsets.ini"));
+    g_anchorOffsetDB.load(g_anchorOffsetPath);
+    g_thread.setAnchorOffsetDB(&g_anchorOffsetDB);
+    logf("AnchorOffsetDB: loaded %zu offset(s) from '%s'",
+         g_anchorOffsetDB.count(), g_anchorOffsetPath.c_str());
+
     const std::string presetsPath = (!g_cfg.dataDir.empty() ? pjoin(g_cfg.dataDir, "appearance_presets.ini")
                                                             : pjoin(g_dllDir, "appearance_presets.ini"));
     g_appearancePresets.loadPresets(presetsPath);
@@ -6667,10 +6977,37 @@ static void scriptMainImpl() {
         pcb.onDismissCompanion = &onPhoneDismissCompanion;
         pcb.onDeleteContact    = &onPhoneDeleteContact;
         pcb.onDeleteArmed      = &onPhoneDeleteArmed;
+        pcb.onRenameContact    = &onPhoneRenameContact;
         pcb.onStateChanged     = []() { g_viewDirty = true; };
         phone_ui::PhoneUiBridge::instance().setAppEnabled(g_cfg.enablePhoneApp);
         phone_ui::PhoneUiBridge::instance().setCallbacks(pcb);
         phone_ui::PhoneUiBridge::instance().install(gameBase, &logLine);
+
+        // Configure optional multi-slot BC7 portrait redirector (graceful fallback to stock avatar if absent)
+        const std::string portraitsDir = pjoin(!g_cfg.dataDir.empty() ? g_cfg.dataDir : g_dllDir, "portraits");
+        const size_t portraitSlots = phone_icon::PhoneIconRedirector::instance()
+            .configurePortraitSlotsFromIni(pjoin(portraitsDir, "slots.ini"));
+        if (portraitSlots > 0) {
+            uint8_t bc7Buf[phone_icon::kIconUncompSize];
+            for (const auto& ce : g_contacts.entries()) {
+                std::string pPath;
+                if (!ce.portraitFile.empty()) {
+                    pPath = pjoin(portraitsDir, ce.portraitFile);
+                } else {
+                    char fname[48];
+                    std::snprintf(fname, sizeof(fname), "contact_%u.bc7", ce.id);
+                    pPath = pjoin(portraitsDir, fname);
+                }
+                if (phone_icon::loadPortraitBc7File(pPath, bc7Buf)) {
+                    const uint64_t slotKey = phone_icon::PhoneIconRedirector::instance()
+                        .bindContactPortrait(ce.id, bc7Buf);
+                    if (slotKey != 0ULL && ce.portraitTexKey != slotKey) {
+                        g_contacts.setPortraitById(ce.id, slotKey, ce.portraitFile);
+                    }
+                }
+            }
+        }
+
         syncContactsToPhone();
         g_nativeInvitePrompt.init(&logLine);
     }
@@ -6855,6 +7192,10 @@ static void scriptMainImpl() {
             g_ui.openPanel(ui::UiPanel::START_MENU);
             syncKbFilterMode();
             g_viewDirty = true;
+        }
+
+        if (g_sigMarkTarget.exchange(false, std::memory_order_relaxed)) {
+            handleMarkTargetAction();
         }
 
         if (g_sigToggleAlignMenu.exchange(false, std::memory_order_relaxed)) {

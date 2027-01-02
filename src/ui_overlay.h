@@ -123,6 +123,7 @@ enum class UiPanel : uint8_t {
     WARDROBE_MENU,
     FLUIDS_MENU,
     SEQUENCES_MENU,
+    CONTACT_RENAME_MODAL,
 };
 
 enum class SceneCategory : uint8_t {
@@ -624,6 +625,12 @@ enum class UiCommandType : uint8_t {
     DELETE_UNDRESS_PRESET,      // intValue = presetIdx
     FLUID_APPLY,                // intArg = actorSlot, intValue = CumZone, subArg = amount (0..2)
     FLUID_CLEAR,                // intArg = actorSlot (-1 = everyone + ground), intValue = CumZone (-1 = all)
+    // Part 1: Phone Contacts & Companion quick controls
+    DISMISS_COMPANION,
+    RENAME_CONTACT,             // intValue = contactId, strArg = new display name
+    // Part 1: Furniture/wall anchor offset persistence
+    ALIGN_SAVE_OFFSET,
+    ALIGN_RESET_OFFSET,
 };
 
 struct UiCommand {
@@ -1000,8 +1007,32 @@ public:
         return renamingSavedAtomic_.load(std::memory_order_relaxed);
     }
 
+    bool isRenamingContact() const {
+        return renamingContactAtomic_.load(std::memory_order_relaxed);
+    }
+
     bool isTextInputActive() const {
-        return isSearchTyping() || isRenamingSaved();
+        return isSearchTyping() || isRenamingSaved() || isRenamingContact();
+    }
+
+    void beginContactRename(uint32_t contactId, const std::string& currentName) {
+        if (contactId == 0) return;
+        std::lock_guard<std::mutex> lk(stateMtx_);
+        leaveSearchPanelLocked();
+        setRenamingSavedLocked(false);
+        clearPendingConfirmsLocked();
+        rebindCapture_     = -1;
+        searchQueueTarget_ = kSeqEditNone;
+        renameContactId_   = contactId;
+        const size_t copyLen = std::min(currentName.size(), static_cast<size_t>(kRenameBufMaxLen));
+        if (copyLen > 0) {
+            std::memcpy(renameBuf_, currentName.data(), copyLen);
+        }
+        renameBuf_[copyLen] = '\0';
+        renameBufLen_       = static_cast<int>(copyLen);
+        setRenamingContactLocked(true);
+        panel_ = UiPanel::CONTACT_RENAME_MODAL;
+        updateHighlightedActorLocked();
     }
 
     void openPanel(UiPanel p) {
@@ -1032,6 +1063,7 @@ public:
         searchQueueTarget_ = kSeqEditNone;
         leaveSearchPanelLocked();
         setRenamingSavedLocked(false);
+        setRenamingContactLocked(false);
         panel_ = (view_.sceneActive && view_.hudVisible) ? UiPanel::HUD_ONLY : UiPanel::NONE;
         updateHighlightedActorLocked();
     }
@@ -1045,6 +1077,7 @@ public:
         searchQueueTarget_ = kSeqEditNone;
         leaveSearchPanelLocked();
         setRenamingSavedLocked(false);
+        setRenamingContactLocked(false);
         panel_ = UiPanel::NONE;
         updateHighlightedActorLocked();
     }
@@ -1055,6 +1088,7 @@ public:
         if (panel_ != UiPanel::NONE && panel_ != UiPanel::HUD_ONLY) {
             leaveSearchPanelLocked();
             setRenamingSavedLocked(false);
+            setRenamingContactLocked(false);
             panel_ = (view_.sceneActive && view_.hudVisible) ? UiPanel::HUD_ONLY : UiPanel::NONE;
             updateHighlightedActorLocked();
         } else {
@@ -1135,6 +1169,12 @@ public:
         if (panel_ == UiPanel::SEQUENCES_MENU && renamingSeq_) {
             handleSeqRenameKeyLocked(vk);
             return true;  // Always swallow all keys while renaming
+        }
+
+        // ---- Active contact rename modal (from Phone Contacts) ----
+        if (panel_ == UiPanel::CONTACT_RENAME_MODAL && renamingContact_) {
+            handleContactRenameKeyLocked(vk);
+            return true;  // Always swallow all keys while typing new contact name
         }
 
         const bool isNavUp    = (vk == VK_UP    || vk == VK_GAMEPAD_DPAD_UP);
@@ -1316,8 +1356,14 @@ public:
     //   - Slider/Value menus (BODY_MORPH_MENU, PHOTO_STUDIO_MENU, SETTINGS_MENU, APPEARANCE_MENU,
     //     ACTORS_MENU): Right Stick X drives proportional smooth stepping (2..26 steps/sec, zero
     //     initial repeat delay) while D-Pad Left/Right keeps crisp 1-step precision.
+    void setGamepadAlignBoost(bool boost) {
+        std::lock_guard<std::mutex> lk(stateMtx_);
+        gamepadAlignBoost_ = boost;
+    }
+
     bool handleGamepadAnalogMenu(float lx, float ly, float rx, float ry,
-                                 float lt, float rt, bool lbHeld, bool rbHeld, float dtSec) {
+                                 float lt, float rt, bool lbHeld, bool rbHeld, float dtSec,
+                                 bool boostHeld = false) {
         if (dtSec <= 0.0f || dtSec > 0.25f) dtSec = 0.016f;
         std::lock_guard<std::mutex> lk(stateMtx_);
         if (panel_ == UiPanel::NONE) return false;
@@ -1338,11 +1384,12 @@ public:
             alignStepIdx_  = std::clamp(alignStepIdx_, 0, kAlignStepCount - 1);
             const bool wholeScene = (alignActorIdx_ == 0);
             const int  slot       = alignActorIdx_ - 1;
-            const float fineMul   = lbHeld ? 0.30f : 1.0f;
+            const float speedMul  = boostHeld ? gamepad::kAlignBoostMultiplier
+                                              : (lbHeld ? gamepad::kAlignFineMultiplier : 1.0f);
             // Base continuous speed scales with selected Align Step (10 steps/sec at full stick tilt)
-            const float posRate   = kAlignPosSteps[alignStepIdx_] * 10.0f * fineMul;
-            const float rotRate   = kAlignRotSteps[alignStepIdx_] * 10.0f * fineMul;
-            const float sclRate   = kAlignSclSteps[alignStepIdx_] * 10.0f * fineMul;
+            const float posRate   = kAlignPosSteps[alignStepIdx_] * 10.0f * speedMul;
+            const float rotRate   = kAlignRotSteps[alignStepIdx_] * 10.0f * speedMul;
+            const float sclRate   = kAlignSclSteps[alignStepIdx_] * 10.0f * speedMul;
 
             auto emitAxis = [&](int axis, float delta) {
                 if (std::fabs(delta) < 1e-6f) return;
@@ -1441,7 +1488,8 @@ public:
                                  float lt, float rt, bool rbHeld, bool holdMode,
                                  bool dpadLeft, bool dpadRight, bool dpadUp, bool dpadDown,
                                  bool btnA, bool btnY, float dtSec,
-                                 std::string& outStatus) {
+                                 std::string& outStatus,
+                                 bool boostHeld = false) {
         if (dtSec <= 0.0f || dtSec > 0.25f) dtSec = 0.016f;
         std::lock_guard<std::mutex> lk(stateMtx_);
         if (!view_.sceneActive) return false;
@@ -1463,8 +1511,9 @@ public:
 
         const bool wholeScene = (alignActorIdx_ == 0);
         const int  slot       = alignActorIdx_ - 1;
-        const float posRate   = kAlignPosSteps[alignStepIdx_] * 10.0f;
-        const float rotRate   = kAlignRotSteps[alignStepIdx_] * 10.0f;
+        const float speedMul  = boostHeld ? gamepad::kAlignBoostMultiplier : 1.0f;
+        const float posRate   = kAlignPosSteps[alignStepIdx_] * 10.0f * speedMul;
+        const float rotRate   = kAlignRotSteps[alignStepIdx_] * 10.0f * speedMul;
 
         auto curve = [](float v) -> float {
             const float a = std::fabs(v);
@@ -1527,11 +1576,14 @@ public:
         } else {
             targetNm = std::string(i18n::tr(i18n::Str::ActorLabel)) + " " + std::to_string(slot + 1);
         }
-        char buf[220];
+        char buf[240];
         std::snprintf(buf, sizeof(buf),
                       i18n::tr(holdMode ? i18n::Str::QuickAlignHoldFmt : i18n::Str::QuickAlignToggleFmt),
                       targetNm.c_str());
         outStatus = buf;
+        if (boostHeld) {
+            outStatus += " [3x]";
+        }
         return changed;
     }
 
@@ -1751,6 +1803,9 @@ public:
             case UiPanel::FLUIDS_MENU:
                 drawFluidsMenu(st, cursor, scroll, fluidAct, fluidAmt);
                 break;
+            case UiPanel::CONTACT_RENAME_MODAL:
+                drawContactRenameModal(renameBuf, nowMs);
+                break;
             default:
                 break;
         }
@@ -1816,7 +1871,7 @@ private:
 
     static const SettingItemDesc* settingsCategoryItems(SettingsCat cat, int subTab, int& outCount) {
         using i18n::Str;
-        // 1. Scene & World (8)
+        // 1. Scene & World (9)
         static const SettingItemDesc kWorld[] = {
             {Str::SetLanguage,         SettingKind::Language,    nullptr,                             nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetResetPosOnEnd,    SettingKind::Bool,        &OStimConfig::resetPositionOnEnd,    nullptr, 0.0f, 0.0f, 0.0f},
@@ -1826,6 +1881,7 @@ private:
             {Str::SetFurnSearchRadius, SettingKind::FloatMeters, nullptr, &OStimConfig::furnitureSearchRadius, 2.0f, 20.0f, 1.0f},
             {Str::SetAutoUseFurniture, SettingKind::Bool,        &OStimConfig::autoUseFurniture,      nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetSuppressWanted,   SettingKind::Bool,        &OStimConfig::suppressWantedInScene, nullptr, 0.0f, 0.0f, 0.0f},
+            {Str::SetLockGameControls, SettingKind::Bool,        &OStimConfig::lockGameControlsInScene, nullptr, 0.0f, 0.0f, 0.0f},
         };
         // 2. Physics & IK (9)
         static const SettingItemDesc kPhysics[] = {
@@ -2040,7 +2096,7 @@ private:
     }
 
     // ---- Rebindable keys (Settings -> Controls -> Keyboard) ----
-    static constexpr int kKeybindCount            = 15;
+    static constexpr int kKeybindCount            = 16;
     static constexpr int kKeybindInstantInviteRow = kKeybindCount;      // native RMB/LT prompt button preset cycler
     static constexpr int kKeybindResetRow         = kKeybindCount + 1;  // reset all keybinds + invite button
     static constexpr int kKeybindTotalRows        = kKeybindCount + 2;
@@ -2066,6 +2122,7 @@ private:
             {Str::KbPhotoMode,     &OStimConfig::keyPhotoMode},
             {Str::KbAutoLight,     &OStimConfig::keyAutoLight},
             {Str::KbSeqNext,       &OStimConfig::keySeqNext},
+            {Str::KbMarkTarget,    &OStimConfig::keyMarkTarget},
         };
         return rows;
     }
@@ -2480,6 +2537,14 @@ private:
         renamingSavedAtomic_.store(renaming, std::memory_order_relaxed);
     }
 
+    void setRenamingContactLocked(bool renaming) {
+        renamingContact_ = renaming;
+        renamingContactAtomic_.store(renaming, std::memory_order_relaxed);
+        if (!renaming) {
+            renameContactId_ = 0;
+        }
+    }
+
     void updateHighlightedActorLocked() {
         int hi = -1;
         if (view_.sceneActive && !view_.actors.empty()) {
@@ -2536,6 +2601,9 @@ private:
     void setPanelLocked(UiPanel p) {
         leaveSearchPanelLocked();
         setRenamingSavedLocked(false);
+        if (p != UiPanel::CONTACT_RENAME_MODAL) {
+            setRenamingContactLocked(false);
+        }
         clearPendingConfirmsLocked();
         rebindCapture_ = -1;
 
@@ -2609,6 +2677,7 @@ private:
         Start3P,
         Start1P,
         CastPreset,
+        DismissCompanion,
         Catalog,
         Sequences,
         Furniture,
@@ -2617,13 +2686,16 @@ private:
         Settings,
     };
 
-    static int buildStartRows(const UiViewState& st, StartRowKind out[10]) {
+    static int buildStartRows(const UiViewState& st, StartRowKind out[12]) {
         int n = 0;
         out[n++] = StartRowKind::Start2P;
         out[n++] = StartRowKind::Start3P;
         out[n++] = StartRowKind::Start1P;
         if (!st.castPresets.empty()) {
             out[n++] = StartRowKind::CastPreset;
+        }
+        if (!st.activeCompanionName.empty()) {
+            out[n++] = StartRowKind::DismissCompanion;
         }
         out[n++] = StartRowKind::Catalog;
         out[n++] = StartRowKind::Sequences;
@@ -2636,7 +2708,7 @@ private:
 
     // ---- Input Handlers (called with stateMtx_ held) ----
     void handleStartMenuInputLocked(bool up, bool down, bool left, bool right, bool select) {
-        StartRowKind rows[10];
+        StartRowKind rows[12];
         const int count = buildStartRows(view_, rows);
         stepCursor(cursor_, scroll_, count, up, down);
         if (cursor_ < 0 || cursor_ >= count) return;
@@ -2669,6 +2741,9 @@ private:
                 break;
             case StartRowKind::Start1P:
                 pushCommand({UiCommandType::START_1P_SOLO});
+                break;
+            case StartRowKind::DismissCompanion:
+                pushCommand({UiCommandType::DISMISS_COMPANION});
                 break;
             case StartRowKind::Catalog:
                 setPanelLocked(UiPanel::SEARCH_MENU);
@@ -3561,7 +3636,9 @@ private:
 
     void handleAlignMenuInputLocked(bool up, bool down, bool left, bool right, bool select,
                                     bool targetPrev, bool targetNext, bool shiftDown) {
-        // Target 0 = All Actors (Whole Scene): 0=Target, 1=Step, 2=X, 3=Y, 4=Z, 5=Rot, 6=Reset Scene, 7=Copy to stages, 8=Save
+        // Target 0 = All Actors (Whole Scene): 0=Target, 1=Step, 2=X, 3=Y, 4=Z, 5=Rot,
+        //                                     6=Reset Scene, 7=Save Anchor Offset, 8=Reset Anchor Offset,
+        //                                     9=Copy to stages, 10=Save
         // Target 1..N = Actor 0..N-1:          0=Target, 1=Step, 2=X, 3=Y, 4=Z, 5=Rot, 6=Tilt Fwd, 7=Tilt Side,
         //                                     8=Scale, 9=SoS Bend, 10=Reset, 11=Copy to stages, 12=Save
         const int actorCount  = std::max(1, static_cast<int>(view_.alignSlots.size()));
@@ -3571,14 +3648,14 @@ private:
 
         if ((targetPrev || targetNext) && targetCount > 1) {
             alignActorIdx_ = (alignActorIdx_ + (targetNext ? +1 : -1) + targetCount) % targetCount;
-            const int newCount = (alignActorIdx_ == 0) ? 9 : 13;
+            const int newCount = (alignActorIdx_ == 0) ? 11 : 13;
             if (cursor_ >= newCount) cursor_ = newCount - 1;
             updateHighlightedActorLocked();
             return;
         }
 
         const bool wholeScene = (alignActorIdx_ == 0);
-        const int kCount      = wholeScene ? 9 : 13;
+        const int kCount      = wholeScene ? 11 : 13;
         const int secs[2]     = {0, wholeScene ? 6 : 10};
         stepCursorSection(cursor_, scroll_, kCount, up, down, shiftDown, secs, 2);
 
@@ -3587,7 +3664,7 @@ private:
         if (cursor_ == 0 && (dir != 0 || select)) {
             const int d = (dir != 0) ? dir : +1;
             alignActorIdx_ = (alignActorIdx_ + d + targetCount) % targetCount;
-            const int newCount = (alignActorIdx_ == 0) ? 9 : 13;
+            const int newCount = (alignActorIdx_ == 0) ? 11 : 13;
             if (cursor_ >= newCount) cursor_ = newCount - 1;
             updateHighlightedActorLocked();
         } else if (cursor_ == 1 && (dir != 0 || select)) {
@@ -3598,6 +3675,7 @@ private:
                 const int axis = cursor_ - 2;  // 0=Left/Right, 1=Fwd/Back, 2=Up/Down, 3=Rot
                 float step = (axis == 3) ? kAlignRotSteps[alignStepIdx_] : kAlignPosSteps[alignStepIdx_];
                 if (shiftDown) step *= (axis == 3) ? 2.0f : 5.0f;
+                else if (gamepadAlignBoost_) step *= gamepad::kAlignBoostMultiplier;
                 UiCommand cmd;
                 cmd.type     = UiCommandType::SCENE_SHIFT;
                 cmd.subArg   = axis;
@@ -3606,8 +3684,12 @@ private:
             } else if (cursor_ == 6 && select) {
                 pushCommand({UiCommandType::SCENE_SHIFT_RESET});
             } else if (cursor_ == 7 && select) {
-                pushCommand({UiCommandType::ALIGN_COPY_STAGES, -1});
+                pushCommand({UiCommandType::ALIGN_SAVE_OFFSET});
             } else if (cursor_ == 8 && select) {
+                pushCommand({UiCommandType::ALIGN_RESET_OFFSET});
+            } else if (cursor_ == 9 && select) {
+                pushCommand({UiCommandType::ALIGN_COPY_STAGES, -1});
+            } else if (cursor_ == 10 && select) {
                 pushCommand({UiCommandType::ALIGN_SAVE});
             }
         } else {
@@ -3619,6 +3701,7 @@ private:
                 if (isDeg) step = kAlignRotSteps[alignStepIdx_];
                 if (axis == 4) step = kAlignSclSteps[alignStepIdx_];
                 if (shiftDown) step *= (isDeg || axis == 4) ? 2.0f : 5.0f;
+                else if (gamepadAlignBoost_) step *= gamepad::kAlignBoostMultiplier;
                 UiCommand cmd;
                 cmd.type     = UiCommandType::ALIGN_ADJUST;
                 cmd.intArg   = slot;
@@ -4808,6 +4891,79 @@ private:
         }
     }
 
+    void handleContactRenameKeyLocked(DWORD vk) {
+        if (vk == VK_ESCAPE || vk == VK_GAMEPAD_B) {
+            setRenamingContactLocked(false);
+            panel_ = (view_.sceneActive && view_.hudVisible) ? UiPanel::HUD_ONLY : UiPanel::NONE;
+            updateHighlightedActorLocked();
+            return;
+        }
+        if (vk == VK_RETURN) {
+            std::string trimmed(renameBuf_, static_cast<size_t>(renameBufLen_));
+            while (!trimmed.empty() && trimmed.front() == ' ') trimmed.erase(trimmed.begin());
+            while (!trimmed.empty() && trimmed.back() == ' ') trimmed.pop_back();
+            if (!trimmed.empty() && renameContactId_ != 0) {
+                UiCommand cmd{};
+                cmd.type     = UiCommandType::RENAME_CONTACT;
+                cmd.intValue = static_cast<int>(renameContactId_);
+                cmd.strArg   = trimmed;
+                pushCommand(std::move(cmd));
+            }
+            setRenamingContactLocked(false);
+            panel_ = (view_.sceneActive && view_.hudVisible) ? UiPanel::HUD_ONLY : UiPanel::NONE;
+            updateHighlightedActorLocked();
+            return;
+        }
+        if (vk == VK_DELETE) {
+            renameBuf_[0] = '\0';
+            renameBufLen_ = 0;
+            return;
+        }
+        if (vk == VK_BACK) {
+            const bool ctrlDown = scancode::rawKeyDown(VK_CONTROL);
+            if (ctrlDown) {
+                renameBuf_[0] = '\0';
+                renameBufLen_ = 0;
+            } else if (renameBufLen_ > 0) {
+                int pos = renameBufLen_ - 1;
+                while (pos > 0 && (static_cast<unsigned char>(renameBuf_[pos]) & 0xC0u) == 0x80u) {
+                    --pos;
+                }
+                renameBufLen_ = pos;
+                renameBuf_[renameBufLen_] = '\0';
+            }
+            return;
+        }
+
+        char ch = 0;
+        if (vk >= 'A' && vk <= 'Z') {
+            const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
+            const bool capsOn    = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
+            const bool upper     = (shiftDown != capsOn);
+            ch = upper ? static_cast<char>(vk) : static_cast<char>(vk - 'A' + 'a');
+        } else if (vk >= '0' && vk <= '9') {
+            ch = static_cast<char>(vk);
+        } else if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) {
+            ch = static_cast<char>('0' + (vk - VK_NUMPAD0));
+        } else if (vk == VK_SPACE) {
+            ch = ' ';
+        } else if (vk == VK_OEM_MINUS) {
+            const bool shiftDown = scancode::rawKeyDown(VK_SHIFT);
+            ch = shiftDown ? '_' : '-';
+        } else if (vk == VK_SUBTRACT) {
+            ch = '-';
+        } else if (vk == VK_OEM_PERIOD) {
+            ch = '.';
+        } else if (vk == VK_OEM_7) {
+            ch = '\'';
+        }
+
+        if (ch != 0 && renameBufLen_ < kRenameBufMaxLen) {
+            renameBuf_[renameBufLen_++] = ch;
+            renameBuf_[renameBufLen_]   = '\0';
+        }
+    }
+
     void handleActorsMenuInputLocked(bool up, bool down, bool left, bool right, bool select,
                                      bool tabPrev, bool tabNext, bool delKey, bool shiftDown) {
         const bool inScene    = view_.sceneActive && !view_.actors.empty();
@@ -5513,7 +5669,7 @@ private:
         using i18n::Str;
         using i18n::tr;
 
-        StartRowKind rows[10];
+        StartRowKind rows[12];
         const int rowCount = buildStartRows(st, rows);
         cursor = std::clamp(cursor, 0, std::max(0, rowCount - 1));
 
@@ -5579,6 +5735,12 @@ private:
                           truncateUtf8(cp.name, 14).c_str(), cp.actorCount);
         }
 
+        char dismissHint[64] = {};
+        if (!st.activeCompanionName.empty()) {
+            std::snprintf(dismissHint, sizeof(dismissHint), "%s",
+                          truncateUtf8(st.activeCompanionName, 18).c_str());
+        }
+
         const float listY = y + headerH + 0.006f;
         float sepOff = 0.0f;
         for (int i = 0; i < rowCount; ++i) {
@@ -5619,6 +5781,11 @@ private:
                     title    = tr(Str::StartCastPreset);
                     badge    = castHint;
                     badgeCol = col::kAccentPurple;
+                    break;
+                case StartRowKind::DismissCompanion:
+                    title    = tr(Str::StartDismissCompanion);
+                    badge    = dismissHint;
+                    badgeCol = col::kAccentAmber;
                     break;
                 case StartRowKind::Catalog:
                     title    = stripTrailingDots(tr(Str::StartCatalog));
@@ -5662,6 +5829,38 @@ private:
         char startFoot[160];
         std::snprintf(startFoot, sizeof(startFoot), tr(Str::StartFooter), st.keyHints.menuStart.c_str());
         drawText(startFoot, x + 0.010f, fy + 0.007f, 0.0110f, col::kTextDim, 0);
+    }
+
+    // 2b. CONTACT_RENAME_MODAL (centered crisp input box triggered from Phone Contacts)
+    void drawContactRenameModal(const char* renameBuf, ULONGLONG nowMs) {
+        using i18n::Str;
+        using i18n::tr;
+
+        const float w = panelWidth(0.30f);
+        constexpr float h = 0.145f;
+        const float x = 0.5f - w * 0.5f;
+        constexpr float y = 0.34f;
+        constexpr float headerH = 0.044f;
+        constexpr float footerH = 0.028f;
+
+        drawFrameBox(x, y, w, h, col::kPanelBg, col::kAccentPink);
+        drawPanelHeader(x, y, w, headerH, tr(Str::ContactRenameTitle), "");
+
+        const float boxX = x + 0.014f;
+        const float boxY = y + headerH + 0.014f;
+        const float boxW = w - 0.028f;
+        constexpr float boxH = 0.040f;
+        drawRect(boxX, boxY, boxW, boxH, col::kRowHoverBg);
+        drawRect(boxX, boxY + boxH - 0.002f, boxW, 0.002f, col::kAccentPink);
+
+        const bool blink = ((nowMs / 500ULL) & 1ULL) == 0;
+        char textLine[kRenameBufCap + 4];
+        std::snprintf(textLine, sizeof(textLine), "%s%s", renameBuf ? renameBuf : "", blink ? "_" : "");
+        drawText(textLine, boxX + 0.010f, boxY + 0.011f, 0.0148f, col::kTextPrimary, 0);
+
+        const float fy = y + h - footerH;
+        drawRect(x, fy, w, footerH, col::kFooterBg);
+        drawText(tr(Str::ContactRenameFooter), x + 0.012f, fy + 0.007f, 0.0112f, col::kTextDim, 0);
     }
 
     // 3. SCENE_MENU (3-Tab Categorized In-Scene Panel: Scene | Actors | Camera + Tab Compact Mode)
@@ -5965,7 +6164,7 @@ private:
     void drawAlignMenu(const UiViewState& st, int cursor, int targetIdx, int stepIdx) {
         const bool wholeScene = (targetIdx <= 0);
         const int  safeStep   = std::clamp(stepIdx, 0, kAlignStepCount - 1);
-        const int  rowCount   = wholeScene ? 9 : 13;
+        const int  rowCount   = wholeScene ? 11 : 13;
 
         const float x = panelWidth(kPanelXBase);
         constexpr float y = kPanelY;
@@ -6000,18 +6199,22 @@ private:
             std::snprintf(valBuf[4], sizeof(valBuf[4]), "◄ %+.3f %s ►", nz(st.sceneShiftZ), uM);
             std::snprintf(valBuf[5], sizeof(valBuf[5]), "◄ %+.1f° ►",  nr(st.sceneShiftRot));
             std::snprintf(valBuf[6], sizeof(valBuf[6]), "[Enter]");
-
-            labels[0] = tr(Str::AlignActor);
-            labels[1] = tr(Str::AlignStep);
-            labels[2] = tr(Str::AlignOffsetX);
-            labels[3] = tr(Str::AlignOffsetY);
-            labels[4] = tr(Str::AlignOffsetZ);
-            labels[5] = tr(Str::AlignRotation);
-            labels[6] = tr(Str::AlignResetScene);
             std::snprintf(valBuf[7], sizeof(valBuf[7]), "[Enter]");
-            labels[7] = tr(Str::AlignCopyStages);
             std::snprintf(valBuf[8], sizeof(valBuf[8]), "[Enter]");
-            labels[8] = tr(Str::AlignSave);
+            std::snprintf(valBuf[9], sizeof(valBuf[9]), "[Enter]");
+            std::snprintf(valBuf[10], sizeof(valBuf[10]), "[Enter]");
+
+            labels[0]  = tr(Str::AlignActor);
+            labels[1]  = tr(Str::AlignStep);
+            labels[2]  = tr(Str::AlignOffsetX);
+            labels[3]  = tr(Str::AlignOffsetY);
+            labels[4]  = tr(Str::AlignOffsetZ);
+            labels[5]  = tr(Str::AlignRotation);
+            labels[6]  = tr(Str::AlignResetScene);
+            labels[7]  = tr(Str::AlignSaveOffset);
+            labels[8]  = tr(Str::AlignResetOffset);
+            labels[9]  = tr(Str::AlignCopyStages);
+            labels[10] = tr(Str::AlignSave);
         } else {
             const int actorSlot = targetIdx - 1;
             AlignSlotView slot{};
@@ -6074,8 +6277,8 @@ private:
             uint32_t vc = sel ? accent : col::kTextPrimary;
             if (wholeScene) {
                 if (i == 0) vc = col::kAccentTeal;
-                else if (i == 6) vc = col::kAccentAmber;
-                else if (i == 8) vc = col::kAccentGreen;
+                else if (i == 6 || i == 8) vc = col::kAccentAmber;
+                else if (i == 7 || i == 10) vc = col::kAccentGreen;
             } else {
                 if (i == 12) vc = col::kAccentGreen;
                 else if (i == 10) vc = col::kAccentAmber;
@@ -8412,6 +8615,7 @@ private:
     int                   scroll_         = 0;
     int                   alignActorIdx_  = 0;  // 0 = All Actors (Whole Scene), 1..N = Actor 0..N-1
     int                   alignStepIdx_   = 2;  // Default 0.05m / 15°
+    bool                  gamepadAlignBoost_ = false;
     SceneCategory         searchCategory_ = SceneCategory::ALL;
     int                   searchPackIdx_  = 0;  // 0 = "Все"
     SceneStage            searchStage_    = SceneStage::ALL;  // R: stage filter
@@ -8445,6 +8649,8 @@ private:
     bool                  renamingSaved_         = false;
     bool                  renamingCastPreset_    = false;
     bool                  renamingSeq_           = false;
+    bool                  renamingContact_       = false;
+    uint32_t              renameContactId_       = 0;
     int                   sceneMenuTab_          = 0;   // 0=Scene, 1=Actors, 2=Camera
     bool                  sceneMenuCompact_      = false;
     int                   photoStudioTab_        = 0;   // 0=PhotoMode/DoF/Facial, 1=Studio Lighting
@@ -8467,6 +8673,7 @@ private:
     bool                  preferBackNavOnNextScene_    = false;
     std::string           lastBackNavIcon_;
     std::atomic<bool>     renamingSavedAtomic_{false};
+    std::atomic<bool>     renamingContactAtomic_{false};
     char                  renameBuf_[kRenameBufCap] = {};
     int                   renameBufLen_            = 0;
     std::atomic<int>      highlightedActorIdx_{-1};

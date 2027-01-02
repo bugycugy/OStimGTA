@@ -635,7 +635,10 @@ void onOverlay(uintptr_t, const pengvin_overlay_t* surface) {
                         rgba[idx + 3] = static_cast<uint8_t>(std::clamp(a * 255.0f, 0.0f, 255.0f));
                     }
                 }
-                if (surface->canvas_update(surface->ctx, cid, rgba.data(), rgba.size(), kAtlasW * 4u) == 0) {
+                // PengVIn canvas_update returns i32::from(bool): non-zero (1) = success, 0 = failure.
+                const int32_t updateRc =
+                    surface->canvas_update(surface->ctx, cid, rgba.data(), rgba.size(), kAtlasW * 4u);
+                if (updateRc != 0) {
                     g_fluid_canvas_id = cid;
                 } else if (surface->canvas_destroy) {
                     surface->canvas_destroy(surface->ctx, cid);

@@ -37,14 +37,16 @@ constexpr uint32_t kTransBackToList      = 0x696A83F2u;  // UiTextMessengerApp d
 
 // Disjoint OStimGTA synthetic object/item IDs (guaranteed non-colliding with stock phone IDs).
 constexpr uint32_t kOStimAppId           = 0x5053544Du;  // "OSTM" home-screen app tile ID
-constexpr uint32_t kContactRowIdBase     = 0x50531000u;  // + slot index (0..31)
+constexpr uint32_t kContactRowIdBase     = 0x50531000u;  // + slot index (0..127)
 constexpr uint32_t kContactRowIdMask     = 0xFFFFFF00u;
 constexpr uint32_t kActionSummonId       = 0x5053A001u;  // Call Over / Summon contact
 constexpr uint32_t kActionDismissId      = 0x5053A002u;  // Dismiss active companion
 constexpr uint32_t kActionDeleteId       = 0x5053A003u;  // Delete saved contact (two-step)
+constexpr uint32_t kActionRenameId       = 0x5053A004u;  // Rename saved contact (opens inline editor)
 constexpr uint32_t kEmptyInfoRowId       = 0x5053A009u;  // Placeholder row when 0 contacts
 
-constexpr size_t   kMaxPhoneContacts     = 32;
+constexpr size_t   kMaxPhoneContacts     = 128;
+constexpr size_t   kPhonePageSize        = 32;
 constexpr uint64_t kBackDebounceMs       = 250ULL;
 constexpr uint64_t kDeleteArmMinMs       = 250ULL;
 constexpr uint64_t kDeleteArmTimeoutMs   = 4000ULL;
@@ -87,6 +89,7 @@ enum class PhoneAppCommandType : uint8_t {
     SummonContact    = 5,  // Spawn 1:1 contact & adopt as active companion
     DismissCompanion = 6,  // Dismiss currently active companion
     DeleteContact    = 7,  // Permanently delete saved contact & return to list
+    RenameContact    = 8,  // Trigger inline rename prompt for selected contact
 };
 
 struct PhoneAppCommand {
@@ -105,6 +108,8 @@ struct PhoneContactItem {
     bool        isFemale = true;
     int         pieces   = 0;
     bool        isActiveCompanion = false;
+    uint64_t    avatarTexKey      = 0;  // 0 = auto-resolve (bound RDS5 portrait or stock gender avatar)
+    std::string portraitFile;
 };
 
 // Pure state machine for OStimGTA's native smartphone app.
@@ -159,6 +164,26 @@ public:
 
     const std::vector<PhoneContactItem>& contacts() const { return contacts_; }
     uint32_t activeCompanionId() const { return activeCompanionId_; }
+
+    // Pagination helpers for large contact rosters (up to kMaxPhoneContacts = 128).
+    size_t pageCount() const {
+        if (contacts_.empty()) return 1u;
+        return (contacts_.size() + phone_const::kPhonePageSize - 1u) / phone_const::kPhonePageSize;
+    }
+    size_t currentPage() const {
+        const size_t pc = pageCount();
+        return (currentPage_ < pc) ? currentPage_ : (pc - 1u);
+    }
+    void setCurrentPage(size_t p) {
+        const size_t pc = pageCount();
+        const size_t clamped = (p < pc) ? p : (pc - 1u);
+        if (clamped != currentPage_) {
+            currentPage_ = clamped;
+            uiDirty_     = true;
+        }
+    }
+    void nextPage() { setCurrentPage(currentPage() + 1u); }
+    void prevPage() { setCurrentPage(currentPage() > 0u ? currentPage() - 1u : 0u); }
 
     const PhoneContactItem* selectedContact() const {
         return findContactById(selectedContactId_);
@@ -228,6 +253,7 @@ public:
             if (phone_const::isContactRowId(hashParam, slot) ||
                 hashParam == phone_const::kActionSummonId ||
                 hashParam == phone_const::kActionDismissId ||
+                hashParam == phone_const::kActionRenameId ||
                 hashParam == phone_const::kActionDeleteId ||
                 hashParam == phone_const::kEmptyInfoRowId) {
                 if (hashParam != phone_const::kActionDeleteId && deleteArmedContactId_ != 0) {
@@ -370,6 +396,16 @@ public:
                     return res;
                 }
 
+                if (targetId == phone_const::kActionRenameId && selectedContactId_ != 0) {
+                    deleteArmedContactId_ = 0;
+                    deleteArmedAtMs_      = 0;
+                    debounceUntilMs_      = nowMs + phone_const::kBackDebounceMs;
+                    uiDirty_              = true;
+                    res.cmd.type          = PhoneAppCommandType::RenameContact;
+                    res.cmd.contactId     = selectedContactId_;
+                    return res;
+                }
+
                 if (targetId == phone_const::kActionDeleteId && selectedContactId_ != 0) {
                     if (deleteArmedContactId_ == selectedContactId_ &&
                         nowMs >= deleteArmedAtMs_ + phone_const::kDeleteArmMinMs &&
@@ -419,6 +455,7 @@ private:
     uint32_t                      deleteArmedContactId_ = 0;
     uint64_t                      deleteArmedAtMs_      = 0;
     uint64_t                      debounceUntilMs_      = 0;
+    size_t                        currentPage_          = 0;
     bool                          uiDirty_              = false;
 };
 

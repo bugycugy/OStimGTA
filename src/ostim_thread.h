@@ -480,9 +480,10 @@ public:
                 captureVehicleAnchorLocal(anchorVehicle_, anchorPos_, anchorHeadingRad_);
             }
         }
-        baseAnchorPos_        = anchorPos_;
-        baseAnchorHeadingRad_ = anchorHeadingRad_;
-        sceneShiftRotDeg_     = 0.0f;
+        baseAnchorPos_          = anchorPos_;
+        baseAnchorHeadingRad_   = anchorHeadingRad_;
+        sceneShiftRotDeg_       = 0.0f;
+        manualSceneShiftActive_ = false;
 
         // Resolve initial scene node
         const SceneNode* initial = startNode;
@@ -494,6 +495,9 @@ public:
             actors_.clear();
             return false;
         }
+
+        // Auto-apply persisted furniture/wall anchor offset (cascade: hash+scene -> type+scene -> type+*)
+        applySavedAnchorOffsetForNode(initial->id);
 
         // Lock & prepare peds cleanly
         for (const ThreadActorState& a : actors_) {
@@ -1072,22 +1076,73 @@ public:
         publishSnapshot();
     }
 
+    void setAnchorOffsetDB(AnchorOffsetDB* db) {
+        anchorOffsetDb_ = db;
+    }
+
+    AnchorOffset currentAnchorOffsetLocal() const {
+        AnchorOffset off{};
+        const float wx = anchorPos_.x - baseAnchorPos_.x;
+        const float wy = anchorPos_.y - baseAnchorPos_.y;
+        const float c  = std::cos(baseAnchorHeadingRad_);
+        const float s  = std::sin(baseAnchorHeadingRad_);
+        // GTA right = (cos, sin), forward = (-sin, cos)
+        off.dx      =  wx * c + wy * s;
+        off.dy      = -wx * s + wy * c;
+        off.dz      = anchorPos_.z - baseAnchorPos_.z;
+        off.dRotDeg = sceneShiftRotDeg_;
+        return off;
+    }
+
+    void applyAnchorOffsetLocal(const AnchorOffset& off) {
+        const float c = std::cos(baseAnchorHeadingRad_);
+        const float s = std::sin(baseAnchorHeadingRad_);
+        anchorPos_.x      = baseAnchorPos_.x + off.dx * c - off.dy * s;
+        anchorPos_.y      = baseAnchorPos_.y + off.dx * s + off.dy * c;
+        anchorPos_.z      = baseAnchorPos_.z + off.dz;
+        sceneShiftRotDeg_ = off.dRotDeg;
+        while (sceneShiftRotDeg_ >  180.0f) sceneShiftRotDeg_ -= 360.0f;
+        while (sceneShiftRotDeg_ < -180.0f) sceneShiftRotDeg_ += 360.0f;
+        anchorHeadingRad_ = baseAnchorHeadingRad_ + sceneShiftRotDeg_ * kDegToRad;
+        if (std::fabs(off.dz) > 1e-4f) {
+            autoFloorLocked_ = true;
+            autoFloorEasing_ = false;
+        }
+    }
+
+    bool applySavedAnchorOffsetForNode(const std::string& sceneId) {
+        if (!anchorOffsetDb_ || !furniture_.valid || furniture_.type.empty() || furniture_.type == "none") {
+            return false;
+        }
+        AnchorOffset off{};
+        if (!anchorOffsetDb_->find(furniture_.modelHash, furniture_.type, sceneId, off)) {
+            return false;
+        }
+        applyAnchorOffsetLocal(off);
+        return true;
+    }
+
     void setFurniture(const FurnitureSpot& spot) {
         if (!active_ || !spot.valid) return;
-        anchorVehicle_        = Entity{};
-        furniture_            = spot;
-        anchorPos_            = {spot.pos.x, spot.pos.y, spot.surfaceZ};
-        anchorHeadingRad_     = spot.headingRad;
-        baseAnchorPos_        = anchorPos_;
-        baseAnchorHeadingRad_ = anchorHeadingRad_;
-        sceneShiftRotDeg_     = 0.0f;
+        anchorVehicle_          = Entity{};
+        furniture_              = spot;
+        anchorPos_              = {spot.pos.x, spot.pos.y, spot.surfaceZ};
+        anchorHeadingRad_       = spot.headingRad;
+        baseAnchorPos_          = anchorPos_;
+        baseAnchorHeadingRad_   = anchorHeadingRad_;
+        sceneShiftRotDeg_       = 0.0f;
+        manualSceneShiftActive_ = false;
 
         if (graph_ && currentNode_ &&
             !strutil::furnitureMatches(currentNode_->furnitureType, furniture_.type)) {
             if (const SceneNode* compatible = graph_->getRandomStartNode(actorCount(), furniture_.type)) {
+                applySavedAnchorOffsetForNode(compatible->id);
                 changeNode(compatible);
                 return;
             }
+        }
+        if (currentNode_) {
+            applySavedAnchorOffsetForNode(currentNode_->id);
         }
         recomputeActorScales(false);
         applyAllActorTransforms();
@@ -1148,6 +1203,7 @@ public:
         }
 
         hairFloorDirty_ = true;
+        manualSceneShiftActive_ = true;
         applyAllActorTransforms();
         holdAllActorBodySizes();
         publishHairFloors();
@@ -1156,10 +1212,11 @@ public:
 
     void resetScenePosition() {
         if (!active_) return;
-        anchorPos_        = baseAnchorPos_;
-        anchorHeadingRad_ = baseAnchorHeadingRad_;
-        sceneShiftRotDeg_ = 0.0f;
-        hairFloorDirty_   = true;
+        anchorPos_              = baseAnchorPos_;
+        anchorHeadingRad_       = baseAnchorHeadingRad_;
+        sceneShiftRotDeg_       = 0.0f;
+        manualSceneShiftActive_ = false;
+        hairFloorDirty_         = true;
         if (currentNode_) {
             applyAllActorTransforms();
             holdAllActorBodySizes();
@@ -1657,6 +1714,7 @@ private:
     bool                          paused_           = false;
     GraphTable*                   graph_            = nullptr;
     AlignmentDB*                  align_            = nullptr;
+    AnchorOffsetDB*               anchorOffsetDb_   = nullptr;
     ThreadCallbacks               cb_{};
 
     std::vector<ThreadActorState> actors_;
@@ -1669,6 +1727,7 @@ private:
     Vector3                       baseAnchorPos_{};
     float                         baseAnchorHeadingRad_ = 0.0f;
     float                         sceneShiftRotDeg_     = 0.0f;
+    bool                          manualSceneShiftActive_ = false;
     Entity                        anchorVehicle_{};
     Vector3                       anchorVehLocalPos_{};
     float                         anchorVehLocalYawRad_ = 0.0f;
@@ -3050,6 +3109,12 @@ private:
     void enterNode(const SceneNode* node, bool crossfade) {
         if (!node) return;
         currentNode_                = node;
+        if (!manualSceneShiftActive_ && furniture_.valid && !furniture_.type.empty() && furniture_.type != "none") {
+            anchorPos_        = baseAnchorPos_;
+            anchorHeadingRad_ = baseAnchorHeadingRad_;
+            sceneShiftRotDeg_ = 0.0f;
+            applySavedAnchorOffsetForNode(node->id);
+        }
         const int maxSpdIdx         = std::max(0, static_cast<int>(node->speeds.size()) - 1);
         speedIdx_                   = std::clamp(node->defaultSpeed, 0, maxSpdIdx);
         undressClip_                = nodeUndressesItself();

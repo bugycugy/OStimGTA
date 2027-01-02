@@ -51,6 +51,7 @@ struct HostCallbacks {
     void (*onDismissCompanion)()                  = nullptr;
     void (*onDeleteContact)(uint32_t contactId)   = nullptr;
     void (*onDeleteArmed)(uint32_t contactId)     = nullptr;
+    void (*onRenameContact)(uint32_t contactId)   = nullptr;
     void (*onStateChanged)()                      = nullptr;
 };
 
@@ -71,6 +72,7 @@ public:
     bool isInstalled() const { return false; }
     bool isAppOpen() const { return false; }
     bool isPhoneActive() const { return false; }
+    void closePhoneIfOpen() {}
     void setAppEnabled(bool) {}
     bool isAppEnabled() const { return false; }
     uint64_t lastFreshenPromptMs() const { return 0ULL; }
@@ -170,6 +172,9 @@ static constexpr uint32_t kTxtPromptSelect    = 0xD7ED7F0Cu;
 static constexpr uint32_t kTxtPromptBack      = 0xE5FC11CDu;
 
 // Verified resident stock textures in ttdb_ui.ttpf
+// Note: GTA VI 1.0.2.1 removed legacy GTA V PEDHEADSHOT natives (0 hits in game_scarlett_master.exe);
+// WhatUp avatars resolve strictly via 64-bit ttdb_ui.ttpf texture keys, so custom NPC portraits route
+// through PhoneIconRedirector's RDS5 128x128 BC7 redirect slots with clean fallback to stock portraits.
 static constexpr uint64_t kTexHomeAppIcon     = 0x904F71E17BE02FFCULL;  // Crisp green phone/contacts tile icon
 static constexpr uint64_t kTexAvatarFemale    = 0x3A05722D58C81772ULL;  // Female resident portrait
 static constexpr uint64_t kTexAvatarMale      = 0xABD7C36A9CA51033ULL;  // Male resident portrait
@@ -191,9 +196,10 @@ static constexpr uint32_t kFldDivider         = 0x5053600Cu;
 static constexpr uint32_t kFldListSuggested   = 0x5053600Du;
 static constexpr uint32_t kFldListMessages    = 0x5053600Eu;
 static constexpr uint32_t kFldThreadMessages  = 0x5053600Fu;
-static constexpr uint32_t kFldContactRowBase  = 0x50536100u;  // +0..31
+static constexpr uint32_t kFldActRename       = 0x50536010u;
+static constexpr uint32_t kFldContactRowBase  = 0x50536100u;  // +0..127 (0x50536100..0x5053617F)
 
-// Custom localized text hash space (0x50538000..0x505381FF)
+// Custom localized text hash space (0x50538000..0x505381FF, 512 slots for up to 128 contacts)
 static constexpr uint32_t kTxtBase            = 0x50538000u;
 static constexpr uint32_t kTxtAppName         = 0x50538000u;
 static constexpr uint32_t kTxtSectionActive   = 0x50538001u;
@@ -211,9 +217,10 @@ static constexpr uint32_t kTxtDetailBody      = 0x5053800Cu;
 static constexpr uint32_t kTxtDetailDivider   = 0x5053800Du;
 static constexpr uint32_t kTxtActDeleteConfirm = 0x5053800Eu;
 static constexpr uint32_t kTxtPromptInstantInvite = 0x5053800Fu;
-static constexpr uint32_t kTxtRowNameBase     = 0x50538020u;  // +0..31
-static constexpr uint32_t kTxtRowSubBase      = 0x50538060u;  // +0..31
-static constexpr size_t   kMaxPhoneTextSlots  = 128;
+static constexpr uint32_t kTxtActRename       = 0x50538010u;
+static constexpr uint32_t kTxtRowNameBase     = 0x50538040u;  // +0..127 (0x50538040..0x505380BF)
+static constexpr uint32_t kTxtRowSubBase      = 0x50538100u;  // +0..127 (0x50538100..0x5053817F)
+static constexpr size_t   kMaxPhoneTextSlots  = 512;
 static constexpr uint32_t kDetailInfoMsgId    = 0x5053A008u;
 
 // Frontend sound hash (joaat("Text_Alert") = 0x3C2A6569? Use joaat("Menu_Accept")/("Phone_Generic_Key_01"))
@@ -439,6 +446,7 @@ struct alignas(8) OStimPhoneRootData {
     OStimThreadHeaderData   header{};
     OStimThreadResponseData actSummon{};
     OStimThreadResponseData actDismiss{};
+    OStimThreadResponseData actRename{};
     OStimThreadResponseData actDelete{};
     OStimThreadMessageData  infoMsg{};
     OStimThreadBodyData     infoBody{};
@@ -448,9 +456,9 @@ struct alignas(8) OStimPhoneRootData {
 // ============================================================================
 //  Process-Persistent DataModel & Text Arena (Survives ViceHook Insert Reload!)
 // ============================================================================
-static constexpr uint64_t    kPhoneArenaMagic = 0x354E52414E48504FULL;  // "OPHNRN5"
-static constexpr const char* kPhoneArenaEnv   = "__OSTIMGTA_PHONE_ARENA_V5";
-static constexpr size_t      kRootMemberCount = 15 + phone_const::kMaxPhoneContacts;  // 47 members
+static constexpr uint64_t    kPhoneArenaMagic = 0x364E52414E48504FULL;  // "OPHNRN6"
+static constexpr const char* kPhoneArenaEnv   = "__OSTIMGTA_PHONE_ARENA_V6";
+static constexpr size_t      kRootMemberCount = 16 + phone_const::kMaxPhoneContacts;  // 144 members
 
 struct alignas(16) PersistentPhoneArena {
     uint64_t magic;
@@ -753,6 +761,24 @@ public:
     }
     bool isPhoneActive() const { return phoneActiveCached_.load(std::memory_order_relaxed); }
 
+    // Safely closes the in-game smartphone UI if it is currently open (call on scriptMain fiber).
+    void closePhoneIfOpen() {
+        if (!installed_.load(std::memory_order_acquire)) return;
+        if (isPhoneActive() || isAppOpen()) {
+            {
+                std::lock_guard<std::mutex> lk(mtx_);
+                if (sm_.isAppOpen() || sm_.bannerOverrideActive()) {
+                    sm_.resetAll();
+                    publishSmAtomicsLocked();
+                }
+                headerRedirectActive_.store(false, std::memory_order_release);
+                pendingHeaderUnlinkMs_ = 0;
+            }
+            fireCellphoneTransition(ui_proto::kTransExitApp);
+            notifyHomeBanner();
+        }
+    }
+
     void setAppEnabled(bool enabled) {
         const bool prev = appEnabled_.exchange(enabled, std::memory_order_acq_rel);
         if (prev && !enabled) {
@@ -970,6 +996,8 @@ public:
             v.isFemale          = c.character.isFemale;
             v.pieces            = static_cast<int>(c.character.pieces.size());
             v.isActiveCompanion = (activeCompanionId != 0 && c.id == activeCompanionId);
+            v.avatarTexKey      = c.portraitTexKey;
+            v.portraitFile      = c.portraitFile;
             views.push_back(std::move(v));
         }
 
@@ -1148,6 +1176,10 @@ public:
                     if (cbCopy.onDeleteContact) cbCopy.onDeleteContact(cmd.contactId);
                     fireCellphoneTransition(ui_proto::kTransBackToList);
                     notifyHostList();
+                    break;
+                case PhoneAppCommandType::RenameContact:
+                    playConfirmSound();
+                    if (cbCopy.onRenameContact) cbCopy.onRenameContact(cmd.contactId);
                     break;
                 default:
                     break;
@@ -1411,8 +1443,9 @@ private:
             a->sdRoot.setMember(12, ui_proto::kFldListSuggested,  0x0C, offsetof(OStimPhoneRootData, listSuggested),  reinterpret_cast<uint64_t>(psListStub));
             a->sdRoot.setMember(13, ui_proto::kFldListMessages,   0x0C, offsetof(OStimPhoneRootData, listMessages),   reinterpret_cast<uint64_t>(psListStub));
             a->sdRoot.setMember(14, ui_proto::kFldThreadMessages, 0x0C, offsetof(OStimPhoneRootData, threadMessages), reinterpret_cast<uint64_t>(psListStub));
+            a->sdRoot.setMember(15, ui_proto::kFldActRename,      0x0C, offsetof(OStimPhoneRootData, actRename),      reinterpret_cast<uint64_t>(psResp));
             for (size_t i = 0; i < phone_const::kMaxPhoneContacts; ++i) {
-                a->sdRoot.setMember(15 + i,
+                a->sdRoot.setMember(16 + i,
                                     ui_proto::kFldContactRowBase + static_cast<uint32_t>(i),
                                     0x0C,
                                     static_cast<uint32_t>(offsetof(OStimPhoneRootData, contactRows) +
@@ -1485,6 +1518,7 @@ private:
         setArenaText(ui_proto::kTxtEmptySub,        tr(Str::PhoneEmptyHint));
         setArenaText(ui_proto::kTxtActSummon,        tr(Str::PhoneCallOver));
         setArenaText(ui_proto::kTxtActDismiss,       tr(Str::PhoneDismiss));
+        setArenaText(ui_proto::kTxtActRename,        tr(Str::PhoneRename));
         setArenaText(ui_proto::kTxtActDelete,        tr(Str::PhoneDelete));
         setArenaText(ui_proto::kTxtActDeleteConfirm, tr(Str::PhoneConfirmDelete));
         setArenaText(ui_proto::kTxtPromptInstantInvite, tr(Str::PromptInstantInvite));
@@ -1546,14 +1580,21 @@ private:
 
         d.listSuggested.count  = hasComp ? 1 : 0;
         d.listMessages.count   = static_cast<int32_t>(count == 0 ? 1 : count);
-        d.threadMessages.count = 4;  // Contextual Summon/Dismiss + Delete + Info + Divider
+        d.threadMessages.count = 5;  // Contextual Summon/Dismiss + Rename + Delete + Info + Divider
 
-        // Quick-dismiss row (Suggested section when companion active; match active companion's gender)
+        auto resolveAvatar = [](const PhoneContactItem& c) -> uint64_t {
+            const uint64_t boundKey = phone_icon::PhoneIconRedirector::instance().portraitTexKeyForContact(c.id);
+            return phone_icon::resolveContactAvatarTex(
+                c.avatarTexKey, boundKey, c.isFemale,
+                ui_proto::kTexAvatarFemale, ui_proto::kTexAvatarMale);
+        };
+
+        // Quick-dismiss row (Suggested section when companion active; match active companion's portrait/gender)
         uint64_t compAvatar = ui_proto::kTexAvatarFemale;
         if (hasComp) {
             for (const auto& c : list) {
                 if (c.id == sm_.activeCompanionId()) {
-                    compAvatar = c.isFemale ? ui_proto::kTexAvatarFemale : ui_proto::kTexAvatarMale;
+                    compAvatar = resolveAvatar(c);
                     break;
                 }
             }
@@ -1580,15 +1621,13 @@ private:
             row.itemId      = phone_const::makeContactRowId(i);
             row.nameHash    = ui_proto::kTxtRowNameBase + static_cast<uint32_t>(i);
             row.previewHash = ui_proto::kTxtRowSubBase  + static_cast<uint32_t>(i);
-            row.avatarTex   = c.isFemale ? ui_proto::kTexAvatarFemale : ui_proto::kTexAvatarMale;
+            row.avatarTex   = resolveAvatar(c);
             row.unreadDot   = c.isActiveCompanion ? 1 : 0;
         }
 
         // Detail screen header & action bubbles
         const PhoneContactItem* sel = sm_.selectedContact();
-        const uint64_t selAvatar = (sel && !sel->isFemale)
-                                       ? ui_proto::kTexAvatarMale
-                                       : ui_proto::kTexAvatarFemale;
+        const uint64_t selAvatar = sel ? resolveAvatar(*sel) : ui_proto::kTexAvatarFemale;
 
         d.header           = OStimThreadHeaderData{};
         d.header.nameHash  = ui_proto::kTxtDetailName;
@@ -1606,6 +1645,10 @@ private:
         d.actDismiss           = OStimThreadResponseData{};
         d.actDismiss.actionId  = phone_const::kActionDismissId;
         d.actDismiss.labelHash = ui_proto::kTxtActDismiss;
+
+        d.actRename           = OStimThreadResponseData{};
+        d.actRename.actionId  = phone_const::kActionRenameId;
+        d.actRename.labelHash = ui_proto::kTxtActRename;
 
         d.actDelete           = OStimThreadResponseData{};
         d.actDelete.actionId  = phone_const::kActionDeleteId;
@@ -1935,6 +1978,9 @@ private:
                             const uint32_t pSummon[2] = {ui_proto::kOStimPhoneRoot, ui_proto::kFldActSummon};
                             self.insertChildItem(creator, container, pSummon, 2, ui_proto::kTplResponse, idx++, false);
                         }
+
+                        const uint32_t pRename[2] = {ui_proto::kOStimPhoneRoot, ui_proto::kFldActRename};
+                        self.insertChildItem(creator, container, pRename, 2, ui_proto::kTplResponse, idx++, false);
 
                         const uint32_t pDelete[2] = {ui_proto::kOStimPhoneRoot, ui_proto::kFldActDelete};
                         self.insertChildItem(creator, container, pDelete, 2, ui_proto::kTplResponse, idx++, false);

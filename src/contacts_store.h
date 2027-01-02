@@ -37,8 +37,16 @@ struct ContactEntry {
     uint64_t       fingerprint     = 0;
     uint64_t       addedEpochSec   = 0;
     uint64_t       lastSummonedSec = 0;
+    uint64_t       portraitTexKey  = 0;  // Optional verified ttdb_ui.ttpf 64-bit portrait texture key
+    std::string    portraitFile;         // Optional relative filename in OStimGTA/portraits/ (e.g. contact_1.bc7)
     SavedCharacter character{};
 };
+
+// Verified GTA VI 1.0.2.1 64-bit MurmurHash3_x64_128 story protagonist / story NPC model keys.
+namespace story_models {
+inline constexpr uint64_t kLuciaCaminos = 0x6B13B6B43F959856ULL;  // player_story000_00
+inline constexpr uint64_t kJasonDuval   = 0xFBF1DAE41545B75DULL;  // player_story000_01
+}  // namespace story_models
 
 struct ContactUpsertResult {
     int      index   = -1;
@@ -162,6 +170,38 @@ public:
         return isFemale ? "Contact (F)" : "Contact (M)";
     }
 
+    // Returns canonical display name for known GTA VI story character models, or nullptr for generic street NPCs.
+    static const char* knownStoryNpcName(uint64_t modelKey) {
+        switch (modelKey) {
+            case story_models::kLuciaCaminos: return "Lucia Caminos";
+            case story_models::kJasonDuval:   return "Jason Duval";
+            default:                          return nullptr;
+        }
+    }
+
+    // Resolves the initial display name for a newly captured contact:
+    //  1) Known story NPC model (e.g., Lucia Caminos, Jason Duval) — with numeric suffix only if already taken.
+    //  2) Otherwise picks a unique readable name from the gender pool.
+    static std::string resolveInitialName(const SavedCharacter& sc, uint64_t seed,
+                                          const std::vector<ContactEntry>& existing) {
+        if (const char* storyName = knownStoryNpcName(sc.modelKey)) {
+            auto isTaken = [&](const std::string& cand) -> bool {
+                for (const auto& e : existing) {
+                    if (e.character.name == cand) return true;
+                }
+                return false;
+            };
+            const std::string base(storyName);
+            if (!isTaken(base)) return base;
+            for (int k = 2; k < 10000; ++k) {
+                const std::string cand = base + " #" + std::to_string(k);
+                if (!isTaken(cand)) return cand;
+            }
+            return base;
+        }
+        return pickUniqueName(sc.isFemale, seed, existing);
+    }
+
     // Loads contacts from INI file (e.g., <dataDir>\contacts.ini).
     bool load(const std::string& path) {
         filePath_ = path;
@@ -190,7 +230,7 @@ public:
                     nextId_ = cur.id + 1u;
                 }
                 if (cur.character.name.empty()) {
-                    cur.character.name = pickUniqueName(cur.character.isFemale, cur.fingerprint, entries_);
+                    cur.character.name = resolveInitialName(cur.character, cur.fingerprint, entries_);
                 }
                 entries_.push_back(std::move(cur));
             }
@@ -248,6 +288,8 @@ public:
             else if (key == "MALEGENITALS")        cur.character.maleApp.genitals      = parseBool(val, cur.character.maleApp.genitals);
             else if (key == "MALEPUBICSTYLE")      cur.character.maleApp.pubicStyle    = parseInt(val, cur.character.maleApp.pubicStyle, -1, 2);
             else if (key == "VOICEVOLUMEOVERRIDE") cur.character.voiceVolumeOverride   = parseVoiceVol(val, cur.character.voiceVolumeOverride);
+            else if (key == "PORTRAITTEXKEY")      cur.portraitTexKey                  = parseHex64(val, cur.portraitTexKey);
+            else if (key == "PORTRAITFILE")        cur.portraitFile                    = sanitizeName(val);
         }
         flushCur();
         return true;
@@ -325,6 +367,13 @@ public:
                     std::snprintf(hexBuf, sizeof(hexBuf), "%.2f", std::clamp(sc.voiceVolumeOverride, 0.0f, 1.0f));
                     f << "voiceVolumeOverride=" << hexBuf << "\n";
                 }
+                if (ce.portraitTexKey != 0) {
+                    std::snprintf(hexBuf, sizeof(hexBuf), "0x%016llX", static_cast<unsigned long long>(ce.portraitTexKey));
+                    f << "portraitTexKey=" << hexBuf << "\n";
+                }
+                if (!ce.portraitFile.empty()) {
+                    f << "portraitFile=" << sanitizeName(ce.portraitFile) << "\n";
+                }
                 f << "\n";
             }
             f.flush();
@@ -362,7 +411,7 @@ public:
             if (!keepName.empty()) {
                 dst.character.name = keepName;
             } else if (dst.character.name.empty()) {
-                dst.character.name = pickUniqueName(dst.character.isFemale, fp, entries_);
+                dst.character.name = resolveInitialName(dst.character, fp, entries_);
             }
             dst.fingerprint = fp;
             if (dst.addedEpochSec == 0) dst.addedEpochSec = nowEpochSec;
@@ -378,7 +427,7 @@ public:
         ce.fingerprint   = fp;
         ce.addedEpochSec = nowEpochSec;
         if (sc.name.empty()) {
-            sc.name = pickUniqueName(sc.isFemale, fp, entries_);
+            sc.name = resolveInitialName(sc, fp, entries_);
         }
         ce.character = std::move(sc);
         entries_.push_back(std::move(ce));
@@ -408,6 +457,15 @@ public:
         const std::string clean = sanitizeName(newName);
         if (clean.empty()) return false;
         entries_[static_cast<size_t>(idx)].character.name = clean;
+        if (!filePath_.empty()) save();
+        return true;
+    }
+
+    bool setPortraitById(uint32_t id, uint64_t portraitTexKey, const std::string& portraitFile = {}) {
+        const int idx = findIndexById(id);
+        if (idx < 0) return false;
+        entries_[static_cast<size_t>(idx)].portraitTexKey = portraitTexKey;
+        entries_[static_cast<size_t>(idx)].portraitFile   = sanitizeName(portraitFile);
         if (!filePath_.empty()) save();
         return true;
     }

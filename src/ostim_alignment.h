@@ -4,10 +4,24 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <fstream>
 #include <map>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
+
+#if defined(_WIN32) && !defined(OSTIM_PENGVIN)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #include "json_mini.h"
 
@@ -216,6 +230,255 @@ private:
         itS->second.erase(slot);
         if (itS->second.empty()) itC->second.erase(itS);
         if (itC->second.empty()) entries_.erase(itC);
+    }
+};
+
+// ============================================================================
+//  AnchorOffsetDB — Furniture / Wall Whole-Scene Anchor Offset Persistence
+//  Stored atomically in OStimGTA/align_offsets.ini.
+//  Cascade lookup priority:
+//    Tier 1: (furnitureModelHash, sceneId)   -> key "h:<16-hex>|<scene_lower>"
+//    Tier 2: (furnitureType, sceneId)        -> key "t:<type_lower>|<scene_lower>"
+//    Tier 3: (furnitureType, "*")            -> key "t:<type_lower>|*"
+//  Offsets (dx, dy, dz, dRotDeg) are stored in anchor-local coordinates
+//  relative to baseAnchorHeadingRad so the same furniture works at any orientation.
+// ============================================================================
+struct AnchorOffset {
+    float dx      = 0.0f;  // anchor-local right (meters)
+    float dy      = 0.0f;  // anchor-local forward (meters)
+    float dz      = 0.0f;  // world up (meters)
+    float dRotDeg = 0.0f;  // yaw rotation delta (degrees)
+
+    bool isZero() const {
+        return std::fabs(dx) < 1e-4f &&
+               std::fabs(dy) < 1e-4f &&
+               std::fabs(dz) < 1e-4f &&
+               std::fabs(dRotDeg) < 1e-3f;
+    }
+};
+
+class AnchorOffsetDB {
+public:
+    static std::string makeHashKey(uint64_t modelHash, const std::string& sceneId) {
+        char hexBuf[24];
+        std::snprintf(hexBuf, sizeof(hexBuf), "%016llx", static_cast<unsigned long long>(modelHash));
+        return std::string("h:") + hexBuf + "|" + normalizeToken(sceneId);
+    }
+
+    static std::string makeTypeKey(const std::string& furnitureType, const std::string& sceneId) {
+        return std::string("t:") + normalizeToken(furnitureType) + "|" + normalizeToken(sceneId);
+    }
+
+    bool find(uint64_t furnitureModelHash, const std::string& furnitureType,
+              const std::string& sceneId, AnchorOffset& out, int* outTier = nullptr) const {
+        std::lock_guard<std::mutex> lock(mtx_);
+        const std::string scNorm = normalizeToken(sceneId);
+        const std::string ftNorm = normalizeToken(furnitureType);
+
+        // Tier 1: (furnitureModelHash, sceneId)
+        if (furnitureModelHash != 0 && !scNorm.empty()) {
+            const auto it = entries_.find(makeHashKey(furnitureModelHash, scNorm));
+            if (it != entries_.end()) {
+                out = it->second;
+                if (outTier) *outTier = 1;
+                return true;
+            }
+        }
+        // Tier 2: (furnitureType, sceneId)
+        if (!ftNorm.empty() && !scNorm.empty()) {
+            const auto it = entries_.find(makeTypeKey(ftNorm, scNorm));
+            if (it != entries_.end()) {
+                out = it->second;
+                if (outTier) *outTier = 2;
+                return true;
+            }
+        }
+        // Tier 3: (furnitureType, "*")
+        if (!ftNorm.empty()) {
+            const auto it = entries_.find(makeTypeKey(ftNorm, "*"));
+            if (it != entries_.end()) {
+                out = it->second;
+                if (outTier) *outTier = 3;
+                return true;
+            }
+        }
+        if (outTier) *outTier = 0;
+        return false;
+    }
+
+    void setByHash(uint64_t modelHash, const std::string& sceneId, const AnchorOffset& off) {
+        if (modelHash == 0 || sceneId.empty()) return;
+        std::lock_guard<std::mutex> lock(mtx_);
+        const std::string key = makeHashKey(modelHash, sceneId);
+        if (off.isZero()) {
+            entries_.erase(key);
+        } else {
+            entries_[key] = clampOffset(off);
+        }
+        dirty_ = true;
+    }
+
+    void setByType(const std::string& furnitureType, const std::string& sceneId, const AnchorOffset& off) {
+        if (furnitureType.empty() || sceneId.empty()) return;
+        std::lock_guard<std::mutex> lock(mtx_);
+        const std::string key = makeTypeKey(furnitureType, sceneId);
+        if (off.isZero()) {
+            entries_.erase(key);
+        } else {
+            entries_[key] = clampOffset(off);
+        }
+        dirty_ = true;
+    }
+
+    // Convenience: persists the most specific key available for the active anchor.
+    // If modelHash != 0, stores (modelHash, sceneId); otherwise stores (furnitureType, sceneId).
+    void setForAnchor(uint64_t modelHash, const std::string& furnitureType,
+                      const std::string& sceneId, const AnchorOffset& off) {
+        if (modelHash != 0) {
+            setByHash(modelHash, sceneId, off);
+        } else if (!furnitureType.empty()) {
+            setByType(furnitureType, sceneId, off);
+        }
+    }
+
+    bool resetForAnchor(uint64_t modelHash, const std::string& furnitureType, const std::string& sceneId) {
+        std::lock_guard<std::mutex> lock(mtx_);
+        bool removed = false;
+        if (modelHash != 0 && !sceneId.empty()) {
+            removed = (entries_.erase(makeHashKey(modelHash, sceneId)) > 0) || removed;
+        }
+        if (!furnitureType.empty() && !sceneId.empty()) {
+            removed = (entries_.erase(makeTypeKey(furnitureType, sceneId)) > 0) || removed;
+        }
+        if (!furnitureType.empty() && normalizeToken(sceneId) == "*") {
+            removed = (entries_.erase(makeTypeKey(furnitureType, "*")) > 0) || removed;
+        }
+        if (removed) dirty_ = true;
+        return removed;
+    }
+
+    size_t count() const {
+        std::lock_guard<std::mutex> lock(mtx_);
+        return entries_.size();
+    }
+
+    bool load(const std::string& path) {
+        std::ifstream f(path);
+        if (!f.is_open()) return false;
+
+        std::map<std::string, AnchorOffset> parsed;
+        std::string line;
+        while (std::getline(f, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            std::string trimmed = trimCopy(line);
+            if (trimmed.empty() || trimmed[0] == ';' || trimmed[0] == '#' || trimmed[0] == '[') continue;
+            const size_t eq = trimmed.find('=');
+            if (eq == std::string::npos || eq == 0) continue;
+            const std::string key = trimCopy(trimmed.substr(0, eq));
+            const std::string val = trimCopy(trimmed.substr(eq + 1));
+            if (key.size() < 4 || (key[0] != 'h' && key[0] != 't') || key[1] != ':') continue;
+            if (key.find('|') == std::string::npos) continue;
+
+            AnchorOffset off{};
+            float a = 0.0f, b = 0.0f, c = 0.0f, d = 0.0f;
+            if (std::sscanf(val.c_str(), "%f,%f,%f,%f", &a, &b, &c, &d) == 4 &&
+                std::isfinite(a + b + c + d)) {
+                off.dx      = a;
+                off.dy      = b;
+                off.dz      = c;
+                off.dRotDeg = d;
+                off = clampOffset(off);
+                if (!off.isZero()) {
+                    parsed[normalizeKey(key)] = off;
+                }
+            }
+        }
+
+        std::lock_guard<std::mutex> lock(mtx_);
+        entries_ = std::move(parsed);
+        dirty_   = false;
+        return true;
+    }
+
+    bool save(const std::string& path) const {
+        if (path.empty()) return false;
+        std::map<std::string, AnchorOffset> copy;
+        {
+            std::lock_guard<std::mutex> lock(mtx_);
+            copy = entries_;
+        }
+
+        const std::string tmpPath = path + ".tmp";
+        {
+            std::ofstream f(tmpPath, std::ios::out | std::ios::trunc);
+            if (!f.is_open()) return false;
+            f << "; OStimGTA Furniture & Wall Anchor Offsets (auto-generated)\n";
+            f << "; Keys: h:<modelHashHex>|<sceneId>, t:<furnitureType>|<sceneId>, t:<furnitureType>|*\n";
+            f << "; Values: dx,dy,dz,dRotDeg (anchor-local meters, world Z, yaw degrees)\n";
+            f << "[AnchorOffsets]\n";
+            char row[128];
+            for (const auto& kv : copy) {
+                if (kv.second.isZero()) continue;
+                std::snprintf(row, sizeof(row), "%.4f,%.4f,%.4f,%.2f",
+                              kv.second.dx, kv.second.dy, kv.second.dz, kv.second.dRotDeg);
+                f << kv.first << "=" << row << "\n";
+            }
+            f.flush();
+            if (!f.good()) return false;
+        }
+
+        bool replaced = false;
+#if defined(_WIN32) && !defined(OSTIM_PENGVIN)
+        replaced = (MoveFileExA(tmpPath.c_str(), path.c_str(),
+                                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0);
+        if (!replaced) {
+            DeleteFileA(tmpPath.c_str());
+        }
+#else
+        replaced = (std::rename(tmpPath.c_str(), path.c_str()) == 0);
+        if (!replaced) {
+            std::remove(tmpPath.c_str());
+        }
+#endif
+        if (replaced) {
+            std::lock_guard<std::mutex> lock(mtx_);
+            dirty_ = false;
+        }
+        return replaced;
+    }
+
+private:
+    mutable std::mutex                  mtx_;
+    std::map<std::string, AnchorOffset> entries_;
+    mutable bool                        dirty_ = false;
+
+    static AnchorOffset clampOffset(AnchorOffset off) {
+        off.dx = std::clamp(off.dx, -10.0f, 10.0f);
+        off.dy = std::clamp(off.dy, -10.0f, 10.0f);
+        off.dz = std::clamp(off.dz, -5.0f, 5.0f);
+        while (off.dRotDeg >  180.0f) off.dRotDeg -= 360.0f;
+        while (off.dRotDeg < -180.0f) off.dRotDeg += 360.0f;
+        return off;
+    }
+
+    static std::string trimCopy(const std::string& s) {
+        size_t a = 0;
+        while (a < s.size() && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
+        size_t b = s.size();
+        while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
+        return s.substr(a, b - a);
+    }
+
+    static std::string normalizeToken(const std::string& s) {
+        std::string out = trimCopy(s);
+        for (char& c : out) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        return out;
+    }
+
+    static std::string normalizeKey(const std::string& k) {
+        return normalizeToken(k);
     }
 };
 

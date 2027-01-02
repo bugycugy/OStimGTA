@@ -1877,6 +1877,67 @@ inline bool disableAllControlActions(int padIndex = 0) {
     return true;
 }
 
+// Suppresses vanilla GTA gameplay actions (phone, weapon wheel/equip/fire/aim/melee, jump/sprint/move,
+// interact, character wheel) while an OStim scene is active, while deliberately preserving camera look
+// (INPUT_LOOK_*) and the pause menu so FreeCam and normal camera rotation remain responsive.
+inline bool disableSceneGameplayControls(int padIndex = 0) {
+    static const uint64_t hOne = phys_nat_detail::resolveOne(nid::DISABLE_CONTROL_ACTION_VI,
+                                                             nid::DISABLE_CONTROL_ACTION_V);
+    if (!hOne) return false;
+
+    static constexpr uint32_t kSceneDisableRelated[] = {
+        0x4CF871D0u, // INPUT_PHONE (DPAD_UP / smartphone)
+        0x80F28E95u, // INPUT_PLAYER_MENU
+        0xE2B557A3u, // INPUT_OPEN_EMOTE_WHEEL
+        0x972F8D1Eu, // INPUT_CHARACTER_WHEEL
+        0xAC4BD4F1u, // INPUT_OPEN_WHEEL_MENU
+        0x080B8809u, // INPUT_SELECT_WEAPON
+        0xB238FE0Bu, // INPUT_TOGGLE_HOLSTER
+        0x9469BE68u, // draw weapon
+        0x67AB52BDu, // INPUT_WEAPON_WHEEL
+        0xC1989F95u, // INPUT_QUICK_USE_ITEM
+        0x6070D032u, // INPUT_QUICK_EQUIP_ITEM
+        0xDE794E3Eu, // INPUT_COVER
+    };
+    for (uint32_t actionHash : kSceneDisableRelated) {
+        vh::invoke<void>(hOne, padIndex, actionHash, TRUE);
+        if (padIndex == 0) {
+            vh::invoke<void>(hOne, 2, actionHash, TRUE);
+        }
+    }
+
+    static constexpr uint32_t kSceneDisableActions[] = {
+        0xD9D0E1C0u, // jump
+        0x8FFC75D6u, // sprint
+        0xCEFD9220u, // enter vehicle
+        0xFEFAB9B4u, // exit vehicle
+        0x07CE1E61u, // attack / fire
+        0xF84FA74Fu, // aim
+        0xB2F377E8u, // melee
+        0xE30CD707u, // reload
+        0xDB096B85u, // duck / crouch
+        0x06052D11u, // dive
+        0x7DCA9C75u, // talk
+        0xB73BCA77u, // context
+        0xF19BE385u, // context secondary
+        0xCEE12B50u, // special ability
+        0xD0842EDFu, // next weapon
+        0xF78D7337u, // previous weapon
+        0xF8982F00u, // lock-on
+        0xF63A17F9u, 0x26A18F47u, 0x09A92B8Bu, // lock-on options
+        0xF6BB7378u, 0x424BD2D2u, // interact
+        0x4D8FB4C1u, 0xFDA83190u, // move LR/UD
+        0x889A626Fu, // vehicle weapon
+        0xF4330038u, 0xD7CAFCEFu, // vehicle attack / aim
+        0x4915AC0Au, // vehicle radio wheel
+        0x22E0F7E7u, 0x9785CE13u, // radio
+    };
+    for (uint32_t actionHash : kSceneDisableActions) {
+        vh::invoke<void>(hOne, padIndex, actionHash, FALSE);
+    }
+    return true;
+}
+
 inline bool isWaypointActive() {
     if (!nativeExists(nid::IS_WAYPOINT_ACTIVE)) return false;
     return vh::invoke<BOOL>(nid::IS_WAYPOINT_ACTIVE) != FALSE;

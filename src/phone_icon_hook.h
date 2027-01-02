@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <istream>
 #include <string>
 #include <vector>
@@ -26,8 +27,6 @@
 #define NOMINMAX
 #include <windows.h>
 
-#include <fstream>
-
 #include "addr_resolver.h"
 #include "hook_stub.h"
 #endif
@@ -38,6 +37,7 @@ using IconLogFn = void (*)(const char*);
 
 // Stock GTA VI green phone icon used automatically if custom icon hook is unavailable.
 static constexpr uint64_t kTexHomeAppIconFallback = 0x904F71E17BE02FFCULL;
+static constexpr size_t   kMaxPortraitSlots       = 32;
 
 struct TtdbSlotLocation {
     bool     valid          = false;
@@ -186,6 +186,179 @@ inline bool parseTtdbSlotFromStream(std::istream& in, uint64_t fileSize,
     return true;
 }
 
+// Pure multi-key batch resolver for verified 128x128 1-mip BC7 portrait slots in ttdb_ui.ttpf.
+inline size_t parseTtdbSlotsFromStream(std::istream& in, uint64_t fileSize,
+                                       const std::vector<uint64_t>& candidateKeys,
+                                       std::vector<std::pair<uint64_t, TtdbSlotLocation>>& out) {
+    out.clear();
+    for (uint64_t key : candidateKeys) {
+        if (key == 0ULL || key == kCustomIconTexKey || key == kTexHomeAppIconFallback) continue;
+        TtdbSlotLocation loc{};
+        if (parseTtdbSlotFromStream(in, fileSize, key, loc) && loc.valid) {
+            out.emplace_back(key, loc);
+            if (out.size() >= kMaxPortraitSlots) break;
+        }
+    }
+    return out.size();
+}
+
+// Pure CPU encoder: converts a 128x128 RGBA8 image into a valid 16 KiB DXGI_FORMAT_BC7_UNORM (Mode 6)
+// block buffer (32x32 4x4 blocks = 1024 blocks * 16 bytes) suitable for RDS5 memory redirection.
+inline void encodeRgba128ToBc7Mode6(const uint8_t* rgba128, uint8_t outBc7[kIconUncompSize]) {
+    if (!rgba128 || !outBc7) return;
+    auto writeBits = [](uint8_t dst[16], int& bitPos, uint64_t val, int count) {
+        for (int i = 0; i < count; ++i) {
+            if ((val >> i) & 1ULL) {
+                dst[bitPos >> 3] |= static_cast<uint8_t>(1u << (bitPos & 7));
+            }
+            ++bitPos;
+        }
+    };
+    for (int by = 0; by < 32; ++by) {
+        for (int bx = 0; bx < 32; ++bx) {
+            uint8_t minC[4] = {255, 255, 255, 255};
+            uint8_t maxC[4] = {0, 0, 0, 0};
+            uint8_t px[16][4]{};
+            for (int py = 0; py < 4; ++py) {
+                for (int pxIdx = 0; pxIdx < 4; ++pxIdx) {
+                    const size_t srcOff = (static_cast<size_t>(by * 4 + py) * 128u +
+                                           static_cast<size_t>(bx * 4 + pxIdx)) * 4u;
+                    const int i = py * 4 + pxIdx;
+                    for (int c = 0; c < 4; ++c) {
+                        const uint8_t v = rgba128[srcOff + static_cast<size_t>(c)];
+                        px[i][c] = v;
+                        if (v < minC[c]) minC[c] = v;
+                        if (v > maxC[c]) maxC[c] = v;
+                    }
+                }
+            }
+            // BC7 Mode 6: 7-bit mode prefix (0b1000000), 2x 7-bit RGBA endpoints + 2 P-bits + 16x 4-bit indices (anchor idx 0 is 3-bit).
+            uint8_t blk[16] = {};
+            int bitPos = 0;
+            writeBits(blk, bitPos, 0x40ULL, 7);  // Mode 6
+            const uint8_t r0 = static_cast<uint8_t>(minC[0] >> 1);
+            const uint8_t r1 = static_cast<uint8_t>(maxC[0] >> 1);
+            const uint8_t g0 = static_cast<uint8_t>(minC[1] >> 1);
+            const uint8_t g1 = static_cast<uint8_t>(maxC[1] >> 1);
+            const uint8_t b0 = static_cast<uint8_t>(minC[2] >> 1);
+            const uint8_t b1 = static_cast<uint8_t>(maxC[2] >> 1);
+            const uint8_t a0 = static_cast<uint8_t>(minC[3] >> 1);
+            const uint8_t a1 = static_cast<uint8_t>(maxC[3] >> 1);
+            writeBits(blk, bitPos, r0, 7);
+            writeBits(blk, bitPos, r1, 7);
+            writeBits(blk, bitPos, g0, 7);
+            writeBits(blk, bitPos, g1, 7);
+            writeBits(blk, bitPos, b0, 7);
+            writeBits(blk, bitPos, b1, 7);
+            writeBits(blk, bitPos, a0, 7);
+            writeBits(blk, bitPos, a1, 7);
+            writeBits(blk, bitPos, static_cast<uint64_t>(minC[0] & 1u), 1);  // P0
+            writeBits(blk, bitPos, static_cast<uint64_t>(maxC[0] & 1u), 1);  // P1
+
+            const int dr = static_cast<int>(maxC[0]) - static_cast<int>(minC[0]);
+            const int dg = static_cast<int>(maxC[1]) - static_cast<int>(minC[1]);
+            const int db = static_cast<int>(maxC[2]) - static_cast<int>(minC[2]);
+            const int da = static_cast<int>(maxC[3]) - static_cast<int>(minC[3]);
+            const int denom = dr * dr + dg * dg + db * db + da * da;
+
+            uint8_t idx[16] = {};
+            for (int i = 0; i < 16; ++i) {
+                if (denom <= 0) {
+                    idx[i] = 0u;
+                } else {
+                    const int num = (static_cast<int>(px[i][0]) - static_cast<int>(minC[0])) * dr +
+                                    (static_cast<int>(px[i][1]) - static_cast<int>(minC[1])) * dg +
+                                    (static_cast<int>(px[i][2]) - static_cast<int>(minC[2])) * db +
+                                    (static_cast<int>(px[i][3]) - static_cast<int>(minC[3])) * da;
+                    int q = (num * 15 + denom / 2) / denom;
+                    if (q < 0) q = 0;
+                    if (q > 15) q = 15;
+                    idx[i] = static_cast<uint8_t>(q);
+                }
+            }
+            // Anchor index 0 MSB must be 0 -> flip endpoints & indices if idx[0] >= 8
+            if (idx[0] >= 8u) {
+                bitPos = 7;
+                std::memset(blk, 0, sizeof(blk));
+                blk[0] = 0x40u;
+                writeBits(blk, bitPos, r1, 7);
+                writeBits(blk, bitPos, r0, 7);
+                writeBits(blk, bitPos, g1, 7);
+                writeBits(blk, bitPos, g0, 7);
+                writeBits(blk, bitPos, b1, 7);
+                writeBits(blk, bitPos, b0, 7);
+                writeBits(blk, bitPos, a1, 7);
+                writeBits(blk, bitPos, a0, 7);
+                writeBits(blk, bitPos, static_cast<uint64_t>(maxC[0] & 1u), 1);
+                writeBits(blk, bitPos, static_cast<uint64_t>(minC[0] & 1u), 1);
+                for (int i = 0; i < 16; ++i) idx[i] = static_cast<uint8_t>(15u - idx[i]);
+            }
+            writeBits(blk, bitPos, idx[0] & 7u, 3);
+            for (int i = 1; i < 16; ++i) {
+                writeBits(blk, bitPos, idx[i] & 15u, 4);
+            }
+            std::memcpy(outBc7 + (static_cast<size_t>(by) * 32u + static_cast<size_t>(bx)) * 16u, blk, 16u);
+        }
+    }
+}
+
+inline bool loadPortraitBc7File(const std::string& path, uint8_t outBc7[kIconUncompSize]) {
+    if (path.empty() || !outBc7) return false;
+    std::ifstream f(path, std::ios::binary);
+    if (!f.is_open()) return false;
+    f.read(reinterpret_cast<char*>(outBc7), static_cast<std::streamsize>(kIconUncompSize));
+    return f.gcount() == static_cast<std::streamsize>(kIconUncompSize);
+}
+
+inline std::vector<uint64_t> parsePortraitSlotKeysIni(const std::string& path) {
+    std::vector<uint64_t> keys;
+    if (path.empty()) return keys;
+    std::ifstream f(path);
+    if (!f.is_open()) return keys;
+    std::string line;
+    while (std::getline(f, line)) {
+        const size_t c1 = line.find(';');
+        if (c1 != std::string::npos) line.erase(c1);
+        const size_t c2 = line.find('#');
+        if (c2 != std::string::npos) line.erase(c2);
+        size_t a = 0;
+        while (a < line.size() && (line[a] == ' ' || line[a] == '\t' || line[a] == '\r' || line[a] == '\n')) ++a;
+        size_t b = line.size();
+        while (b > a && (line[b - 1] == ' ' || line[b - 1] == '\t' || line[b - 1] == '\r' || line[b - 1] == '\n')) --b;
+        if (b <= a) continue;
+        std::string tok = line.substr(a, b - a);
+        const size_t eq = tok.find('=');
+        if (eq != std::string::npos) {
+            tok = tok.substr(eq + 1);
+            size_t t0 = 0;
+            while (t0 < tok.size() && (tok[t0] == ' ' || tok[t0] == '\t')) ++t0;
+            if (t0 > 0) tok.erase(0, t0);
+        }
+        if (tok.size() >= 2 && tok[0] == '0' && (tok[1] == 'x' || tok[1] == 'X')) tok = tok.substr(2);
+        if (tok.empty() || tok.size() > 16) continue;
+        char* endPtr = nullptr;
+        const uint64_t v = std::strtoull(tok.c_str(), &endPtr, 16);
+        if (endPtr && *endPtr == '\0' && v != 0ULL) {
+            if (std::find(keys.begin(), keys.end(), v) == keys.end()) {
+                keys.push_back(v);
+                if (keys.size() >= kMaxPortraitSlots) break;
+            }
+        }
+    }
+    return keys;
+}
+
+// Pure contact avatar resolution with guaranteed clean stock fallback:
+//  1) Explicit verified ttdb_ui.ttpf texture key stored on the contact (`customTexKey != 0`)
+//  2) Bound RDS5 redirected portrait texture key (`boundPortraitTexKey != 0`)
+//  3) Guaranteed resident stock portrait (`fallbackFemale` / `fallbackMale`)
+inline uint64_t resolveContactAvatarTex(uint64_t customTexKey, uint64_t boundPortraitTexKey,
+                                        bool isFemale, uint64_t fallbackFemale, uint64_t fallbackMale) {
+    if (customTexKey != 0ULL) return customTexKey;
+    if (boundPortraitTexKey != 0ULL) return boundPortraitTexKey;
+    return isFemale ? fallbackFemale : fallbackMale;
+}
+
 #if defined(OSTIM_PENGVIN) || defined(OSTIM_PHONE_ICON_TEST_ONLY)
 
 class PhoneIconRedirector {
@@ -198,6 +371,11 @@ public:
     void shutdown(bool) {}
     bool isReady() const { return false; }
     uint64_t homeAppIconTexKey() const { return kTexHomeAppIconFallback; }
+    size_t configurePortraitSlotsFromIni(const std::string&) { return 0; }
+    uint64_t bindContactPortrait(uint32_t, const uint8_t*) { return 0ULL; }
+    void unbindContactPortrait(uint32_t) {}
+    uint64_t portraitTexKeyForContact(uint32_t) const { return 0ULL; }
+    size_t availablePortraitSlotCount() const { return 0; }
 };
 
 #else
@@ -221,6 +399,14 @@ struct alignas(16) IconAroundStubPage {
 static_assert(offsetof(IconAroundStubPage, unwind) % 4 == 0, "UNWIND_INFO must be 4-byte aligned");
 static_assert(sizeof(IconAroundStubPage) <= 0x1000, "IconAroundStubPage must fit in one 4KB page");
 
+struct alignas(64) PortraitRedirectSlot {
+    uint64_t              texKey;
+    std::atomic<uint64_t> virtualOff;
+    std::atomic<uint32_t> contactId;
+    std::atomic<uint32_t> active;
+    alignas(64) uint8_t   bc7Buf[kIconUncompSize];
+};
+
 // Separate process-persistent arena (never alters PhoneUiArena layout across Insert reloads).
 struct alignas(64) PhoneIconArena {
     uint32_t              magic;
@@ -232,7 +418,9 @@ struct alignas(64) PhoneIconArena {
     std::atomic<uint32_t> targetNumChunks;
     std::atomic<uint32_t> hitCount;
     std::atomic<uint32_t> ready;
+    std::atomic<uint32_t> portraitSlotCount;
     alignas(64) uint8_t   iconBc7Buf[kIconUncompSize];
+    PortraitRedirectSlot  portraitSlots[kMaxPortraitSlots];
 };
 
 class PhoneIconRedirector {
@@ -413,10 +601,92 @@ public:
         return isReady() ? kCustomIconTexKey : kTexHomeAppIconFallback;
     }
 
+    // Configures optional verified unused 128x128 BC7 portrait texture keys from OStimGTA/portraits/slots.ini.
+    // Every key is validated read-only against data\ttdb\ui\ttdb_ui.ttpf before entering the redirect table.
+    size_t configurePortraitSlotsFromIni(const std::string& iniPath) {
+        if (!isReady() || !arena_) return 0;
+        const std::vector<uint64_t> candKeys = parsePortraitSlotKeysIni(iniPath);
+        if (candKeys.empty()) return 0;
+
+        std::vector<std::pair<uint64_t, TtdbSlotLocation>> resolved;
+        if (!locateTtdbPortraitSlots(candKeys, resolved) || resolved.empty()) return 0;
+
+        const size_t n = std::min(resolved.size(), kMaxPortraitSlots);
+        for (size_t i = 0; i < n; ++i) {
+            auto& slot = arena_->portraitSlots[i];
+            slot.texKey = resolved[i].first;
+            slot.virtualOff.store(resolved[i].second.virtualOff, std::memory_order_release);
+            slot.contactId.store(0u, std::memory_order_release);
+            slot.active.store(0u, std::memory_order_release);
+        }
+        arena_->portraitSlotCount.store(static_cast<uint32_t>(n), std::memory_order_release);
+        if (log_) {
+            char msg[160];
+            std::snprintf(msg, sizeof(msg),
+                          "[OStimGTA] phone-icon: registered %zu verified ttdb_ui portrait redirect slots", n);
+            log_(msg);
+        }
+        return n;
+    }
+
+    // Binds a 16 KiB 128x128 BC7 portrait buffer to a contact ID and returns its ttdb_ui texture key (or 0 if no free slot).
+    uint64_t bindContactPortrait(uint32_t contactId, const uint8_t* bc7Bytes) {
+        if (!isReady() || !arena_ || contactId == 0u || !bc7Bytes) return 0ULL;
+        const uint32_t n = std::min<uint32_t>(arena_->portraitSlotCount.load(std::memory_order_acquire),
+                                              static_cast<uint32_t>(kMaxPortraitSlots));
+        if (n == 0u) return 0ULL;
+        uint32_t freeIdx = n;
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint32_t cid = arena_->portraitSlots[i].contactId.load(std::memory_order_acquire);
+            if (cid == contactId) {
+                freeIdx = i;
+                break;
+            }
+            if (cid == 0u && freeIdx == n) freeIdx = i;
+        }
+        if (freeIdx >= n) return 0ULL;
+        auto& slot = arena_->portraitSlots[freeIdx];
+        slot.active.store(0u, std::memory_order_release);
+        std::memcpy(slot.bc7Buf, bc7Bytes, kIconUncompSize);
+        slot.contactId.store(contactId, std::memory_order_release);
+        slot.active.store(1u, std::memory_order_release);
+        return slot.texKey;
+    }
+
+    void unbindContactPortrait(uint32_t contactId) {
+        if (!arena_ || contactId == 0u) return;
+        const uint32_t n = std::min<uint32_t>(arena_->portraitSlotCount.load(std::memory_order_acquire),
+                                              static_cast<uint32_t>(kMaxPortraitSlots));
+        for (uint32_t i = 0; i < n; ++i) {
+            if (arena_->portraitSlots[i].contactId.load(std::memory_order_acquire) == contactId) {
+                arena_->portraitSlots[i].active.store(0u, std::memory_order_release);
+                arena_->portraitSlots[i].contactId.store(0u, std::memory_order_release);
+            }
+        }
+    }
+
+    uint64_t portraitTexKeyForContact(uint32_t contactId) const {
+        if (!isReady() || !arena_ || contactId == 0u) return 0ULL;
+        const uint32_t n = std::min<uint32_t>(arena_->portraitSlotCount.load(std::memory_order_acquire),
+                                              static_cast<uint32_t>(kMaxPortraitSlots));
+        for (uint32_t i = 0; i < n; ++i) {
+            if (arena_->portraitSlots[i].active.load(std::memory_order_acquire) != 0u &&
+                arena_->portraitSlots[i].contactId.load(std::memory_order_acquire) == contactId) {
+                return arena_->portraitSlots[i].texKey;
+            }
+        }
+        return 0ULL;
+    }
+
+    size_t availablePortraitSlotCount() const {
+        if (!isReady() || !arena_) return 0;
+        return std::min<size_t>(arena_->portraitSlotCount.load(std::memory_order_acquire), kMaxPortraitSlots);
+    }
+
 private:
     static constexpr uint32_t kArenaMagic   = 0x4F49434Eu;  // "OICN"
-    static constexpr uint32_t kArenaVersion = 2u;
-    static constexpr const char* kArenaEnv  = "__OSTIMGTA_PHONE_ICON_ARENA_V2";
+    static constexpr uint32_t kArenaVersion = 3u;
+    static constexpr const char* kArenaEnv  = "__OSTIMGTA_PHONE_ICON_ARENA_V3";
 
     static void publishEnvPtr(const char* name, const void* p) {
         char buf[48] = {};
@@ -565,8 +835,31 @@ private:
             self.installed_.load(std::memory_order_acquire) &&
             ar->ready.load(std::memory_order_acquire) != 0u &&
             byteSize >= kIconUncompSize && byteSize <= 0x20000000ULL) {
-            const uint64_t targetVOff = ar->targetVirtualOff.load(std::memory_order_relaxed);
-            if (virtualOff <= targetVOff && (targetVOff - virtualOff) <= (byteSize - kIconUncompSize)) {
+            // Find matching 16 KiB redirected slot (Home App icon first, then active contact portrait slots)
+            uint64_t matchedVOff = 0ULL;
+            uint8_t* matchedBuf  = nullptr;
+            bool     isHomeIcon  = false;
+            const uint64_t homeVOff = ar->targetVirtualOff.load(std::memory_order_relaxed);
+            if (virtualOff <= homeVOff && (homeVOff - virtualOff) <= (byteSize - kIconUncompSize)) {
+                matchedVOff = homeVOff;
+                matchedBuf  = ar->iconBc7Buf;
+                isHomeIcon  = true;
+            } else {
+                const uint32_t pCnt = std::min<uint32_t>(
+                    ar->portraitSlotCount.load(std::memory_order_acquire),
+                    static_cast<uint32_t>(kMaxPortraitSlots));
+                for (uint32_t pi = 0; pi < pCnt; ++pi) {
+                    if (ar->portraitSlots[pi].active.load(std::memory_order_acquire) == 0u) continue;
+                    const uint64_t pv = ar->portraitSlots[pi].virtualOff.load(std::memory_order_relaxed);
+                    if (pv != 0ULL && virtualOff <= pv && (pv - virtualOff) <= (byteSize - kIconUncompSize)) {
+                        matchedVOff = pv;
+                        matchedBuf  = ar->portraitSlots[pi].bc7Buf;
+                        break;
+                    }
+                }
+            }
+
+            if (matchedBuf != nullptr) {
                 uint64_t rdsUncompSize = 0;
                 const void* chunkTable = nullptr;
                 uint32_t nChunks = 0;
@@ -577,34 +870,36 @@ private:
                     uint32_t total = 0u;
                     auto* dstBytes = reinterpret_cast<uint8_t*>(dstBuf);
 
-                    // 1. Leading slice before our icon slot
-                    if (virtualOff < targetVOff) {
-                        total += orig(rdsFileObj, queueObj, virtualOff, dstBytes, targetVOff - virtualOff);
+                    // 1. Leading slice before redirected slot
+                    if (virtualOff < matchedVOff) {
+                        total += orig(rdsFileObj, queueObj, virtualOff, dstBytes, matchedVOff - virtualOff);
                     }
 
-                    // 2. Target 16 KiB icon slice -> uncompressed memory-source DirectStorage request
-                    const uint64_t relOff = targetVOff - virtualOff;
+                    // 2. Target 16 KiB slice -> uncompressed memory-source DirectStorage request
+                    const uint64_t relOff = matchedVOff - virtualOff;
                     uint8_t* iconDst = dstBytes + relOff;
                     bool usedGpu = false;
-                    if (enqueueMemoryIconRequestSeh(queueObj, ar->fnLookupGpuDst, ar->iconBc7Buf,
+                    if (enqueueMemoryIconRequestSeh(queueObj, ar->fnLookupGpuDst, matchedBuf,
                                                     iconDst, kIconUncompSize, usedGpu)) {
                         total += 1u;
-                        const uint32_t hit = ar->hitCount.fetch_add(1u, std::memory_order_relaxed) + 1u;
-                        if (hit == 1u && self.log_) {
-                            char msg[192];
-                            std::snprintf(msg, sizeof(msg),
-                                          "[OStimGTA] phone-icon: redirected ttdb_ui.ttpf RDS5 read (voff=0x%llX gpu=%d) to Tribute BC7 logo",
-                                          static_cast<unsigned long long>(targetVOff),
-                                          usedGpu ? 1 : 0);
-                            self.log_(msg);
+                        if (isHomeIcon) {
+                            const uint32_t hit = ar->hitCount.fetch_add(1u, std::memory_order_relaxed) + 1u;
+                            if (hit == 1u && self.log_) {
+                                char msg[192];
+                                std::snprintf(msg, sizeof(msg),
+                                              "[OStimGTA] phone-icon: redirected ttdb_ui.ttpf RDS5 read (voff=0x%llX gpu=%d) to Tribute BC7 logo",
+                                              static_cast<unsigned long long>(matchedVOff),
+                                              usedGpu ? 1 : 0);
+                                self.log_(msg);
+                            }
                         }
                     } else {
-                        total += orig(rdsFileObj, queueObj, targetVOff, iconDst, kIconUncompSize);
+                        total += orig(rdsFileObj, queueObj, matchedVOff, iconDst, kIconUncompSize);
                     }
 
-                    // 3. Trailing slice after our icon slot
+                    // 3. Trailing slice after redirected slot
                     const uint64_t reqEnd   = virtualOff + byteSize;
-                    const uint64_t afterOff = targetVOff + kIconUncompSize;
+                    const uint64_t afterOff = matchedVOff + kIconUncompSize;
                     if (reqEnd > afterOff) {
                         total += orig(rdsFileObj, queueObj, afterOff,
                                       dstBytes + (afterOff - virtualOff), reqEnd - afterOff);
@@ -663,6 +958,53 @@ private:
                         }
                         std::wstring p = utf8ToWide(rawDir) + L"\\data\\ttdb\\ui\\ttdb_ui.ttpf";
                         if (tryParseTtdbPath(p, out)) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    static bool tryParseTtdbPortraitSlotsPath(
+        const std::wstring& path, const std::vector<uint64_t>& keys,
+        std::vector<std::pair<uint64_t, TtdbSlotLocation>>& out) {
+        if (path.empty() || keys.empty()) return false;
+        WIN32_FILE_ATTRIBUTE_DATA fad{};
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fad)) return false;
+        const uint64_t fsz = (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+        std::ifstream f(path, std::ios::binary);
+        if (!f.is_open()) return false;
+        return parseTtdbSlotsFromStream(f, fsz, keys, out) > 0;
+    }
+
+    static bool locateTtdbPortraitSlots(
+        const std::vector<uint64_t>& keys,
+        std::vector<std::pair<uint64_t, TtdbSlotLocation>>& out) {
+        wchar_t cwd[MAX_PATH] = {};
+        if (GetCurrentDirectoryW(MAX_PATH, cwd) > 0) {
+            std::wstring p = std::wstring(cwd) + L"\\data\\ttdb\\ui\\ttdb_ui.ttpf";
+            if (tryParseTtdbPortraitSlotsPath(p, keys, out)) return true;
+        }
+        wchar_t appData[MAX_PATH] = {};
+        if (GetEnvironmentVariableW(L"APPDATA", appData, MAX_PATH) > 0) {
+            std::wstring cfgPath = std::wstring(appData) + L"\\app.skuza.vodka\\launcher-config.json";
+            std::ifstream f(cfgPath);
+            if (f.is_open()) {
+                std::string json((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+                const size_t kPos = json.find("\"gameDir\"");
+                if (kPos != std::string::npos) {
+                    const size_t col = json.find(':', kPos + 9);
+                    const size_t q1  = (col != std::string::npos) ? json.find('"', col + 1) : std::string::npos;
+                    if (q1 != std::string::npos) {
+                        std::string rawDir;
+                        for (size_t i = q1 + 1; i < json.size(); ++i) {
+                            char c = json[i];
+                            if (c == '\\' && i + 1 < json.size()) { rawDir.push_back(json[++i]); continue; }
+                            if (c == '"') break;
+                            rawDir.push_back(c);
+                        }
+                        std::wstring p = utf8ToWide(rawDir) + L"\\data\\ttdb\\ui\\ttdb_ui.ttpf";
+                        if (tryParseTtdbPortraitSlotsPath(p, keys, out)) return true;
                     }
                 }
             }
