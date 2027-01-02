@@ -2,7 +2,7 @@
 
 # OStimGTA
 
-**Grand Theft Auto VI için OStim Standalone animasyon ve sahne altyapısı**
+**Grand Theft Auto VI için OStim Standalone + Sims animasyon ve sahne altyapısı**
 
 [🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · 🇹🇷 **Türkçe** · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇪🇸 Español](README.es.md)  
 [🇵🇹 Português](README.pt.md) · [🇵🇱 Polski](README.pl.md) · [🇰🇷 한국어](README.ko.md) · [🇯🇵 日本語](README.ja.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇹🇼 繁體中文](README.zh-TW.md)
@@ -17,11 +17,11 @@
 
 ---
 
-**OStimGTA**, **OStim Standalone** animasyon altyapısını GTA VI'ya taşıyan, **Grand Theft Auto VI** için yerel bir eklentidir. Gerçek zamanlı karakter animasyonları, doğal vücut teması, yumuşak doku ve prosedürel fizik, fizyoloji efektleri, Fotoğraf Modu ve stüdyo ışıklandırması, yüz ifadeleri, 3B ses, aşamalı soyunma ve anatomi özelleştirmesi, kayıtlı oyuncular, sinematik kamera / birinci şahıs / serbest kamera ve Türkçe dahil 13 dilli oyun içi arayüz sunar.
+**OStimGTA**, **OStim Standalone** animasyon altyapısını ve **The Sims 4 (WickedWhims)** ile **Virt-A-Mate** (`.var` / `.bvh`) animasyon paketlerini GTA VI'ya taşıyan, **Grand Theft Auto VI** için yerel bir eklentidir. Gerçek zamanlı karakter animasyonları, doğal vücut teması, yumuşak doku ve prosedürel fizik, fizyoloji efektleri, Fotoğraf Modu ve stüdyo ışıklandırması, yüz ifadeleri, 3B ses, aşamalı soyunma ve anatomi özelleştirmesi, kayıtlı oyuncular, sinematik kamera / birinci şahıs / serbest kamera ve Türkçe dahil 13 dilli oyun içi arayüz sunar.
 
 > [!IMPORTANT]
 > **Yalnızca 18 yaş ve üzeri için yetişkin modu.** Reşit olmayanlar, hayvanlar ve ölü NPC'ler tüm sahnelerin dışında otomatik olarak tutulur.  
-> **Temiz dağıtım:** Arşivde animasyon paketi bulunmaz. `OStimGTA_Installer.exe`, açık lisanslı OStimNG temel paketini otomatik kurar ve herhangi bir OStim Standalone animasyon paketini GitHub bağlantısından veya yerel `.zip` / `.7z` arşivinden içe aktarmanıza olanak tanır.
+> **Temiz dağıtım:** Arşivde animasyon paketi bulunmaz. `OStimGTA_Installer.exe`, açık lisanslı OStimNG temel paketini otomatik kurar ve herhangi bir OStim Standalone, The Sims 4 WickedWhims (`.package` / `.zip` / `.7z`) veya Virt-A-Mate (`.var` / `.json` / `.bvh`) animasyon paketini bağlantıdan veya yerel dosya/arşivden içe aktarmanıza olanak tanır.
 
 ---
 
@@ -32,7 +32,7 @@
 
 ## Özellikler
 
-- **1, 2 ve 3+ kişilik sahneler, evrensel paket içe aktarıcı:** OStimNG temel sahne kitaplığını ve GitHub bağlantısı, Nexus Mods klasörü veya yerel arşivle eklenen OStim Standalone paketlerini destekler; geçişler, hız kademeleri, Oto Mod, geri çekme/doruk ve mobilya algılama içerir.
+- **1, 2 ve 3+ kişilik sahneler, evrensel paket içe aktarıcı:** OStimNG temel sahne kitaplığını ve GitHub bağlantısı, Nexus Mods klasörü veya yerel dosya/arşivle (`.package` / `.var` / `.bvh` / `.zip` / `.7z`) eklenen OStim Standalone, The Sims 4 (WickedWhims) ve Virt-A-Mate paketlerini destekler; geçişler, hız kademeleri, Oto Mod, geri çekme/doruk ve mobilya algılama içerir.
 - **Doğal temas ve sahne konumlandırma (`/`):** Öpüşme, oral, elle (iki elle dahil) uyarma ve penetrasyon için otomatik hizalama; bacak çakışmasını önleyen sabit ayaklar; parmak ucu yüzey hizalaması; tüm sahneyi veya tek bir oyuncuyu 6 eksende ayarlayan Taşıma ve Konum Düzenleyici; saç kelliği ve zemin çarpışması düzeltmeleri.
 - **Fizyoloji motoru (`OCum`, `OSweat` / `OBlush`, `OInflation`) ve aşamalı soyunma (VSU):** Doruk efektleri ve ten üzerinde döngülü damlamalar, ter ve kızarma birikimi, şişme, suyla temizlenme, iç çamaşırını dikkate alan katmanlı soyunma ve giyinme.
 - **PPA (prosedürel penis animasyonları) ve 3B vücut fiziği:** Göğüs, kalça, karın, skrotum ve 6 parçalı gövde için yay-sönümleyici atalet ve yerçekimi; tahrike bağlı ereksiyon, sonrasında yumuşama, partnerin yumuşak dokusuna darbe aktarımı, prosedürel nefes ve orgazm titremeleri.
@@ -102,7 +102,7 @@ bash install_pengvin.sh
 1. Sürüm arşivini [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases/latest) sayfasından (veya [**GitGud yansısından**](https://gitgud.io/charleskleinman/OStimGTA/-/releases)) indirip açın.
 2. **`OStimGTA_Installer.exe`** dosyasını çalıştırın.
 3. Hedef klasörü doğrulayın (**ViceHook** için `mods\` klasörünüzü, **VISE** için `plugins\` klasörünüzü seçin) ve **"OStimGTA.asi dosyasını kur / güncelle"** işaretli kalsın.
-4. Eklentiyi ve temel OStimNG paketini kurmak için **Kur / Güncelle**'ye tıklayın. Daha fazla paket için pencerenin üstündeki içe aktarıcıya bir GitHub bağlantısı yapıştırın veya yerel `.zip` / `.7z` arşivi seçin.
+4. Eklentiyi ve temel OStimNG paketini kurmak için **Kur / Güncelle**'ye tıklayın. OStim Standalone, The Sims 4 WickedWhims (`.package` / `.zip` / `.7z`) veya Virt-A-Mate (`.var` / `.bvh`) paketleri eklemek için pencerenin üstündeki içe aktarıcıya bir bağlantı yapıştırın veya yerel bir dosya/arşiv seçin.
 5. GTA VI'yı başlatın. `OStimGTA.ini` ilk çalıştırmada otomatik oluşturulur.
 
 ---

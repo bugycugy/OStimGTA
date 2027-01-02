@@ -2,7 +2,7 @@
 
 # OStimGTA
 
-**Grand Theft Auto VI 向け OStim Standalone アニメーション＆シーンフレームワーク**
+**Grand Theft Auto VI 向け OStim Standalone + Sims アニメーション＆シーンフレームワーク**
 
 [🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇪🇸 Español](README.es.md)  
 [🇵🇹 Português](README.pt.md) · [🇵🇱 Polski](README.pl.md) · [🇰🇷 한국어](README.ko.md) · 🇯🇵 **日本語** · [🇨🇳 简体中文](README.zh-CN.md) · [🇹🇼 繁體中文](README.zh-TW.md)
@@ -17,11 +17,11 @@
 
 ---
 
-**OStimGTA** は、**Grand Theft Auto VI** 向けのネイティブプラグインです。**OStim Standalone** アニメーションフレームワークを GTA VI へ統合し、リアルタイムキャラクターアニメーション、自然な身体接触、軟組織＆プロシージャル物理、生理エフェクト、フォトモード＆スタジオライティング、豊かな表情表現、3D オーディオ、段階的脱衣＆解剖学的カスタマイズ、保存済みアクター、シネマティックディレクター / 一人称 POV / FreeCam、そして日本語を含む全 13 言語対応のゲーム内 UI を備えています。
+**OStimGTA** は、**Grand Theft Auto VI** 向けのネイティブプラグインです。**OStim Standalone** アニメーションフレームワークに加え、**The Sims 4 (WickedWhims)** や **Virt-A-Mate**（`.var` / `.bvh`）のアニメーションパックも GTA VI へ統合し、リアルタイムキャラクターアニメーション、自然な身体接触、軟組織＆プロシージャル物理、生理エフェクト、フォトモード＆スタジオライティング、豊かな表情表現、3D オーディオ、段階的脱衣＆解剖学的カスタマイズ、保存済みアクター、シネマティックディレクター / 一人称 POV / FreeCam、そして日本語を含む全 13 言語対応のゲーム内 UI を備えています。
 
 > [!IMPORTANT]
 > **18歳以上対象の成人向け Mod です。** 未成年・動物・死亡済み NPC はすべてのシーンから自動的に除外されます。  
-> **クリーン配布：** 配布アーカイブにアニメーションパックは同梱されていません。付属の `OStimGTA_Installer.exe` がオープンライセンスの OStimNG ベースパックを自動導入し、GitHub リンクやローカルの `.zip` / `.7z` アーカイブから任意の OStim Standalone アニメーションパックをインポートできます。
+> **クリーン配布：** 配布アーカイブにアニメーションパックは同梱されていません。付属の `OStimGTA_Installer.exe` がオープンライセンスの OStimNG ベースパックを自動導入し、リンクやローカルのファイル／アーカイブから任意の OStim Standalone、The Sims 4 WickedWhims（`.package` / `.zip` / `.7z`）、Virt-A-Mate（`.var` / `.json` / `.bvh`）アニメーションパックをインポートできます。
 
 ---
 
@@ -32,7 +32,7 @@
 
 ## 主な機能
 
-- **1P・2P・3P+ シーン＆汎用パックインポーター：** OStimNG ベースシーンライブラリに加え、GitHub リンク、Nexus Mods ディレクトリ、ローカルの `.zip` / `.7z` アーカイブから追加した任意の OStim Standalone アニメーションパックに対応。シーン遷移、速度段階、オートモード、プルアウト／絶頂、家具の自動検出をサポートします。
+- **1P・2P・3P+ シーン＆汎用パックインポーター：** OStimNG ベースシーンライブラリに加え、GitHub リンク、Nexus Mods ディレクトリ、ローカルのファイル／アーカイブ（`.package` / `.var` / `.bvh` / `.zip` / `.7z`）から追加した任意の OStim Standalone、The Sims 4 (WickedWhims)、Virt-A-Mate アニメーションパックに対応。シーン遷移、速度段階、オートモード、プルアウト／絶頂、家具の自動検出をサポートします。
 - **自然な身体接触＆シーン全体の位置調整（`/`）：** キス、オーラル、ハンドジョブ（両手を含む）、挿入の自動位置合わせ、脚のめり込みを防ぐ足元接地、指先の表面フィット、シーン全体をまとめて移動したり個別アクターを 6 自由度（6-DOF）で微調整できる移動＆位置エディタ、さらにストランドヘアの地肌透け・床貫通修正を搭載しています。
 - **生理エンジン（`OCum`、`OSweat` / `OBlush`、`OInflation`）＆段階的脱衣（VSU）：** GTA VI で検証済みの PTFX 絶頂エフェクト＆肌上のループ滴り、汗・紅潮の蓄積、腹部膨張、水による洗い流し、下着を考慮した段階的脱衣とレイヤー別の再着用に対応します。
 - **PPA（プロシージャルペニスアニメーション）＆ 3D ボディ物理：** 胸・尻・腹部・陰嚢および 6 セグメントのスプライン構造によるシャフトのしなりに対するリアルタイム 3D バネ・ダンパー慣性と相対重力。興奮度に応じた勃起、アフターグロー時の軟化、ピストン衝撃のパートナー軟組織へのリアルタイム連動、プロシージャル呼吸、絶頂時の身体の震えを再現します。
@@ -105,7 +105,7 @@ bash install_pengvin.sh
 1. [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases/latest)（または [**GitGud ミラー**](https://gitgud.io/charleskleinman/OStimGTA/-/releases)）から最新のリリースアーカイブをダウンロードして展開します。
 2. **`OStimGTA_Installer.exe`** を実行します。
 3. 対象フォルダを確認し（**ViceHook** の場合は `mods\` フォルダ、**VISE** の場合は `plugins\` フォルダを選択）、**「OStimGTA.asi をインストール / 更新」** にチェックが入った状態のままにします。
-4. **「インストール / 更新」** をクリックしてプラグインと OStimNG ベースパックを導入します。さらにアニメーションパックを追加したい場合は、ウィンドウ上部のインポーターに GitHub パックのリンクを貼り付けるか、ローカルの `.zip` / `.7z` アーカイブを選択してください。
+4. **「インストール / 更新」** をクリックしてプラグインと OStimNG ベースパックを導入します。OStim Standalone、The Sims 4 WickedWhims（`.package` / `.zip` / `.7z`）、または Virt-A-Mate（`.var` / `.bvh`）のパックを追加したい場合は、ウィンドウ上部のインポーターにリンクを貼り付けるか、ローカルのファイル／アーカイブを選択してください。
 5. GTA VI を起動します。初回起動時に `OStimGTA.ini` が自動生成されます。
 
 ---

@@ -2,7 +2,7 @@
 
 # OStimGTA
 
-**Framework animacji i scen OStim Standalone dla Grand Theft Auto VI**
+**Framework animacji i scen OStim Standalone + Sims dla Grand Theft Auto VI**
 
 [🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇪🇸 Español](README.es.md)  
 [🇵🇹 Português](README.pt.md) · 🇵🇱 **Polski** · [🇰🇷 한국어](README.ko.md) · [🇯🇵 日本語](README.ja.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇹🇼 繁體中文](README.zh-TW.md)
@@ -17,11 +17,11 @@
 
 ---
 
-**OStimGTA** to natywna wtyczka dla **Grand Theft Auto VI**, przenosząca framework animacji **OStim Standalone** do GTA VI — wraz z animacjami postaci w czasie rzeczywistym, naturalnym kontaktem ciał, fizyką tkanek miękkich i fizyką proceduralną, efektami fizjologicznymi, Trybem Foto i oświetleniem studyjnym, wyrazistą mimiką, dźwiękiem 3D, etapowym rozbieraniem i personalizacją anatomii, zapisanymi aktorami, Reżyserem Kamery / widokiem POV / FreeCam oraz pełnym interfejsem w grze w 13 językach.
+**OStimGTA** to natywna wtyczka dla **Grand Theft Auto VI**, przenosząca framework animacji **OStim Standalone** oraz pakiety animacji z **The Sims 4 (WickedWhims)** i **Virt-A-Mate** (`.var` / `.bvh`) do GTA VI — wraz z animacjami postaci w czasie rzeczywistym, naturalnym kontaktem ciał, fizyką tkanek miękkich i fizyką proceduralną, efektami fizjologicznymi, Trybem Foto i oświetleniem studyjnym, wyrazistą mimiką, dźwiękiem 3D, etapowym rozbieraniem i personalizacją anatomii, zapisanymi aktorami, Reżyserem Kamery / widokiem POV / FreeCam oraz pełnym interfejsem w grze w 13 językach.
 
 > [!IMPORTANT]
 > **Modyfikacja wyłącznie dla dorosłych (18+).** Osoby nieletnie, zwierzęta oraz martwi NPC są automatycznie wykluczani ze wszystkich scen.  
-> **Czysta dystrybucja:** Archiwum nie zawiera żadnych pakietów animacji. Dołączony instalator `OStimGTA_Installer.exe` automatycznie konfiguruje otwartolicencyjną bazę OStimNG i pozwala zaimportować dowolny pakiet animacji OStim Standalone z linku GitHub lub lokalnego archiwum `.zip` / `.7z`.
+> **Czysta dystrybucja:** Archiwum nie zawiera żadnych pakietów animacji. Dołączony instalator `OStimGTA_Installer.exe` automatycznie konfiguruje otwartolicencyjną bazę OStimNG i pozwala zaimportować dowolny pakiet animacji OStim Standalone, The Sims 4 WickedWhims (`.package` / `.zip` / `.7z`) lub Virt-A-Mate (`.var` / `.json` / `.bvh`) z linku albo lokalnego pliku/archiwum.
 
 ---
 
@@ -32,7 +32,7 @@
 
 ## Funkcje
 
-- **Sceny 1P, 2P i 3P+ z uniwersalnym importerem pakietów:** Obsługuje bazową bibliotekę scen OStimNG oraz dowolny pakiet animacji OStim Standalone dodany z linku GitHub, katalogu Nexus Mods lub lokalnego archiwum `.zip` / `.7z` — wraz z przejściami, poziomami prędkości, Trybem Auto, pullout/kulminacją oraz wykrywaniem mebli.
+- **Sceny 1P, 2P i 3P+ z uniwersalnym importerem pakietów:** Obsługuje bazową bibliotekę scen OStimNG oraz dowolny pakiet animacji OStim Standalone, The Sims 4 (WickedWhims) lub Virt-A-Mate dodany z linku GitHub, katalogu Nexus Mods lub lokalnego pliku/archiwum (`.package` / `.var` / `.bvh` / `.zip` / `.7z`) — wraz z przejściami, poziomami prędkości, Trybem Auto, pullout/kulminacją oraz wykrywaniem mebli.
 - **Naturalny kontakt i pozycjonowanie całej sceny (`/`):** Automatyczne dopasowanie przy pocałunkach, scenach oralnych, stymulacji dłonią (w tym oburącz) i penetracji; stabilnie osadzone stopy z unikaniem kolizji nóg; dopasowanie opuszków palców do powierzchni ciała; Edytor przesunięcia i pozycji całej sceny (przesuwanie wszystkich aktorów naraz lub precyzyjne ustawienie pojedynczego aktora w 6 stopniach swobody — 6-DOF); a także poprawki łysienia pasm włosów i ich kolizji z podłogą.
 - **Silnik fizjologii (`OCum`, `OSweat` / `OBlush`, `OInflation`) i etapowe rozbieranie (VSU):** Zweryfikowane efekty cząsteczkowe PTFX dla GTA VI podczas kulminacji i zapętlone krople na skórze, narastanie potu i rumieńców, inflacja, zmywanie wodą oraz etapowe rozbieranie uwzględniające bieliznę z warstwowym ubieraniem.
 - **PPA (proceduralne animacje penisa) i fizyka ciała 3D:** Bezwładność sprężynowo-tłumiąca 3D w czasie rzeczywistym i grawitacja względna dla piersi, pośladków, brzucha, moszny oraz 6-segmentowego elastycznego splajnu trzonu — z erekcją zależną od podniecenia, mięknięciem w fazie po orgazmie, przenoszeniem siły pchnięć na tkanki miękkie partnera, proceduralnym oddychaniem i drżeniem ciała podczas orgazmu.
@@ -105,7 +105,7 @@ bash install_pengvin.sh
 1. Pobierz i rozpakuj najnowsze archiwum wydania z [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases/latest) (lub z [**mirrora GitGud**](https://gitgud.io/charleskleinman/OStimGTA/-/releases)).
 2. Uruchom **`OStimGTA_Installer.exe`**.
 3. Potwierdź folder docelowy — dla **ViceHook** wybierz swój folder `mods\`, a dla **VISE** swój folder `plugins\` — i pozostaw zaznaczoną opcję **„Zainstaluj / zaktualizuj OStimGTA.asi”**.
-4. Kliknij **Zainstaluj / Aktualizuj**, aby zainstalować wtyczkę i bazowy pakiet OStimNG. Aby dodać kolejne pakiety animacji, wklej dowolny link do pakietu na GitHubie lub wybierz lokalne archiwum `.zip` / `.7z` w importerze na górze okna.
+4. Kliknij **Zainstaluj / Aktualizuj**, aby zainstalować wtyczkę i bazowy pakiet OStimNG. Aby dodać pakiety OStim Standalone, The Sims 4 WickedWhims (`.package` / `.zip` / `.7z`) lub Virt-A-Mate (`.var` / `.bvh`), wklej link lub wybierz lokalny plik/archiwum w importerze na górze okna.
 5. Uruchom GTA VI. Plik `OStimGTA.ini` zostanie utworzony automatycznie przy pierwszym uruchomieniu.
 
 ---

@@ -2,7 +2,7 @@
 
 # OStimGTA
 
-**Grand Theft Auto VI용 OStim Standalone 애니메이션 및 장면 프레임워크**
+**Grand Theft Auto VI용 OStim Standalone + Sims 애니메이션 및 장면 프레임워크**
 
 [🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇪🇸 Español](README.es.md)  
 [🇵🇹 Português](README.pt.md) · [🇵🇱 Polski](README.pl.md) · 🇰🇷 **한국어** · [🇯🇵 日本語](README.ja.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇹🇼 繁體中文](README.zh-TW.md)
@@ -17,11 +17,11 @@
 
 ---
 
-**OStimGTA**는 **Grand Theft Auto VI** 전용 네이티브 플러그인으로, **OStim Standalone** 애니메이션 프레임워크를 GTA VI에 그대로 구현합니다. 실시간 캐릭터 애니메이션, 자연스러운 신체 접촉, 연조직 및 절차적 물리 효과, 생리 효과, 포토 모드 및 스튜디오 조명, 풍부한 얼굴 표정, 3D 오디오, 단계별 탈의 및 신체 커스터마이징, 저장된 캐릭터, 시네마틱 디렉터 / 1인칭 POV / FreeCam, 그리고 한국어를 포함한 13개 언어 게임 내 UI를 모두 제공합니다.
+**OStimGTA**는 **Grand Theft Auto VI** 전용 네이티브 플러그인으로, **OStim Standalone** 애니메이션 프레임워크는 물론 **The Sims 4 (WickedWhims)** 및 **Virt-A-Mate**(`.var` / `.bvh`) 애니메이션 팩까지 GTA VI에 구현합니다. 실시간 캐릭터 애니메이션, 자연스러운 신체 접촉, 연조직 및 절차적 물리 효과, 생리 효과, 포토 모드 및 스튜디오 조명, 풍부한 얼굴 표정, 3D 오디오, 단계별 탈의 및 신체 커스터마이징, 저장된 캐릭터, 시네마틱 디렉터 / 1인칭 POV / FreeCam, 그리고 한국어를 포함한 13개 언어 게임 내 UI를 모두 제공합니다.
 
 > [!IMPORTANT]
 > **만 18세 이상 성인 전용 모드입니다.** 미성년자, 동물, 사망한 NPC는 모든 장면에서 자동으로 제외됩니다.  
-> **클린 배포:** 배포 아카이브에는 애니메이션 팩이 포함되어 있지 않습니다. 동봉된 `OStimGTA_Installer.exe`가 오픈 라이선스 OStimNG 기본 팩을 자동으로 설치하며, GitHub 링크나 로컬 `.zip` / `.7z` 파일로 원하는 OStim Standalone 애니메이션 팩을 손쉽게 가져올 수 있습니다.
+> **클린 배포:** 배포 아카이브에는 애니메이션 팩이 포함되어 있지 않습니다. 동봉된 `OStimGTA_Installer.exe`가 오픈 라이선스 OStimNG 기본 팩을 자동으로 설치하며, 링크나 로컬 파일/아카이브로 원하는 OStim Standalone, The Sims 4 WickedWhims(`.package` / `.zip` / `.7z`) 또는 Virt-A-Mate(`.var` / `.json` / `.bvh`) 애니메이션 팩을 손쉽게 가져올 수 있습니다.
 
 ---
 
@@ -32,7 +32,7 @@
 
 ## 주요 기능
 
-- **1인·2인·3인 이상 장면 및 범용 팩 임포터:** OStimNG 기본 장면 라이브러리는 물론 GitHub 링크, Nexus Mods 디렉터리 또는 로컬 `.zip` / `.7z` 아카이브로 추가한 모든 OStim Standalone 애니메이션 팩을 지원하며, 장면 전환, 속도 단계, 자동 모드(Auto-Mode), 풀아웃/절정, 가구 자동 감지를 제공합니다.
+- **1인·2인·3인 이상 장면 및 범용 팩 임포터:** OStimNG 기본 장면 라이브러리는 물론 GitHub 링크, Nexus Mods 디렉터리 또는 로컬 파일/아카이브(`.package` / `.var` / `.bvh` / `.zip` / `.7z`)로 추가한 모든 OStim Standalone, The Sims 4 (WickedWhims) 및 Virt-A-Mate 애니메이션 팩을 지원하며, 장면 전환, 속도 단계, 자동 모드(Auto-Mode), 풀아웃/절정, 가구 자동 감지를 제공합니다.
 - **자연스러운 신체 접촉 및 전체 장면 위치 조정 (`/`):** 키스, 오럴, 핸드잡(양손 포함) 및 삽입 동작을 자동으로 정렬하며, 다리 겹침을 방지하는 발 고정, 손끝 표면 밀착, 전체 장면 이동 및 위치 편집기(모든 캐릭터 동시 이동 또는 개별 캐릭터 6자유도(6-DOF) 미세 조정), 스트랜드 헤어 탈모 현상 및 바닥 충돌 수정이 포함되어 있습니다.
 - **생리 엔진 (`OCum`, `OSweat` / `OBlush`, `OInflation`) 및 단계별 탈의 (VSU):** GTA VI에서 검증된 PTFX 절정 이펙트 및 피부 위 반복 물방울 연출, 땀·홍조 누적, 복부 팽창, 물로 씻어내기, 속옷을 인식하는 단계별 탈의 및 레이어별 재착용을 지원합니다.
 - **PPA (절차적 음경 애니메이션) 및 3D 바디 물리:** 가슴, 엉덩이, 복부, 음낭 및 6분할 스플라인 굴곡에 실시간 3D 스프링-댐퍼 관성과 상대 중력을 적용합니다. 흥분도에 따른 발기, 여운 단계에서의 이완, 피스톤 충격이 파트너 연조직으로 실시간 전달되는 연동 물리, 절차적 호흡 및 절정 시 신체 떨림을 지원합니다.
@@ -105,7 +105,7 @@ bash install_pengvin.sh
 1. [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases/latest)(또는 [**GitGud 미러**](https://gitgud.io/charleskleinman/OStimGTA/-/releases))에서 최신 릴리스 아카이브를 다운로드하고 압축을 해제하세요.
 2. **`OStimGTA_Installer.exe`** 파일을 실행하세요.
 3. 대상 폴더를 확인하고(**ViceHook**은 `mods\` 폴더, **VISE**는 `plugins\` 폴더 선택), **"OStimGTA.asi 설치 / 업데이트"** 체크박스를 유지하세요.
-4. **설치 / 업데이트**를 클릭해 플러그인과 OStimNG 기본 팩을 설치하세요. 애니메이션 팩을 더 추가하려면 창 상단의 임포터에 GitHub 팩 링크를 붙여넣거나 로컬 `.zip` / `.7z` 아카이브를 선택하세요.
+4. **설치 / 업데이트**를 클릭해 플러그인과 OStimNG 기본 팩을 설치하세요. OStim Standalone, The Sims 4 WickedWhims(`.package` / `.zip` / `.7z`) 또는 Virt-A-Mate(`.var` / `.bvh`) 팩을 추가하려면 창 상단의 임포터에 링크를 붙여넣거나 로컬 파일/아카이브를 선택하세요.
 5. GTA VI를 실행하세요. 첫 실행 시 `OStimGTA.ini`가 자동으로 생성됩니다.
 
 ---

@@ -2,7 +2,7 @@
 
 # OStimGTA
 
-**適用於 Grand Theft Auto VI 的 OStim Standalone 動畫與場景框架**
+**適用於 Grand Theft Auto VI 的 OStim Standalone + Sims 動畫與場景框架**
 
 [🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇪🇸 Español](README.es.md)  
 [🇵🇹 Português](README.pt.md) · [🇵🇱 Polski](README.pl.md) · [🇰🇷 한국어](README.ko.md) · [🇯🇵 日本語](README.ja.md) · [🇨🇳 简体中文](README.zh-CN.md) · 🇹🇼 **繁體中文**
@@ -17,11 +17,11 @@
 
 ---
 
-**OStimGTA** 是一款專為 **Grand Theft Auto VI** 打造的原生外掛程式，將 **OStim Standalone** 動畫框架完整引入 GTA VI —— 具備即時角色動畫、自然身體接觸、軟組織與程序化物理效果、生理表現特效、拍照模式與攝影棚燈光、生動臉部表情、3D 立體音效、分階段脫衣與身體構造自訂、已儲存角色、電影導演 / 第一人稱 POV / 自由鏡頭，以及完整的 13 種語言遊戲內介面。
+**OStimGTA** 是一款專為 **Grand Theft Auto VI** 打造的原生外掛程式，將 **OStim Standalone** 動畫框架以及 **The Sims 4 (WickedWhims)** 與 **Virt-A-Mate**（`.var` / `.bvh`）動畫包完整引入 GTA VI —— 具備即時角色動畫、自然身體接觸、軟組織與程序化物理效果、生理表現特效、拍照模式與攝影棚燈光、生動臉部表情、3D 立體音效、分階段脫衣與身體構造自訂、已儲存角色、電影導演 / 第一人稱 POV / 自由鏡頭，以及完整的 13 種語言遊戲內介面。
 
 > [!IMPORTANT]
 > **僅限 18 歲以上成年人使用之模組。** 所有場景皆會自動排除未成年人、動物及已死亡的 NPC。  
-> **純淨發佈：** 壓縮檔內不隨附任何動畫包。內附的 `OStimGTA_Installer.exe` 會自動設定開放授權的 OStimNG 基礎包，並可讓你透過 GitHub 連結或本機 `.zip` / `.7z` 壓縮檔匯入任何 OStim Standalone 動畫包。
+> **純淨發佈：** 壓縮檔內不隨附任何動畫包。內附的 `OStimGTA_Installer.exe` 會自動設定開放授權的 OStimNG 基礎包，並可讓你透過連結或本機檔案／壓縮檔匯入任何 OStim Standalone、The Sims 4 WickedWhims（`.package` / `.zip` / `.7z`）或 Virt-A-Mate（`.var` / `.json` / `.bvh`）動畫包。
 
 ---
 
@@ -32,7 +32,7 @@
 
 ## 功能特色
 
-- **1P、2P 與 3P+ 場景與通用動畫包匯入器：** 支援 OStimNG 基礎場景庫，以及透過 GitHub 連結、Nexus Mods 目錄或本機 `.zip` / `.7z` 壓縮檔加入的任何 OStim Standalone 動畫包 —— 具備場景過渡、速度檔位、自動模式、抽出/高潮與家具偵測。
+- **1P、2P 與 3P+ 場景與通用動畫包匯入器：** 支援 OStimNG 基礎場景庫，以及透過 GitHub 連結、Nexus Mods 目錄或本機檔案／壓縮檔（`.package` / `.var` / `.bvh` / `.zip` / `.7z`）加入的任何 OStim Standalone、The Sims 4 (WickedWhims) 與 Virt-A-Mate 動畫包 —— 具備場景過渡、速度檔位、自動模式、抽出/高潮與家具偵測。
 - **自然接觸與整體場景定位（`/`）：** 針對親吻、口交、手交（含雙手）及插入提供自動對齊；穩固落地腳步與腿部碰撞避讓；指尖表面貼合對齊；整體場景「移動與位置編輯器」（可同步移動所有角色，或對單一角色進行六自由度 6-DOF 微調）；以及髮絲防禿頭與地面穿透修正。
 - **生理表現引擎（`OCum`、`OSweat` / `OBlush`、`OInflation`）與分階段脫衣（VSU）：** 經 GTA VI 驗證的 PTFX 高潮粒子特效與循環肌膚滴落效果、汗水與紅暈累積、腹部膨脹、遇水清洗清除，以及可辨識內衣物的分階段脫衣與多層次穿回系統。
 - **PPA（程序化男性部位動畫）與 3D 身體物理：** 針對胸部、臀部、腹部、陰囊及 6 節段軸體樣條彎曲提供即時 3D 彈簧阻尼慣性與相對重力運算 —— 包含隨興奮度變化的勃起狀態、餘韻軟化、抽插衝擊對伴侶軟組織的即時連動、程序化呼吸起伏，以及高潮身體顫抖。
@@ -105,7 +105,7 @@ bash install_pengvin.sh
 1. 從 [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases/latest)（或 [**GitGud 鏡像站**](https://gitgud.io/charleskleinman/OStimGTA/-/releases)）下載並解壓縮最新版發佈壓縮檔。
 2. 執行 **`OStimGTA_Installer.exe`**。
 3. 確認目標資料夾 —— 若使用 **ViceHook** 請選擇你的 `mods\` 資料夾，若使用 **VISE** 請選擇你的 `plugins\` 資料夾 —— 並保持勾選 **「安裝 / 更新 OStimGTA.asi」**。
-4. 點擊 **安裝 / 更新** 以安裝外掛程式與 OStimNG 基礎包。若想新增更多動畫包，請在視窗頂端的匯入器貼上任意 GitHub 動畫包連結，或選擇本機的 `.zip` / `.7z` 壓縮檔。
+4. 點擊 **安裝 / 更新** 以安裝外掛程式與 OStimNG 基礎包。若想新增 OStim Standalone、The Sims 4 WickedWhims（`.package` / `.zip` / `.7z`）或 Virt-A-Mate（`.var` / `.bvh`）動畫包，請在視窗頂端的匯入器貼上連結，或選擇本機檔案／壓縮檔。
 5. 啟動 GTA VI。首次執行時會自動建立 `OStimGTA.ini`。
 
 ---

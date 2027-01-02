@@ -2,7 +2,7 @@
 
 # OStimGTA
 
-**OStim Standalone animation & scene framework for Grand Theft Auto VI**
+**OStim Standalone + Sims animation & scene framework for Grand Theft Auto VI**
 
 🇬🇧 **English** · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇪🇸 Español](README.es.md)  
 [🇵🇹 Português](README.pt.md) · [🇵🇱 Polski](README.pl.md) · [🇰🇷 한국어](README.ko.md) · [🇯🇵 日本語](README.ja.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇹🇼 繁體中文](README.zh-TW.md)
@@ -17,11 +17,11 @@
 
 ---
 
-**OStimGTA** is a native plugin for **Grand Theft Auto VI** that brings the **OStim Standalone** animation framework into GTA VI — complete with real-time character animations, natural body contact, soft-tissue & procedural physics, physiology effects, PhotoMode & Studio Lighting, expressive faces, 3D audio, staged undressing & anatomy customization, saved actors, Cinematic Director / POV / FreeCam, and a full 13-language in-game UI.
+**OStimGTA** is a native plugin for **Grand Theft Auto VI** that brings the **OStim Standalone** animation framework — as well as **The Sims 4 (WickedWhims)** and **Virt-A-Mate** (`.var` / `.bvh`) animation packs — into GTA VI, complete with real-time character animations, natural body contact, soft-tissue & procedural physics, physiology effects, PhotoMode & Studio Lighting, expressive faces, 3D audio, staged undressing & anatomy customization, saved actors, Cinematic Director / POV / FreeCam, and a full 13-language in-game UI.
 
 > [!IMPORTANT]
 > **18+ Adult-Only Modification.** Minors, animals, and dead NPCs are automatically excluded from all scenes.  
-> **Clean Distribution:** No animation packs are bundled in the archive. The included `OStimGTA_Installer.exe` sets up the open-license OStimNG base automatically and lets you import any OStim Standalone animation pack from a GitHub link or a local `.zip` / `.7z` archive.
+> **Clean Distribution:** No animation packs are bundled in the archive. The included `OStimGTA_Installer.exe` sets up the open-license OStimNG base automatically and lets you import any OStim Standalone, The Sims 4 WickedWhims (`.package` / `.zip` / `.7z`), or Virt-A-Mate (`.var` / `.json` / `.bvh`) animation pack from a link or a local file/archive.
 
 ---
 
@@ -32,7 +32,7 @@
 
 ## Features
 
-- **1P, 2P & 3P+ Scenes with Universal Pack Importer:** Supports the base OStimNG scene library plus any OStim Standalone animation pack added via GitHub link, Nexus Mods directory, or local `.zip` / `.7z` archive — with transitions, speed tiers, Auto-Mode, pullout/climax, and furniture detection.
+- **1P, 2P & 3P+ Scenes with Universal Pack Importer:** Supports the base OStimNG scene library plus any OStim Standalone, The Sims 4 (WickedWhims), or Virt-A-Mate animation pack added via GitHub link, Nexus Mods directory, or local file/archive (`.package` / `.var` / `.bvh` / `.zip` / `.7z`) — with transitions, speed tiers, Auto-Mode, pullout/climax, and furniture detection.
 - **Natural Contact & Whole-Scene Positioning (`/`):** Automatic alignment for kissing, oral, handjobs (including two-handed), and penetration; planted feet with leg collision avoidance; fingertip surface alignment; whole-scene Move & Position Editor (shift all actors together or fine-tune any single actor in 6-DOF); and strand-hair baldness & floor collision fixes.
 - **Physiology Engine (`OCum`, `OSweat` / `OBlush`, `OInflation`) & Staged Undressing (VSU):** Verified GTA VI PTFX climax effects & looped skin drips, sweat/blush buildup, inflation, water-wash cleanup, and underwear-aware staged undressing with layered redressing.
 - **PPA (Procedural Penis Animations) & 3D Body Physics:** Real-time 3D spring-damper inertia and relative gravity for breasts, glutes, belly, scrotum, and 6-segment shaft spline flex — with arousal-driven erection, afterglow softening, live thrust-impact coupling into partner soft tissue, procedural breathing, and orgasm body tremors.
@@ -105,7 +105,7 @@ bash install_pengvin.sh
 1. Download and extract the latest release archive from [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases/latest) (or the [**GitGud mirror**](https://gitgud.io/charleskleinman/OStimGTA/-/releases)).
 2. Run **`OStimGTA_Installer.exe`**.
 3. Confirm the target folder — for **ViceHook** choose your `mods\` folder, or for **VISE** choose your `plugins\` folder — and keep **"Install / update OStimGTA.asi"** checked.
-4. Click **Install / Update** to install the plugin and base OStimNG pack. To add more animation packs, paste any GitHub pack link or pick a local `.zip` / `.7z` archive in the importer at the top of the window.
+4. Click **Install / Update** to install the plugin and base OStimNG pack. To add OStim Standalone, The Sims 4 WickedWhims (`.package` / `.zip` / `.7z`), or Virt-A-Mate (`.var` / `.bvh`) packs, paste a link or pick a local file/archive in the importer at the top of the window.
 5. Launch GTA VI. `OStimGTA.ini` is created automatically on first run.
 
 ---
