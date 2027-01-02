@@ -1994,7 +1994,6 @@ private:
             {Str::SetSweatStyle,        SettingKind::SweatStyle, nullptr,                       nullptr, 0.0f, 1.0f, 1.0f, &OStimConfig::sweatStyle},
             {Str::SetSweatStrength,     SettingKind::FloatMult,  nullptr, &OStimConfig::sweatStrength,        0.0f,   3.0f,  0.1f},
             {Str::SetSweatDropsStrength,SettingKind::FloatMult,  nullptr, &OStimConfig::sweatDropsStrength,   0.0f,   3.0f,  0.1f},
-            {Str::SetSweatPoreScale,    SettingKind::FloatMult,  nullptr, &OStimConfig::sweatPoreScale,       0.0f,   3.0f,  0.1f},
             {Str::SetBlush,             SettingKind::Bool,       &OStimConfig::enableBlush,     nullptr, 0.0f, 0.0f, 0.0f},
             {Str::SetBlushStrength,    SettingKind::FloatMult, nullptr, &OStimConfig::blushStrength,        0.0f,   2.0f,  0.1f},
             {Str::SetInflation,        SettingKind::Bool,      &OStimConfig::enableInflation, nullptr, 0.0f, 0.0f, 0.0f},

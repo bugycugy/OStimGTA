@@ -1195,7 +1195,6 @@ public:
         cfgSweatStyle_           = std::clamp(cfg.sweatStyle, 0, 1);
         cfgSweatStrength_        = std::clamp(cfg.sweatStrength, 0.0f, 3.0f);
         cfgSweatDropsStrength_   = std::clamp(cfg.sweatDropsStrength, 0.0f, 3.0f);
-        cfgSweatPoreScale_       = std::clamp(cfg.sweatPoreScale, 0.0f, 3.0f);
         cfgEnableBlush_          = cfg.enableBlush;
         cfgBlushStrength_        = std::clamp(cfg.blushStrength, 0.0f, 2.0f);
         cfgEnableInflation_      = cfg.enableInflation;
@@ -4680,7 +4679,7 @@ private:
         cb.sweatInfo[2] = wantSweat ? cfgSweatStrength_ : 0.0f;
         cb.sweatStyleParams[0] = static_cast<float>(cfgSweatStyle_);
         cb.sweatStyleParams[1] = cfgSweatDropsStrength_;
-        cb.sweatStyleParams[2] = cfgSweatPoreScale_;
+        cb.sweatStyleParams[2] = 1.0f;
         cb.sweatStyleParams[3] = 0.0f;
 
         // 1. Pack 3D volumetric liquid streams (kind=2 rounded capsules) + falling/satellite droplets (kind=0)
@@ -5312,9 +5311,8 @@ private:
     int   cfgSweatStyle_           = 0;
     float cfgSweatStrength_        = 2.0f;
     float cfgSweatDropsStrength_   = 1.5f;
-    float cfgSweatPoreScale_       = 1.0f;
     bool  cfgEnableBlush_          = true;
-    float cfgBlushStrength_        = 1.0f;
+    float cfgBlushStrength_        = 0.5f;
     bool  cfgEnableInflation_      = false;
     float cfgInflationStrength_    = 1.0f;
     float cfgInflationDurationSec_ = 120.0f;

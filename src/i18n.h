@@ -737,7 +737,6 @@ enum class Str : uint16_t {
     SweatStyleGlossy,
     SetSweatStrength,
     SetSweatDropsStrength,
-    SetSweatPoreScale,
     SetBlush,
     SetBlushStrength,
     SetInflation,
@@ -3781,18 +3780,18 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "汗湿表面风格",
      "汗濕表面風格", "Ter yüzeyi stili"},
     /* SweatStyleClassic */
-    {"Classic (Pores)",
-     "Classique (Pores)",
-     "Klassisch (Poren)",
-     "Classico (Pori)",
-     "Clásico (Poros)",
-     "Clássico (Poros)",
-     "Klasyczny (Pory)",
-     "Классика (поры)",
-     "클래식 (모공)",
-     "クラシック (毛穴)",
-     "经典 (毛孔微浮雕)",
-     "經典 (毛孔微浮雕)", "Klasik (Gözenek)"},
+    {"Classic (Dewy)",
+     "Classique (Satiné)",
+     "Klassisch (Feucht)",
+     "Classico (Rugiada)",
+     "Clásico (Húmedo)",
+     "Clássico (Úmido)",
+     "Klasyczny (Wilgotny)",
+     "Классика (влажная)",
+     "클래식 (촉촉함)",
+     "クラシック (しっとり)",
+     "经典 (自然水润)",
+     "經典 (自然水潤)", "Klasik (Nemli)"},
     /* SweatStyleGlossy */
     {"Glossy (Latex)",
      "Brillant (Latex)",
@@ -3832,19 +3831,6 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "汗の粒と垂れ",
      "汗珠与流淌水痕",
      "汗珠與流淌水痕", "Ter damlaları ve akıntı"},
-    /* SetSweatPoreScale */
-    {"Pore Micro-Relief",
-     "Micro-Relief des Pores",
-     "Poren-Mikrorelief",
-     "Micro-Rilievo Pori",
-     "Micro-Relieve de Poros",
-     "Micro-Relevo dos Poros",
-     "Mikrorelief Porów",
-     "Микрорельеф пор",
-     "모공 미세 요철",
-     "毛穴微細レリーフ",
-     "毛孔微浮雕强度",
-     "毛孔微浮雕強度", "Gözenek kabartması"},
     /* SetBlush */
     {"Dynamic Facial Blush (OBlush)",
      "Rougeur du Visage (OBlush)",
@@ -6132,17 +6118,14 @@ inline const char* settingDesc(Str id) {
             return ru ? "Постепенный пот и влажный блеск кожи от возбуждения, темпа и усталости."
                       : "Progressive skin sweat and glossy wetness driven by excitement, tempo, and fatigue.";
         case Str::SetSweatStyle:
-            return ru ? "Переключение стиля OSweat: Классика (влажные поры, по умолчанию) или Глянец (гладкий латекс/масло). Румянец, капли и подтёки работают в обоих режимах."
-                      : "Switch OSweat surface style: Classic (dewy pore micro-relief, default) or Glossy (smooth oiled/latex clearcoat). Flush, droplets, and trickles work in both modes.";
+            return ru ? "Переключение стиля OSweat: Классика (естественный влажный блеск, по умолчанию) или Глянец (гладкий латекс/масло). Румянец, капли и подтёки работают в обоих режимах."
+                      : "Switch OSweat surface style: Classic (natural dewy sheen, default) or Glossy (smooth oiled/latex clearcoat). Flush, droplets, and trickles work in both modes.";
         case Str::SetSweatStrength:
             return ru ? "Множитель скорости и силы появления пота и блеска кожи."
                       : "Multiplier for sweat buildup speed and wet specular sheen.";
         case Str::SetSweatDropsStrength:
             return ru ? "Интенсивность 3D-микрокапель пота и стекающих дорожек (0.0x = выкл; работает и в Классике, и в Глянце)."
                       : "Intensity of 3D sweat micro-beads and gravity trickles (0.0x = off; active in both Classic and Glossy styles).";
-        case Str::SetSweatPoreScale:
-            return ru ? "Масштаб микрорельефа пор кожи (0.0x = идеально гладкий блеск; работает и в Классике, и в Глянце)."
-                      : "Scale of dermal pore micro-relief (0.0x = mirror-smooth sheen; active in both Classic and Glossy styles).";
         case Str::SetBlush:
             return ru ? "Живой румянец на щеках от возбуждения, усиливающийся на оргазме и в Afterglow."
                       : "Dynamic facial blush rising with arousal and peaking during climax & afterglow.";

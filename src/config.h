@@ -108,12 +108,11 @@ struct OStimConfig {
     float cumDurationSec        = 180.0f; // 0 = Never dry, or 30.0 .. 7200.0 (drying timer; washed earlier in water)
     float cumDripDurationSec    = 25.0f;  // 0 = Never stop dripping (until washed/dried), or 5.0 .. 7200.0 (post-orgasm drip timer)
     bool  enableSweat           = true;   // Continuous sweat & glossy skin wetness driven by arousal/stamina
-    int   sweatStyle            = 0;      // 0 = Classic (dewy pore micro-relief, default), 1 = Glossy (smooth oiled/latex clearcoat)
+    int   sweatStyle            = 0;      // 0 = Classic (dewy sheen, default), 1 = Glossy (smooth oiled/latex clearcoat)
     float sweatStrength         = 2.0f;   // 0.0 .. 3.0 (2.0 = default wet sheen; 0.0 = off, 3.0 = heavy wet shine)
     float sweatDropsStrength    = 1.5f;   // 0.0 .. 3.0 (3D sweat micro-beads & gravity trickles in both Classic and Glossy styles)
-    float sweatPoreScale        = 1.0f;   // 0.0 .. 3.0 (dermal pore micro-relief intensity in Classic style)
     bool  enableBlush           = true;   // Dynamic facial blush overlay peaking at climax/afterglow
-    float blushStrength         = 1.0f;   // 0.0 .. 2.0
+    float blushStrength         = 0.5f;   // 0.0 .. 2.0
     bool  enableInflation       = false;  // Smooth CrExpressions belly morph inflation on internal climaxes (off by default)
     float inflationStrength     = 1.0f;   // 0.0 .. 2.0 (1.0x = subtle halved default)
     float inflationDurationSec  = 120.0f; // 0 = Never deflate, or 20.0 .. 7200.0 (smooth deflation back to ped baseline)
@@ -286,7 +285,6 @@ struct OStimConfig {
         sweatStyle                  = def.sweatStyle;
         sweatStrength               = def.sweatStrength;
         sweatDropsStrength          = def.sweatDropsStrength;
-        sweatPoreScale              = def.sweatPoreScale;
         enableBlush                 = def.enableBlush;
         blushStrength               = def.blushStrength;
         enableInflation             = def.enableInflation;
@@ -864,7 +862,6 @@ struct OStimConfig {
                 else if (key == "SWEATSTYLE")           sweatStyle           = parseInt(val, sweatStyle, 0, 1);
                 else if (key == "SWEATSTRENGTH")        sweatStrength        = parseFloat(val, sweatStrength, 0.0f, 3.0f);
                 else if (key == "SWEATDROPSSTRENGTH")   sweatDropsStrength   = parseFloat(val, sweatDropsStrength, 0.0f, 3.0f);
-                else if (key == "SWEATPORESCALE")       sweatPoreScale       = parseFloat(val, sweatPoreScale, 0.0f, 3.0f);
                 else if (key == "ENABLEBLUSH")          enableBlush          = parseBool(val, enableBlush);
                 else if (key == "BLUSHSTRENGTH")        blushStrength        = parseFloat(val, blushStrength, 0.0f, 2.0f);
                 else if (key == "ENABLEINFLATION")      enableInflation      = parseBool(val, enableInflation);
@@ -1103,13 +1100,11 @@ struct OStimConfig {
         std::snprintf(fbuf, sizeof(fbuf), "%.1f", (cumDripDurationSec <= 0.5f) ? 0.0f : std::clamp(cumDripDurationSec, 5.0f, 7200.0f));
         f << "cumDripDurationSec=" << fbuf << " ; 0=Never stop dripping, 5..7200=seconds\n";
         f << "enableSweat="      << bstr(enableSweat)      << "\n";
-        f << "sweatStyle="       << std::clamp(sweatStyle, 0, 1) << " ; 0=Classic (dewy pores), 1=Glossy (smooth latex)\n";
+        f << "sweatStyle="       << std::clamp(sweatStyle, 0, 1) << " ; 0=Classic (dewy), 1=Glossy (smooth latex)\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(sweatStrength, 0.0f, 3.0f));
         f << "sweatStrength="    << fbuf << "\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(sweatDropsStrength, 0.0f, 3.0f));
         f << "sweatDropsStrength=" << fbuf << "\n";
-        std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(sweatPoreScale, 0.0f, 3.0f));
-        f << "sweatPoreScale="   << fbuf << "\n";
         f << "enableBlush="      << bstr(enableBlush)      << "\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(blushStrength, 0.0f, 2.0f));
         f << "blushStrength="    << fbuf << "\n";
