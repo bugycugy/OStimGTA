@@ -2,7 +2,7 @@
 
 # OStimGTA
 
-**Grand Theft Auto VI (`1.0.2.1`) için OStim Standalone animasyon ve sahne altyapısı**
+**Grand Theft Auto VI için OStim Standalone animasyon ve sahne altyapısı**
 
 [🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · 🇹🇷 **Türkçe** · [🇫🇷 Français](README.fr.md) · [🇩🇪 Deutsch](README.de.md) · [🇮🇹 Italiano](README.it.md) · [🇪🇸 Español](README.es.md)  
 [🇵🇹 Português](README.pt.md) · [🇵🇱 Polski](README.pl.md) · [🇰🇷 한국어](README.ko.md) · [🇯🇵 日本語](README.ja.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇹🇼 繁體中文](README.zh-TW.md)
@@ -10,14 +10,14 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/charleskleinman/OStimGTA?label=Release)](https://github.com/charleskleinman/OStimGTA/releases/latest)
 [![Official Mirror](https://img.shields.io/badge/Mirror-GitGud.io-purple.svg)](https://gitgud.io/charleskleinman/OStimGTA)
-[![Platform](https://img.shields.io/badge/GTA%20VI-1.0.2.1%20%7C%20ViceHook%20%7C%20VISE%20%7C%20PengVIn-informational)](#gereksinimler)
+[![Platform](https://img.shields.io/badge/GTA%20VI-ViceHook%20%7C%20VISE-informational)](#gereksinimler)
 [![Support via Tribute](https://img.shields.io/badge/%E2%99%A5_Support-Tribute-E93F8F.svg)](https://github.com/charleskleinman/OStimGTA/blob/main/.github/FUNDING.yml)
 
 </div>
 
 ---
 
-**OStimGTA**, **OStim Standalone** animasyon altyapısını GTA VI'ya taşıyan, **Grand Theft Auto VI** için yerel bir eklentidir (VODKA / Larp / VIctory / Darner altında Xbox Series `1.0.2.1` derlemesi ve Linux PengVIn). Gerçek zamanlı karakter animasyonları, doğal vücut teması, yumuşak doku ve prosedürel fizik, fizyoloji efektleri, Fotoğraf Modu ve stüdyo ışıklandırması, yüz ifadeleri, 3B ses, aşamalı soyunma ve anatomi özelleştirmesi, kayıtlı oyuncular, sinematik kamera / birinci şahıs / serbest kamera ve Türkçe dahil 13 dilli oyun içi arayüz sunar.
+**OStimGTA**, **OStim Standalone** animasyon altyapısını GTA VI'ya taşıyan, **Grand Theft Auto VI** için yerel bir eklentidir. Gerçek zamanlı karakter animasyonları, doğal vücut teması, yumuşak doku ve prosedürel fizik, fizyoloji efektleri, Fotoğraf Modu ve stüdyo ışıklandırması, yüz ifadeleri, 3B ses, aşamalı soyunma ve anatomi özelleştirmesi, kayıtlı oyuncular, sinematik kamera / birinci şahıs / serbest kamera ve Türkçe dahil 13 dilli oyun içi arayüz sunar.
 
 > [!IMPORTANT]
 > **Yalnızca 18 yaş ve üzeri için yetişkin modu.** Reşit olmayanlar, hayvanlar ve ölü NPC'ler tüm sahnelerin dışında otomatik olarak tutulur.  
@@ -27,7 +27,7 @@
 
 > [!TIP]
 > **OStimGTA geliştirmesine katkıda bulunmak ister misiniz? Teknik bilgi gerekmez!**  
-> Kodlama deneyiminiz olmasa bile yalnızca bir yapay zekâ kodlama ajanı aboneliğiyle (**Claude Code**, **Codex**, **Antigravity**, **Cursor** vb.) katkıda bulunabilirsiniz. Ajanınıza bu deponun bağlantısını verin ve eklemek istediğiniz özelliği ya da düzeltmek istediğiniz hatayı anlatın — depoyu kendisi klonlayabilir. Depoda hazır ajan yönergeleri ([`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)), oyun motoru kılavuzu ([`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)), uçtan uca geliştirme yetenekleri (`.claude/skills/`) ve `vodka-mcp` ([`.mcp.json`](.mcp.json)) ile otomatik oyun içi test altyapısı bulunur — ajan değişiklikleri kendi başına tasarlayıp derleyip test eder, size yalnızca sonucu **Pull Request** olarak göndermek kalır!  
+> Kodlama deneyiminiz olmasa bile yalnızca bir yapay zekâ kodlama ajanı aboneliğiyle (**Claude Code**, **Codex**, **Antigravity**, **Cursor** vb.) katkıda bulunabilirsiniz. Ajanınıza bu deponun bağlantısını verin ve eklemek istediğiniz özelliği ya da düzeltmek istediğiniz hatayı anlatın — depoyu kendisi klonlayabilir. Depoda hazır ajan yönergeleri ([`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)), oyun motoru kılavuzu ([`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)), uçtan uca geliştirme yetenekleri (`.claude/skills/`) ve [`.mcp.json`](.mcp.json) üzerinden otomatik oyun içi test altyapısı bulunur — ajan değişiklikleri kendi başına tasarlayıp derleyip test eder, size yalnızca sonucu **Pull Request** olarak göndermek kalır!  
 > **Geliştirecek özellik fikirleri mi arıyorsunuz?** 13 dilli etkileşimli [**Özellik Fikirleri Kataloğu**](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html?lang=tr) sayfasına göz atın (çevrimdışı dosya: [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)). **Çekirdek PR'larda öncelik doğrudan sahnelerle ilgili mekaniklerdedir** (sahne kontrolü, fizik/IK, fizyoloji, giysi/aksesuarlar, mobilya/araçlar, ses/yüz ifadeleri, kamera/Fotoğraf Modu ve sahne arayüzü); daha geniş dünya/ekonomi/suç sistemleri çekirdek eklenti için daha düşük önceliklidir ve [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md) üzerinden ayrı eşlikçi modlar olarak geliştirmeye daha uygundur.
 
 ## Özellikler
@@ -42,17 +42,16 @@
 - **Sinematik kamera yönetmeni, birinci şahıs ve serbest kamera (`C` / `'`):** Sahneye duyarlı 6 çekim tipi, orgazmda otomatik yakın çekim, duvar çarpışmasında geri çekilme, el kamerası salınımı, ufuk sabitlemeli göz kamerası, uçuş/yörünge modları ve fare tekerleğiyle yakınlaştırma ve boştayken (AFK) devreye giren kameranın bastırılması.
 - **Akıllı sahne arama (`K`) ve arayüzü gizleyerek gezinme (`H`):** Sırasız çok sözcüklü arama, aşama/paket/kategori filtreleri (`R`), sıraları yerinde açma (`X`), kadro ön ayarları, kompakt arayüz ve tüm arayüzü gizleyip `↑/↓` + `Enter` ile sahne değiştirme.
 - **13 arayüz dili ve oyun içi tuş atama:** Türkçe, İngilizce, Rusça, Fransızca, Almanca, İtalyanca, İspanyolca, Portekizce, Lehçe, Korece, Japonca, Basitleştirilmiş ve Geleneksel Çince; dil otomatik algılanır veya oyun içinden seçilir. Ayarlar `OStimGTA.ini` dosyasına kaydedilir. Bazı metinler henüz yalnızca İngilizce veya Rusça görünür.
-- **Çoklu yükleyici ve mod uyumu:** **ViceHook** (`mods\`), **VISE** (`plugins\`, `.vise-hot` gölge kopyalı canlı yeniden yükleme dahil) ve **Linux PengVIn** (`libostimgta.so`) üzerinde; `Kerosene.asi`, `VISF`, `VicePeds` ve `BBC Mods` ile birlikte çalışır.
+- **Çoklu yükleyici ve mod uyumu:** **ViceHook** (`mods\`) ve **VISE** (`plugins\`, `.vise-hot` gölge kopyalı canlı yeniden yükleme dahil) üzerinde; `Kerosene.asi`, `VISF`, `VicePeds` ve `BBC Mods` ile birlikte çalışır.
 
 ---
 
 ## Gereksinimler
 
-- **Grand Theft Auto VI (Xbox Series derlemesi `1.0.2.1`)**; **VODKA**, **Larp**, **VIctory**, **Darner** veya **Linux PengVIn** ile.
+- **Grand Theft Auto VI**.
 - **Mod yükleyici (aşağıdakilerden biri):**
   - **VISE** veya **ViceHook** (`>= 0.3.2`); biri yeterlidir (VISE, ViceHook'u zaten içerir).
   - **VISE (VI Script Extender)** ([letilav0/VISE](https://github.com/letilav0/VISE/releases)): `OStimGTA.asi` dosyasını ve `OStimGTA\` klasörünü VISE'ın `plugins\` klasörüne kurun; `vise.ini` içinde `enable_overlay = true` olduğundan emin olun (yeni VISE kurulumlarında varsayılandır).
-  - **PengVIn (Linux):** `./build_pengvin.sh` ile `libostimgta.so` dosyasını derleyin; `dist/pengvin/ostimgta/` ve `OStimGTA/` varlık klasörünüzü PengVIn'in `mods/` klasörüne kopyalayın.
 - **Bağımsız çalışır:** Harici anatomi veya trainer modu (ör. `Kerosene.asi`) gerekmez; kuruluysa tamamen uyumludur.
 
 ---
@@ -102,7 +101,7 @@ bash install_pengvin.sh
 
 1. Sürüm arşivini [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases/latest) sayfasından (veya [**GitGud yansısından**](https://gitgud.io/charleskleinman/OStimGTA/-/releases)) indirip açın.
 2. **`OStimGTA_Installer.exe`** dosyasını çalıştırın.
-3. Hedef klasörü doğrulayın (**ViceHook** için `mods\`, genellikle `%LOCALAPPDATA%\VODKA\mods`; **VISE** için çalıştırıcınızın `plugins\` klasörü) ve **"OStimGTA.asi dosyasını kur / güncelle"** işaretli kalsın.
+3. Hedef klasörü doğrulayın (**ViceHook** için `mods\` klasörünüzü, **VISE** için `plugins\` klasörünüzü seçin) ve **"OStimGTA.asi dosyasını kur / güncelle"** işaretli kalsın.
 4. Eklentiyi ve temel OStimNG paketini kurmak için **Kur / Güncelle**'ye tıklayın. Daha fazla paket için pencerenin üstündeki içe aktarıcıya bir GitHub bağlantısı yapıştırın veya yerel `.zip` / `.7z` arşivi seçin.
 5. GTA VI'yı başlatın. `OStimGTA.ini` ilk çalıştırmada otomatik oluşturulur.
 
@@ -148,7 +147,7 @@ Sürüm notları için [**GitHub Releases**](https://github.com/charleskleinman/
 
 OStimGTA, üçüncü taraf GTA VI modları (**VISF**, **Intimacy**, **Adult Enterprise**, romantizm/suç/ekonomi eklentileri ve köprüler) için açık bir entegrasyon standardı olarak tasarlanmış, yalnızca başlık dosyasından oluşan sürümlü bir **C ABI** (`sdk/ostim_external_api.h`) sunar:
 
-- Bağlama zamanında bağımlılık yoktur (Windows'ta `GetProcAddress(GetModuleHandleW(L"OStimGTA.asi"), "OStimGTA_GetExternalApi")`, Linux PengVIn'de `dlsym`).
+- Bağlama zamanında bağımlılık yoktur (`GetProcAddress(GetModuleHandleW(L"OStimGTA.asi"), "OStimGTA_GetExternalApi")`).
 - Çalışma zamanında yetenek anlaşması (`GetCapabilities()`), sahne kataloğu ve canlı durum sorguları, eşzamansız olay abonelikleri (`scene.*`, `actor.*`, `environment.*`) ve **mobilya ile konum çapası geçersiz kılmaları** (`OSTIM_CAP_SCENE_ANCHOR`).
 - Tam belirtim ve C++ köprü örnekleri (İngilizce): [**`docs/EXTERNAL_API.md`**](docs/EXTERNAL_API.md).
 

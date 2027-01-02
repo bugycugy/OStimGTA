@@ -2,7 +2,7 @@
 
 # OStimGTA
 
-**OStim Standalone Animations- & Szenen-Framework für Grand Theft Auto VI (`1.0.2.1`)**
+**OStim Standalone Animations- & Szenen-Framework für Grand Theft Auto VI**
 
 [🇬🇧 English](README.md) · [🇷🇺 Русский](README.ru.md) · [🇹🇷 Türkçe](README.tr.md) · [🇫🇷 Français](README.fr.md) · 🇩🇪 **Deutsch** · [🇮🇹 Italiano](README.it.md) · [🇪🇸 Español](README.es.md)  
 [🇵🇹 Português](README.pt.md) · [🇵🇱 Polski](README.pl.md) · [🇰🇷 한국어](README.ko.md) · [🇯🇵 日本語](README.ja.md) · [🇨🇳 简体中文](README.zh-CN.md) · [🇹🇼 繁體中文](README.zh-TW.md)
@@ -10,14 +10,14 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/charleskleinman/OStimGTA?label=Release)](https://github.com/charleskleinman/OStimGTA/releases/latest)
 [![Official Mirror](https://img.shields.io/badge/Mirror-GitGud.io-purple.svg)](https://gitgud.io/charleskleinman/OStimGTA)
-[![Platform](https://img.shields.io/badge/GTA%20VI-1.0.2.1%20%7C%20ViceHook%20%7C%20VISE%20%7C%20PengVIn-informational)](#systemanforderungen)
+[![Platform](https://img.shields.io/badge/GTA%20VI-ViceHook%20%7C%20VISE-informational)](#systemanforderungen)
 [![Support via Tribute](https://img.shields.io/badge/%E2%99%A5_Support-Tribute-E93F8F.svg)](https://github.com/charleskleinman/OStimGTA/blob/main/.github/FUNDING.yml)
 
 </div>
 
 ---
 
-**OStimGTA** ist ein natives Plugin für **Grand Theft Auto VI (Xbox-Series-Build `1.0.2.1` unter VODKA / Larp / VIctory / Darner sowie Linux PengVIn)**, das das **OStim Standalone**-Animations-Framework in GTA VI bringt — komplett mit Charakteranimationen in Echtzeit, natürlichem Körperkontakt, Weichgewebe- & prozeduraler Physik, Physiologie-Effekten, Fotomodus & Studiobeleuchtung, ausdrucksstarker Mimik, 3D-Audio, stufenweisem Ausziehen & Anatomie-Anpassung, gespeicherten Charakteren, Kino-Regisseur / POV / FreeCam sowie einer vollständigen 13-sprachigen Benutzeroberfläche im Spiel.
+**OStimGTA** ist ein natives Plugin für **Grand Theft Auto VI**, das das **OStim Standalone**-Animations-Framework in GTA VI bringt — komplett mit Charakteranimationen in Echtzeit, natürlichem Körperkontakt, Weichgewebe- & prozeduraler Physik, Physiologie-Effekten, Fotomodus & Studiobeleuchtung, ausdrucksstarker Mimik, 3D-Audio, stufenweisem Ausziehen & Anatomie-Anpassung, gespeicherten Charakteren, Kino-Regisseur / POV / FreeCam sowie einer vollständigen 13-sprachigen Benutzeroberfläche im Spiel.
 
 > [!IMPORTANT]
 > **Modifikation ausschließlich ab 18 Jahren (Adult-Only).** Minderjährige, Tiere und tote NPCs werden automatisch aus allen Szenen ausgeschlossen.  
@@ -27,14 +27,14 @@
 
 > [!TIP]
 > **Du möchtest bei der Entwicklung von OStimGTA mithelfen? Programmierkenntnisse sind nicht erforderlich!**  
-> Selbst ohne Programmiererfahrung kannst du allein mit einem Abo für einen KI-Coding-Agenten (**Claude Code**, **Codex**, **Antigravity**, **Cursor** usw.) Funktionen und Fehlerbehebungen beisteuern. Gib deinem Agenten einfach den Link zu diesem Repository und beschreibe, was du hinzufügen oder beheben möchtest — er kann es selbst klonen. Das Repository enthält bereits Anweisungen für Agenten ([`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)), Engine-Interna ([`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)), End-to-End-Workflow-Skills (`.claude/skills/`) sowie automatisierte In-Game-Tests über `vodka-mcp` ([`.mcp.json`](.mcp.json)), sodass der Agent alles eigenständig entwerfen, implementieren, kompilieren und testen kann — reiche das Ergebnis einfach als **Pull Request** ein!  
+> Selbst ohne Programmiererfahrung kannst du allein mit einem Abo für einen KI-Coding-Agenten (**Claude Code**, **Codex**, **Antigravity**, **Cursor** usw.) Funktionen und Fehlerbehebungen beisteuern. Gib deinem Agenten einfach den Link zu diesem Repository und beschreibe, was du hinzufügen oder beheben möchtest — er kann es selbst klonen. Das Repository enthält bereits Anweisungen für Agenten ([`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)), Engine-Interna ([`docs/GTA6_ENGINE_GUIDE.md`](docs/GTA6_ENGINE_GUIDE.md)), End-to-End-Workflow-Skills (`.claude/skills/`) sowie automatisierte In-Game-Tests ([`.mcp.json`](.mcp.json)), sodass der Agent alles eigenständig entwerfen, implementieren, kompilieren und testen kann — reiche das Ergebnis einfach als **Pull Request** ein!  
 > **Du suchst nach Ideen für neue Funktionen?** Stöbere im interaktiven 13-sprachigen [**Feature-Ideenkatalog**](https://charleskleinman.github.io/OStimGTA/ostim_ideas_catalog.html?lang=de) (auch offline verfügbar unter [`docs/ostim_ideas_catalog.html`](docs/ostim_ideas_catalog.html)). **Priorität für Core-PRs haben Mechaniken mit direktem Bezug zu Szenen** (Szenensteuerung, Physik/IK, Physiologie, Kleidung/Props, Möbel/Fahrzeuge, Audio/Mimik, Kamera/Fotomodus sowie Szenen-UI/UX); weitergehende Welt-, Wirtschafts- oder Kriminalitätssysteme haben für das Kern-Plugin geringere Priorität und eignen sich besser als eigenständige Begleitmods über [`docs/EXTERNAL_API.md`](docs/EXTERNAL_API.md).
 
 ## Funktionen
 
 - **1P-, 2P- & 3P+-Szenen mit Universal-Paket-Importer:** Unterstützt die OStimNG-Basisszenenbibliothek sowie beliebige OStim-Standalone-Animationspakete per GitHub-Link, Nexus-Mods-Verzeichnis oder lokalem `.zip`- / `.7z`-Archiv — inklusive Übergängen, Geschwindigkeitsstufen, Auto-Modus, Pullout/Höhepunkt und Möbelerkennung.
 - **Natürlicher Kontakt & Gesamtszenen-Positionierung (`/`):** Automatische Ausrichtung für Küssen, Oral, Handjobs (auch beidhändig) und Penetration; fest aufgesetzte Füße mit Bein-Kollisionsvermeidung; Oberflächenausrichtung der Fingerspitzen; Bewegen- & Positions-Editor für die gesamte Szene (alle Akteure gemeinsam verschieben oder einzelne Akteure in 6-DOF feinjustieren) sowie Korrekturen gegen kahle Stellen bei Strähnenhaar und Bodenkollisionen.
-- **Physiologie-Engine (`OCum`, `OSweat` / `OBlush`, `OInflation`) & stufenweises Ausziehen (VSU):** Verifizierte PTFX-Höhepunkteffekte für GTA VI 1.0.2.1 und fortlaufende Haut-Tropfeffekte, Schweiß- und Errötungsaufbau, Bauchdehnung (Inflation), Reinigung im Wasser sowie unterwäschebewusstes stufenweises Ausziehen mit schichtweisem Wiederanziehen.
+- **Physiologie-Engine (`OCum`, `OSweat` / `OBlush`, `OInflation`) & stufenweises Ausziehen (VSU):** Verifizierte PTFX-Höhepunkteffekte für GTA VI und fortlaufende Haut-Tropfeffekte, Schweiß- und Errötungsaufbau, Bauchdehnung (Inflation), Reinigung im Wasser sowie unterwäschebewusstes stufenweises Ausziehen mit schichtweisem Wiederanziehen.
 - **PPA (Prozedurale Penis-Animationen) & 3D-Körperphysik:** 3D-Feder-Dämpfer-Trägheit in Echtzeit und relative Schwerkraft für Brüste, Gesäß, Bauch, Skrotum sowie 6-Segment-Spline-Biegung des Schafts — mit erregungsabhängiger Erektion, Erschlaffung im Nachglühen, Live-Stoßimpuls-Kopplung in das Weichgewebe des Partners, prozeduraler Atmung und Orgasmus-Körperzittern.
 - **Ausdrucksstarke Mimik, Orgasmus-Überarbeitung & automatischer Blickkontakt:** 3-phasige Höhepunkt-Mimikbögen (Anstieg → Krampfspitze mit optionalem Augenrollen → Entspannung & `Afterglow`), organische Gesichtsasymmetrie, ausdauerabhängige Atmung, automatische Blickkontaktverfolgung zum Partner, Edging (`96%`), phasenerhaltende Höhepunkt-Zeitlupe und gerichtetes 3D-Audio.
 - **Fotomodus (`J`) & Studiobeleuchtung (`U` / `Shift+U`):** Sofortiges Standbild (Freeze-Frame), Bild-für-Bild-Weiterschaltung, schräge Kameraneigung (Dutch-Angle-Roll), Tiefenschärfe (DoF), Live-Überschreibung von Gesichtsausdrücken, automatisches szenenbewusstes AutoLight und frei positionierbare Studiolichter.
@@ -42,17 +42,16 @@
 - **Cinematischer Kamera-Regisseur, Egoperspektive (POV) & FreeCam (`C` / `'`):** 6 szenenbewusste Aufnahme-Archetypen mit automatischen Orgasmus-Hero-Nahaufnahmen, Wandkollisions-Rückzug, Handkamera-Bewegung, augengebundene Egoperspektive (First-Person POV) mit Horizontstabilisierung, FreeFly-/Orbit-FreeCam, Mausrad-Zoom sowie Unterdrückung der AFK-Leerlaufkamera.
 - **Intelligente Szenensuche (`K`) & blinde Navigation bei ausgeblendeter UI (`H`):** Mehrwortsuche in beliebiger Reihenfolge, Phasen-/Paket-/Kategoriefilter (`R`), direktes Aufklappen von Sequenzen (`X`), Besetzungs-Presets, kompakter UI-Modus und vollständiges Ausblenden der UI (`H`) mit blinden Szenenwechseln über `↑/↓` + `Enter`.
 - **13 UI-Sprachen & Tastenbelegung direkt im Spiel:** Englisch, Russisch, Türkisch, Französisch, Deutsch, Italienisch, Spanisch, Portugiesisch, Polnisch, Koreanisch, Japanisch, vereinfachtes Chinesisch und traditionelles Chinesisch — automatisch aus GTA VI erkannt oder im Spiel auswählbar; Einstellungen werden in `OStimGTA.ini` gespeichert.
-- **Multi-Loader- & Mod-Kompatibilität:** Funktioniert mit **ViceHook** (`mods\`), **VISE** (`plugins\`, einschließlich `.vise-hot`-Shadow-Copy-Hot-Reload) und **Linux PengVIn** (`libostimgta.so`) sowie gemeinsam mit `Kerosene.asi`, `VISF`, `VicePeds` und `BBC Mods`.
+- **Multi-Loader- & Mod-Kompatibilität:** Funktioniert mit **ViceHook** (`mods\`) und **VISE** (`plugins\`, einschließlich `.vise-hot`-Shadow-Copy-Hot-Reload) sowie gemeinsam mit `Kerosene.asi`, `VISF`, `VicePeds` und `BBC Mods`.
 
 ---
 
 ## Systemanforderungen
 
-- **Grand Theft Auto VI (Xbox-Series-Build `1.0.2.1`)** über **VODKA**, **Larp**, **VIctory**, **Darner** oder **Linux PengVIn**.
+- **Grand Theft Auto VI**.
 - **Mod-Loader (einer der folgenden):**
   - **VISE** oder **ViceHook** (`>= 0.3.2`) — beide funktionieren (VISE enthält ViceHook bereits).
   - **VISE (VI Script Extender)** ([letilav0/VISE](https://github.com/letilav0/VISE/releases)) — installiere `OStimGTA.asi` und den Ordner `OStimGTA\` im `plugins\`-Verzeichnis von VISE und stelle sicher, dass `enable_overlay = true` in `vise.ini` gesetzt ist (Standard bei neuen VISE-Installationen).
-  - **PengVIn (Linux)** — kompiliere `libostimgta.so` über `./build_pengvin.sh` und kopiere `dist/pengvin/ostimgta/` sowie deinen `OStimGTA/`-Asset-Ordner in das `mods/`-Verzeichnis von PengVIn.
 - **Eigenständig (Standalone):** Es werden keine externen Anatomie- oder Trainer-Mods (wie `Kerosene.asi`) benötigt (und `Kerosene.asi` ist zu 100 % kompatibel, falls installiert).
 
 ---
@@ -105,7 +104,7 @@ bash install_pengvin.sh
 
 1. Lade das neueste Release-Archiv von [**GitHub Releases**](https://github.com/charleskleinman/OStimGTA/releases/latest) (oder vom [**GitGud-Mirror**](https://gitgud.io/charleskleinman/OStimGTA/-/releases)) herunter und entpacke es.
 2. Starte **`OStimGTA_Installer.exe`**.
-3. Bestätige den Zielordner — wähle für **ViceHook** `mods\` (üblicherweise `%LOCALAPPDATA%\VODKA\mods`) oder für **VISE** den Ordner `plugins\` deines Runners — und lasse **„OStimGTA.asi installieren / aktualisieren“** aktiviert.
+3. Bestätige den Zielordner — wähle für **ViceHook** deinen `mods\`-Ordner oder für **VISE** deinen `plugins\`-Ordner — und lasse **„OStimGTA.asi installieren / aktualisieren“** aktiviert.
 4. Klicke auf **Installieren / Aktualisieren**, um das Plugin und das Basispaket OStimNG zu installieren. Um weitere Animationspakete hinzuzufügen, füge im Importer oben im Fenster einen beliebigen GitHub-Paketlink ein oder wähle ein lokales `.zip`- / `.7z`-Archiv aus.
 5. Starte GTA VI. `OStimGTA.ini` wird beim ersten Start automatisch erstellt.
 
@@ -153,13 +152,13 @@ Menünavigation: Pfeiltasten, `Enter` — bestätigen, `Backspace` / `Esc` — z
 ### v6.0.0
 - **Native GTA-VI-Smartphone-App, Kontakte, Begleiter-KI & Soforteinladung-Prompt:** Eine native In-Game-Smartphone-App für GTA VI mit eigenem Marken-Symbol zur Laufzeit (RDS5-Hook), dauerhaften Kontakten (`OStimGTA/contacts.ini`), kontextabhängigen Aktionen zum Rufen/Entlassen von Begleitern, Begleiter-KI, die dir zum Szenenort folgt, sowie einem nativen `HUD::_UI_PROMPT_*`-Soforteinladungs-Prompt im RMB/LT-NPC-Fokusmenü (`showInstantInvitePrompt`, `instantInvitePromptAction`) hinzugefügt.
 - **Überarbeitung des 2D-Overlay-UI/UX & Markenlogo:** Das In-Game-Overlay wurde in Registerkarten-Panels (Einstellungen, Aussehen, Akteure, Garderobe, Flüssigkeiten, Ausrichtung, Sequenzen) mit einheitlichen Design-Metriken, 3-stufigen Tastenhinweisen (`showKeyHints`: Aus / Kompakt / Voll), Live-Badges für aktive Flüssigkeitszonen, nativem Benachrichtigungs-Fallback bei geschlossenem Overlay, neuem OStimGTA-Logo in Overlay & Installer sowie einem `NtUserGetAsyncKeyState`-Fix neu strukturiert, sodass Gedrückthalten zum Scrollen und Modifikatortasten auch in der FreeCam zuverlässig funktionieren.
-- **Vollständige 13-Sprachen-Lokalisierung (inkl. Türkisch / `Türkçe`) in Spiel-UI & Installer:** Volle Unterstützung für **Türkisch (`Türkçe`)** in der gesamten In-Game-UI (alle 760 Zeichenketten), im Installer (`launcher_i18n.py`), unter Linux PengVIn (`LANG=tr*`) sowie in [`README.tr.md`](README.tr.md) hinzugefügt (portiert & erweitert aus Community-PR #19 von `bugycugy`), zuzüglich einer 13-sprachigen Dropdown-Auswahl im Installer mit automatischer Erkennung der Betriebssystemsprache.
+- **Vollständige 13-Sprachen-Lokalisierung (inkl. Türkisch / `Türkçe`) in Spiel-UI & Installer:** Volle Unterstützung für **Türkisch (`Türkçe`)** in der gesamten In-Game-UI (alle 760 Zeichenketten), im Installer (`launcher_i18n.py`) sowie in [`README.tr.md`](README.tr.md) hinzugefügt (portiert & erweitert aus Community-PR #19 von `bugycugy`), zuzüglich einer 13-sprachigen Dropdown-Auswahl im Installer mit automatischer Erkennung der Betriebssystemsprache.
 - **Next-Gen-Kontakt-IK, bidirektional elastischer Penis-Griff & Weichgewebe-Anpassung:** Universelles morph-bewusstes Körper-SDF, zeitlich stabilisierte Hand-Kontakt-IK, bidirektional elastische Penis-Griff-Physik, Weichgewebe-Kontaktanpassung, Schaft-IK & Dekolleté-Mulden-Boobjob-Solver, Kniepol-Freiraum, automatische Kern-Abstandstrennung sowie Bereinigung extremer axialer Halsverdrehungen bei retargeteten Skyrim-/OStim-Clips hinzugefügt.
-- **Upgrades für Physiologie, Flüssigkeiten & Hygiene (Kontakt-AO, Dusche/Waschbecken, hellere Strahlen & PengVIn-Fallback):** D3D12-Contact-Ambient-Occlusion-Pass, verfeinerte OCum-/OSweat-Shader, Korrektur des oralen Lippen-Ausschnitts, hellere/weißere ballistische OCum-Strahlen in dunklen Innenräumen, Waschen in Innenräumen an Dusche & Waschbecken („Frisch machen“ — entfernt OCum, Schweiß & Erröten) sowie nativer Nicht-D3D12-Fallback unter Linux/PengVIn für OCum/OSweat mittels PTFX + `SET_PED_SWEAT` (`renderer=d3d12|ptfx-fallback`) hinzugefügt.
+- **Upgrades für Physiologie, Flüssigkeiten & Hygiene (Kontakt-AO, Dusche/Waschbecken, hellere Strahlen & PTFX-Fallback):** D3D12-Contact-Ambient-Occlusion-Pass, verfeinerte OCum-/OSweat-Shader, Korrektur des oralen Lippen-Ausschnitts, hellere/weißere ballistische OCum-Strahlen in dunklen Innenräumen, Waschen in Innenräumen an Dusche & Waschbecken („Frisch machen“ — entfernt OCum, Schweiß & Erröten) sowie Nicht-D3D12-Fallback für OCum/OSweat mittels PTFX + `SET_PED_SWEAT` (`renderer=d3d12|ptfx-fallback`) hinzugefügt.
 - **AutoLight mit 60 FPS pro Frame:** AutoLight rendert nun über den Per-Frame-Kamera-Hook mit zeitlicher Glättung bei vollen 60 FPS.
-- **Gamepad-Überarbeitung (DualSense/DS4 HID, GameInput-Unterdrückung, Schnell-Ausrichten & PengVIn-Pad-Fix):** Native `winmm`-HID-Unterstützung für DualSense / DualShock 4, optionale GameInput-Menüunterdrückung (`gamepadBlockGameInMenu`), `gamepadMenuChord=OFF`, verfeinertes Schnell-Ausrichten (`Toggle LB+R3` Auslösen beim Loslassen ohne Hängenbleiben; `Hold LB` = `LB+RB+LT/RT`) sowie Behebung der Xbox-Controller-Sperre unter Linux/PengVIn hinzugefügt.
+- **Gamepad-Überarbeitung (DualSense/DS4 HID, GameInput-Unterdrückung & Schnell-Ausrichten):** Native `winmm`-HID-Unterstützung für DualSense / DualShock 4, optionale GameInput-Menüunterdrückung (`gamepadBlockGameInMenu`), `gamepadMenuChord=OFF` sowie verfeinertes Schnell-Ausrichten (`Toggle LB+R3` Auslösen beim Loslassen ohne Hängenbleiben; `Hold LB` = `LB+RB+LT/RT`) hinzugefügt.
 - **Dauerhafte Morphs, Garderobe-/Modmee-Kompatibilität & Auszieh-/Konfigurationsfixes:** Überschreibungen von Körpermorphs bleiben nun pro `modelKey` in `saved_characters.ini` erhalten, Tragezustände von Nicht-Basiskleidungsstücken bleiben beim Aus- und Wiederanziehen bewahrt, durchsichtige Anzugsjacken und das bedingungslose Entfernen männlicher Anatomie beim Wiederanziehen wurden behoben, gespeicherte Kleidungskategorien für Modmee-/Custom-Kleidung dedupliziert und das Parsing von `OStimGTA.ini` gehärtet (Inline-Kommentare mit `;`/`#`, `[Undressing]`-Vorrang, `.vise-hot`-Pfad, `Config:`-Startprotokoll).
-- **Virt-A-Mate-(`.var`)-Importer, VISE-Auto-Overlay & PengVIn Mod Browser (PR #16):** Kompakte Hex-Dekodierung für AcidBubbles Timeline `SerializeMode=2`, automatische Geschlechtserkennung für VaM-Akteure, Beibehaltung von Hüftstößen / speicherbaren Posen / Cross-Atom-Parents / mehrschichtigen `.vap`-Clips, automatisches Setzen von `enable_overlay = true` in `vise.ini` bei VISE-`plugins/`-Installationen, zwischengespeicherte lokale Paket-Entpackungen sowie PengVIn-Mod-Browser-Release-Paketierung hinzugefügt.
+- **Virt-A-Mate-(`.var`)-Importer & VISE-Auto-Overlay:** Kompakte Hex-Dekodierung für AcidBubbles Timeline `SerializeMode=2`, automatische Geschlechtserkennung für VaM-Akteure, Beibehaltung von Hüftstößen / speicherbaren Posen / Cross-Atom-Parents / mehrschichtigen `.vap`-Clips, automatisches Setzen von `enable_overlay = true` in `vise.ini` bei VISE-`plugins/`-Installationen sowie zwischengespeicherte lokale Paket-Entpackungen hinzugefügt.
 - **Hinweis:** `OStimGTA_Installer.exe` ist gegenüber v5.7.0 unverändert (derselbe WDSI-freigegebene native Stub, `SHA-256: 7E3B4E10E6F166A946B612CFBE3CC42DD68B36032CB1E77A4D454C2F5D88BF79`).
 
 ---
@@ -168,7 +167,7 @@ Menünavigation: Pfeiltasten, `Enter` — bestätigen, `Backspace` / `Esc` — z
 
 OStimGTA enthält eine reine Header-Bibliothek mit versionierter **C-ABI (`sdk/ostim_external_api.h`)**, konzipiert als offener Integrationsstandard für GTA-VI-Mods von Drittanbietern (**VISF**, **Intimacy**, **Adult Enterprise**, Romantik-/Kriminalitäts-/Wirtschafts-Plugins sowie Begleit-Bridges):
 
-- Keine Abhängigkeit zur Linkzeit (`GetProcAddress(GetModuleHandleW(L"OStimGTA.asi"), "OStimGTA_GetExternalApi")` unter Windows / `dlsym` unter Linux PengVIn).
+- Keine Abhängigkeit zur Linkzeit (`GetProcAddress(GetModuleHandleW(L"OStimGTA.asi"), "OStimGTA_GetExternalApi")`).
 - Funktionsaushandlung zur Laufzeit (`GetCapabilities()`), Abfragen des Szenenkatalogs und des Live-Zustands, asynchrone Ereignis-Abonnements (`scene.*`, `actor.*`, `environment.*`) sowie explizite **Überschreibungen für Möbel- & Positionsanker** (`OSTIM_CAP_SCENE_ANCHOR` — Weltkoordinaten, Ausrichtung, Oberflächenhöhe, optionales Entity-Handle und Überschreibung der Auto-Erkennung, die über Übergänge hinweg erhalten bleibt).
 - Vollständige Spezifikation & C++-Bridge-Beispiele: [**`docs/EXTERNAL_API.md`**](docs/EXTERNAL_API.md).
 
