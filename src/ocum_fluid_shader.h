@@ -2162,24 +2162,32 @@ float evalFaceKeepoutAndFlush(float3 worldPos, Prim pk, out float outFlush) {
     float3 headRight = normalize(pk.extra.xyz + float3(1e-5, 0.0, 0.0));
     float3 headUp    = normalize(pk.extra2.xyz + float3(0.0, 0.0, 1e-5));
     float  fwdDist   = (pk.extra.w > 0.02) ? pk.extra.w : 0.072;
-    float3 faceC     = pk.posRadius.xyz + headUp * 0.030 + headFwd * fwdDist;
-    float3 rel       = worldPos - faceC;
-    float  lx        = dot(rel, headRight);
-    float  ly        = dot(rel, headUp);
-    float  lz        = dot(rel, headFwd);
-    // Only apply facial feature keepout on front face hemisphere (back of neck/head unaffected)
-    float  frontMask = smoothstep(-0.025, 0.035, lz);
-    float2 eRel = float2(abs(lx) - 0.0315, ly - 0.0235) / float2(0.025, 0.0165);
+    float3 headCenter = pk.posRadius.xyz + headUp * 0.030;
+    // SKEL_Head sits near the base of the skull (~3.2cm below eye/nose midpoint), so offset faceC
+    // up by +0.032m so eyes (+0.024m), malar cheeks (-0.007m), and lips (-0.041m) align 1:1.
+    float3 faceC      = headCenter + headUp * 0.032 + headFwd * fwdDist;
+    float3 rel        = worldPos - faceC;
+    float  lx         = dot(rel, headRight);
+    float  ly         = dot(rel, headUp);
+    // Measure front face hemisphere from skull pivot (not lip tip!) so curved cheeks & zygomatic bones
+    // receive full frontMask=1.0 while ears, neck, and back of head stay cleanly 0.0.
+    float  headFwdZ   = dot(worldPos - headCenter, headFwd);
+    float  frontMask  = smoothstep(0.012, 0.044, headFwdZ);
+    float2 eRel = float2(abs(lx) - 0.0315, ly - 0.0235) / float2(0.024, 0.0155);
     float  eyeKeep  = smoothstep(0.84, 1.32, length(eRel));
     float2 bRel = float2(abs(lx) - 0.031, ly - 0.0405) / float2(0.026, 0.010);
     float  browKeep = lerp(0.22, 1.0, smoothstep(0.76, 1.28, length(bRel)));
-    float2 lipRel = float2(lx / 0.033, (ly + 0.0415) / 0.0175);
-    float  lipKeep  = smoothstep(0.78, 1.26, length(lipRel));
+    float2 lipRel = float2(lx / 0.038, (ly + 0.0415) / 0.022);
+    float  lipKeep  = smoothstep(0.80, 1.30, length(lipRel));
     float  keep     = lerp(1.0, eyeKeep * browKeep * lipKeep, frontMask);
 
-    float cheekFl = smoothstep(0.070, 0.022, length(float2(abs(lx) - 0.036, (ly + 0.006) * 1.18)));
-    float noseFl  = smoothstep(0.026, 0.006, abs(lx)) * smoothstep(-0.026, 0.010, ly) * smoothstep(0.032, 0.010, ly) * 0.72;
-    outFlush = saturate(max(cheekFl, noseFl)) * frontMask * keep;
+    // Soft feathered malar cheek apples + gentle nose bridge; lowerFaceFade keeps upper lip/philtrum 100% clean.
+    float cheekD        = length(float2((abs(lx) - 0.038) / 0.045, (ly + 0.006) / 0.028));
+    float cheekFl       = smoothstep(1.18, 0.15, cheekD);
+    cheekFl            *= cheekFl;
+    float noseFl        = smoothstep(0.024, 0.004, abs(lx)) * smoothstep(-0.016, 0.004, ly) * smoothstep(0.026, 0.006, ly) * 0.55;
+    float lowerFaceFade = smoothstep(-0.034, -0.014, ly);
+    outFlush = saturate(max(cheekFl, noseFl)) * lowerFaceFade * frontMask * keep;
     return keep;
 }
 
@@ -2448,7 +2456,7 @@ float evalSweatBodySdf(float3 worldPos, uint swCnt,
     outDewMask = saturate(dewAcc * invW);
     outAxisT   = bestT;
     outAxisB   = bestB;
-    outBlush   = saturate((blushAcc * invW) * envAll);
+    outBlush   = (faceW > 1e-4) ? clamp((blushAcc / faceW) * envAll, 0.0, 1.5) : 0.0;
     return saturate((wetAcc * invW) * envAll * faceFac);
 }
 )HLSL";
@@ -2723,7 +2731,7 @@ float4 PSSweatMain(VSOut i) : SV_TARGET {
 
     float sweatEdgeGuard = 1.0 - smoothstep(0.28, 0.80, hairRidge);
     float wetMask   = saturate(smoothstep(0.04, 0.68, bodyWet) * skinMask * sweatEdgeGuard * mouthFade);
-    float blushMask = saturate(blushField * skinMask * sweatEdgeGuard * mouthFade);
+    float blushMask = clamp(blushField * skinMask * sweatEdgeGuard * mouthFade, 0.0, 1.5);
     if (wetMask <= 0.010 && blushMask <= 0.010) discard;
 
     float gainEff   = (gSweatInfo.z > 0.001) ? clamp(gSweatInfo.z, 0.0, 3.0) : 1.0;
@@ -2903,8 +2911,15 @@ static constexpr const char* kFluidHlslSweatPart3 = R"HLSL(
     // Restored warm rosy mottled vasodilation flush (active in BOTH Classic and Glossy styles!)
     float3 flushTint  = lerp(float3(1.0, 1.0, 1.0), float3(1.18, 0.88, 0.83), flushAmt * 0.65 * envVis);
     // Dedicated D3D12 OBlush cheek + nose-bridge warmth (works even when OSweat is disabled!)
-    float  cheekBlush = saturate(blushMask * (0.84 + 0.16 * flushMottle));
-    float3 blushTint  = lerp(float3(1.0, 1.0, 1.0), float3(1.24, 0.72, 0.70), cheekBlush * 0.78 * lerp(0.55, 1.0, envVis));
+    // Oxyhemoglobin absorbs primarily GREEN (542/577nm Q-bands) and less BLUE (producing true
+    // translucent rosy-pink rather than orange-terracotta) while gently scattering warm RED (>620nm).
+    float  cheekBlush = clamp(blushMask * (0.88 + 0.12 * flushMottle), 0.0, 1.4);
+    float  blushStr   = cheekBlush * lerp(0.82, 1.0, envVis);
+    float3 blushTint  = float3(
+        1.0 + 0.19 * saturate(blushStr * 0.80),
+        exp(-0.40 * blushStr),
+        exp(-0.28 * blushStr)
+    );
     float  darkMix    = isGlossy
                       ? saturate(wetMask * envVis * (0.18 * gainSub + 0.56 * gainHi) * lerp(1.0, 0.88, armW))
                       : saturate(wetMask * envVis * (0.03 * gainSub + 0.10 * gainHi) * lerp(1.0, 0.88, armW));

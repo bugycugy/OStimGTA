@@ -2748,8 +2748,20 @@ static bool startSceneWithPeds(std::vector<Ped> peds,
             g_cineCamActive.store(true, std::memory_order_relaxed);
             const auto& actors = g_thread.actors();
             if (!actors.empty()) {
-                g_skelMgr.setPovHideHeadPed(actors[0].ped);
-                hair_fix::setPovHideHairSkelObj(g_skelMgr.getActorSkelObj(actors[0].ped));
+                bool hideHead = true;
+                Vector3 eyePos{}, eyeFwd{}, eyeUp{};
+                if (g_skelMgr.getActorFacePoseWorld(actors[0].ped, eyePos, eyeFwd, eyeUp)) {
+                    const Vector3 rcam = nat::getFinalRenderedCamCoord();
+                    const float dx = rcam.x - eyePos.x, dy = rcam.y - eyePos.y, dz = rcam.z - eyePos.z;
+                    if (dx * dx + dy * dy + dz * dz > 0.24f * 0.24f) hideHead = false;
+                }
+                if (hideHead) {
+                    g_skelMgr.setPovHideHeadPed(actors[0].ped);
+                    hair_fix::setPovHideHairSkelObj(g_skelMgr.getActorSkelObj(actors[0].ped));
+                } else {
+                    g_skelMgr.clearPovHideHead();
+                    hair_fix::setPovHideHairSkelObj(0);
+                }
             }
         }
     }
@@ -8152,11 +8164,31 @@ static void scriptMainImpl() {
                 if (g_cineCam.isActive() && g_cineCam.mode() == CineMode::FirstPersonPOV &&
                     g_cineCam.povActorIdx() >= 0 && g_cineCam.povActorIdx() < static_cast<int>(actors.size())) {
                     const Ped povPed = actors[static_cast<size_t>(g_cineCam.povActorIdx())].ped;
-                    g_skelMgr.setPovHideHeadPed(povPed);
-                    hair_fix::setPovHideHairSkelObj(g_skelMgr.getActorSkelObj(povPed));
+                    // Only hide the POV actor's head & strand-hair while the actual rendered camera is
+                    // close to that actor's head (<0.45 m). If any external camera (PhotoMode, external
+                    // FreeCam, vodka_cam_frame, Rockstar cam) takes over from afar, restore the head so
+                    // the actor is never rendered headless in third-person views.
+                    bool hideHead = true;
+                    Vector3 eyePos{}, eyeFwd{}, eyeUp{};
+                    if (g_skelMgr.getActorFacePoseWorld(povPed, eyePos, eyeFwd, eyeUp)) {
+                        const Vector3 rcam = nat::getFinalRenderedCamCoord();
+                        const float dx = rcam.x - eyePos.x;
+                        const float dy = rcam.y - eyePos.y;
+                        const float dz = rcam.z - eyePos.z;
+                        if (dx * dx + dy * dy + dz * dz > 0.24f * 0.24f) {
+                            hideHead = false;
+                        }
+                    }
+                    if (hideHead) {
+                        g_skelMgr.setPovHideHeadPed(povPed);
+                        hair_fix::setPovHideHairSkelObj(g_skelMgr.getActorSkelObj(povPed));
+                    } else {
+                        g_skelMgr.clearPovHideHead();
+                        hair_fix::setPovHideHairSkelObj(0);
+                    }
                 } else {
                     g_skelMgr.clearPovHideHead();
-    hair_fix::setPovHideHairSkelObj(0);
+                    hair_fix::setPovHideHairSkelObj(0);
                 }
                 if (camHookActive && g_cineCam.isActive()) {
                     int8_t skelSlots[8] = {-1, -1, -1, -1, -1, -1, -1, -1};

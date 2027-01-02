@@ -2146,13 +2146,20 @@ public:
                         rec.sb.lastAppliedSweat = 0.0f;
                     }
                 }
-                if (rec.sb.blush01 > 0.02f) {
-                    if (std::fabs(rec.sb.blush01 - rec.sb.lastAppliedBlush) > 0.025f || !rec.sb.appliedBlush) {
-                        sbTask.setBlushColor    = !rec.sb.appliedBlush;
-                        sbTask.setBlush         = true;
-                        sbTask.blushAlpha       = std::clamp(rec.sb.blush01 * 0.72f, 0.0f, 0.85f);
-                        rec.sb.appliedBlush     = true;
-                        rec.sb.lastAppliedBlush = rec.sb.blush01;
+                if (!use3DGpu) {
+                    // Non-D3D12 fallback (PengVIn / Vulkan): drive native head overlay blush
+                    if (rec.sb.blush01 > 0.02f) {
+                        if (std::fabs(rec.sb.blush01 - rec.sb.lastAppliedBlush) > 0.025f || !rec.sb.appliedBlush) {
+                            sbTask.setBlushColor    = !rec.sb.appliedBlush;
+                            sbTask.setBlush         = true;
+                            sbTask.blushAlpha       = std::clamp(rec.sb.blush01 * 0.72f, 0.0f, 0.85f);
+                            rec.sb.appliedBlush     = true;
+                            rec.sb.lastAppliedBlush = rec.sb.blush01;
+                        }
+                    } else if (rec.sb.appliedBlush) {
+                        sbTask.clearBlush       = true;
+                        rec.sb.appliedBlush     = false;
+                        rec.sb.lastAppliedBlush = 0.0f;
                     }
                 } else if (rec.sb.appliedBlush) {
                     sbTask.clearBlush       = true;

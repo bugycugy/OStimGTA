@@ -832,6 +832,7 @@ enum class Str : uint16_t {
     SceneTabScene,
     SceneTabActors,
     SceneTabCamera,
+    SceneTabSettings,
     SceneWardrobe,
     SceneFluids,
     ScenePhotoDof,
@@ -4778,6 +4779,8 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
     {"Actors", "Acteurs", "Akteure", "Attori", "Actores", "Atores", "Aktorzy", "Актёры", "배우", "アクター", "角色", "角色", "Oyuncular"},
     /* SceneTabCamera */
     {"Camera", "Caméra", "Kamera", "Camera", "Cámara", "Câmera", "Kamera", "Камера", "카메라", "カメラ", "镜头", "鏡頭", "Kamera"},
+    /* SceneTabSettings */
+    {"Settings", "Options", "Optionen", "Opzioni", "Ajustes", "Opções", "Opcje", "Настройки", "설정", "設定", "设置", "設定", "Ayarlar"},
     /* SceneWardrobe */
     {"Wardrobe (Slots & Presets)", "Garde-robe (Slots/Presets)", "Garderobe (Slots/Presets)", "Guardaroba (Slot/Preset)", "Armario (Ranuras/Presets)", "Guarda-roupa (Slots/Pred.)", "Garderoba (Sloty/Presety)", "Гардероб (слоты и пресеты)", "의상실 (슬롯 및 프리셋)", "衣装 (部位・プリセット)", "衣橱 (部位与预设)", "衣櫥 (部位與預設)", "Gardırop (Yuvalar ve Ön Ayarlar)"},
     /* SceneFluids */

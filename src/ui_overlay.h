@@ -1321,8 +1321,17 @@ public:
                 rebindCapture_  = -1;
                 settingsCat_    = -1;
                 settingsSubTab_ = 0;
-                cursor_         = settingsDirCursor_;
-                scroll_         = settingsDirScroll_;
+                if (settingsFromSceneTab_ && view_.sceneActive) {
+                    settingsFromSceneTab_ = false;
+                    setPanelLocked(UiPanel::SCENE_MENU);
+                    sceneMenuTab_ = 3;
+                    cursor_       = settingsDirCursor_;
+                    scroll_       = settingsDirScroll_;
+                } else {
+                    settingsFromSceneTab_ = false;
+                    cursor_               = settingsDirCursor_;
+                    scroll_               = settingsDirScroll_;
+                }
             } else if (panel_ == UiPanel::SEARCH_MENU && searchQueueTarget_ != kSeqEditNone) {
                 const int retTarget = searchQueueTarget_;
                 setPanelLocked(UiPanel::SEQUENCES_MENU);
@@ -1825,7 +1834,7 @@ public:
                 drawStartMenu(st, cursor, castPresetIdx);
                 break;
             case UiPanel::SCENE_MENU:
-                drawSceneMenu(st, cursor, scroll, sceneTab, sceneCompact);
+                drawSceneMenu(st, cursor, scroll, sceneTab, sceneCompact, settingsResetConfirmMs, nowMs);
                 break;
             case UiPanel::ALIGN_MENU:
                 drawAlignMenu(st, cursor, alignActor, alignStep);
@@ -2205,28 +2214,131 @@ private:
         return n;
     }
 
-    static std::string truncateUtf8(const std::string& s, size_t maxCodepoints) {
-        if (s.empty() || maxCodepoints == 0) return {};
-        size_t cp = 0;
-        size_t i  = 0;
-        size_t cutByte = 0;
-        const size_t ellipsisAt = (maxCodepoints > 3) ? (maxCodepoints - 3) : maxCodepoints;
-        while (i < s.size()) {
-            const unsigned char c = static_cast<unsigned char>(s[i]);
-            size_t adv = 1;
-            if ((c & 0x80u) == 0u)         adv = 1;
-            else if ((c & 0xE0u) == 0xC0u) adv = 2;
-            else if ((c & 0xF0u) == 0xE0u) adv = 3;
-            else if ((c & 0xF8u) == 0xF0u) adv = 4;
-            if (i + adv > s.size()) adv = s.size() - i;
-            if (cp == ellipsisAt) cutByte = i;
-            ++cp;
-            i += adv;
-            if (cp > maxCodepoints) {
-                return s.substr(0, cutByte) + "...";
+    // Decodes one UTF-8 codepoint starting at s[i], returns byte length (1..4) and writes cp.
+    static size_t decodeUtf8Cp(const std::string& s, size_t i, uint32_t& outCp) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        size_t adv = 1;
+        uint32_t cp = c;
+        if ((c & 0x80u) == 0u) {
+            adv = 1;
+            cp = c;
+        } else if ((c & 0xE0u) == 0xC0u && i + 1 < s.size()) {
+            adv = 2;
+            cp = ((c & 0x1Fu) << 6) | (static_cast<unsigned char>(s[i + 1]) & 0x3Fu);
+        } else if ((c & 0xF0u) == 0xE0u && i + 2 < s.size()) {
+            adv = 3;
+            cp = ((c & 0x0Fu) << 12) |
+                 ((static_cast<unsigned char>(s[i + 1]) & 0x3Fu) << 6) |
+                 (static_cast<unsigned char>(s[i + 2]) & 0x3Fu);
+        } else if ((c & 0xF8u) == 0xF0u && i + 3 < s.size()) {
+            adv = 4;
+            cp = ((c & 0x07u) << 18) |
+                 ((static_cast<unsigned char>(s[i + 1]) & 0x3Fu) << 12) |
+                 ((static_cast<unsigned char>(s[i + 2]) & 0x3Fu) << 6) |
+                 (static_cast<unsigned char>(s[i + 3]) & 0x3Fu);
+        }
+        if (i + adv > s.size()) adv = s.size() - i;
+        outCp = cp;
+        return adv;
+    }
+
+    static bool isWideGlyph(uint32_t cp) {
+        return (cp >= 0x2E80u && cp <= 0x9FFFu) ||
+               (cp >= 0xAC00u && cp <= 0xD7AFu) ||
+               (cp >= 0xF900u && cp <= 0xFAFFu) ||
+               (cp >= 0xFF01u && cp <= 0xFF60u);
+    }
+
+    static size_t utf8DisplayCols(const char* s) {
+        if (!s || !s[0]) return 0;
+        const std::string str(s);
+        size_t cols = 0;
+        for (size_t i = 0; i < str.size(); ) {
+            uint32_t cp = 0;
+            i += decodeUtf8Cp(str, i, cp);
+            cols += isWideGlyph(cp) ? 2u : 1u;
+        }
+        return cols;
+    }
+
+    // Word-wraps UTF-8 text into lines of at most `maxCols` visual columns.
+    // NEVER truncates or appends "..." — every character of the input is preserved across lines.
+    static std::vector<std::string> wrapUtf8Lines(const std::string& s, size_t maxCols) {
+        std::vector<std::string> out;
+        if (s.empty()) return out;
+        const size_t limit = std::max<size_t>(maxCols, 4u);
+
+        size_t pos = 0;
+        while (pos < s.size()) {
+            // Honor explicit newlines
+            size_t nl = s.find('\n', pos);
+            const size_t segEnd = (nl == std::string::npos) ? s.size() : nl;
+            size_t lineStart = pos;
+            while (lineStart < segEnd) {
+                // Skip leading spaces on wrapped continuation lines (not explicit empty lines)
+                if (lineStart > pos) {
+                    while (lineStart < segEnd && s[lineStart] == ' ') ++lineStart;
+                    if (lineStart >= segEnd) break;
+                }
+                size_t i = lineStart;
+                size_t cols = 0;
+                size_t lastBreakByte = 0;      // exclusive byte end of clean word break
+                size_t lastBreakNext = 0;      // byte start of next line after break
+                bool   overflowed = false;
+
+                while (i < segEnd) {
+                    uint32_t cp = 0;
+                    const size_t adv = decodeUtf8Cp(s, i, cp);
+                    const size_t w = isWideGlyph(cp) ? 2u : 1u;
+                    if (cols + w > limit && i > lineStart) {
+                        overflowed = true;
+                        break;
+                    }
+                    cols += w;
+                    i += adv;
+                    if (cp == ' ' || cp == '\t') {
+                        lastBreakByte = i - adv;
+                        lastBreakNext = i;
+                    } else if (cp == '-' || cp == '/' || cp == '_' || isWideGlyph(cp)) {
+                        lastBreakByte = i;
+                        lastBreakNext = i;
+                    }
+                }
+
+                if (!overflowed) {
+                    size_t e = segEnd;
+                    while (e > lineStart && s[e - 1] == ' ') --e;
+                    out.push_back(s.substr(lineStart, e - lineStart));
+                    lineStart = segEnd;
+                } else if (lastBreakByte > lineStart) {
+                    size_t e = lastBreakByte;
+                    while (e > lineStart && s[e - 1] == ' ') --e;
+                    out.push_back(s.substr(lineStart, e - lineStart));
+                    lineStart = lastBreakNext;
+                } else {
+                    // Single unbroken token wider than `limit`: hard-break at codepoint boundary
+                    out.push_back(s.substr(lineStart, i - lineStart));
+                    lineStart = i;
+                }
+            }
+            if (nl == std::string::npos) break;
+            if (segEnd == pos) out.emplace_back();
+            pos = nl + 1;
+        }
+        return out;
+    }
+
+    static std::vector<std::string> wrapUtf8Lines(const char* s, size_t maxCols) {
+        return (s && s[0] != '\0') ? wrapUtf8Lines(std::string(s), maxCols) : std::vector<std::string>{};
+    }
+
+    static void drawWrappedLines(const std::vector<std::string>& lines, float x, float y,
+                                 float fontSize, float lineStep, uint32_t color, int align = 0) {
+        for (size_t i = 0; i < lines.size(); ++i) {
+            if (!lines[i].empty()) {
+                drawText(lines[i].c_str(), x, y + static_cast<float>(i) * lineStep, fontSize, color, align);
             }
         }
-        return s;
     }
 
     // Returns the game window's actual client aspect ratio (so icons & logo stay 1:1 square
@@ -2691,8 +2803,9 @@ private:
             p = UiPanel::APPEARANCE_MENU;
             appTab_ = 1;
         } else if (p == UiPanel::SETTINGS_MENU && panel_ != UiPanel::SETTINGS_MENU) {
-            settingsCat_    = -1;
-            settingsSubTab_ = 0;
+            settingsCat_          = -1;
+            settingsSubTab_       = 0;
+            settingsFromSceneTab_ = false;
         } else if (p == UiPanel::APPEARANCE_MENU && panel_ != UiPanel::APPEARANCE_MENU) {
             appTab_ = 0;
         }
@@ -2857,10 +2970,11 @@ private:
         pushCommand(std::move(cmd));
     }
 
-    // ---- SCENE_MENU 3-Tab Layout Helpers ----
-    // Tab 0 (Scene): [navItems...] + [Speed if speedCount>1, Catalog, Sequences, AutoMode, Furniture, EndScene]
-    // Tab 1 (Actors): SwapRoles, UndressToggle, Wardrobe, CleanActors, Fluids, Appearance, Characters
-    // Tab 2 (Camera): FreeCam, Cinematic/POV, Align, PhotoMode/DoF, StudioLighting, Settings
+    // ---- SCENE_MENU 4-Tab Layout Helpers ----
+    // Tab 0 (Scene):    [navItems...] + [Speed if speedCount>1, PlaybackMult, Catalog, Favorite, Sequences, AutoMode, Furniture, EndScene]
+    // Tab 1 (Actors):   Characters (Scene Actors), SwapRoles, UndressToggle, Wardrobe, CleanActors, Fluids, Appearance
+    // Tab 2 (Camera):   FreeCam, Cinematic/POV, Align, PhotoMode/DoF, StudioLighting
+    // Tab 3 (Settings): Direct 9-Category Settings & Controls directory + Reset All Defaults
     enum class SceneActionKind : uint8_t {
         Speed = 0,
         PlaybackMult,
@@ -2870,19 +2984,18 @@ private:
         AutoMode,
         Furniture,
         EndScene,
+        Actors,
         SwapRoles,
         UndressToggle,
         Wardrobe,
         CleanActors,
         Fluids,
         Appearance,
-        Actors,
         FreeCam,
         CinematicCam,
         Align,
         PhotoMode,
         StudioLight,
-        Settings,
     };
 
     static int buildSceneTabActions(const UiViewState& st, int tab, SceneActionKind out[10]) {
@@ -2897,20 +3010,19 @@ private:
             out[n++] = SceneActionKind::Furniture;
             out[n++] = SceneActionKind::EndScene;
         } else if (tab == 1) {
+            out[n++] = SceneActionKind::Actors;
             out[n++] = SceneActionKind::SwapRoles;
             out[n++] = SceneActionKind::UndressToggle;
             out[n++] = SceneActionKind::Wardrobe;
             out[n++] = SceneActionKind::CleanActors;
             out[n++] = SceneActionKind::Fluids;
             out[n++] = SceneActionKind::Appearance;
-            out[n++] = SceneActionKind::Actors;
-        } else {
+        } else if (tab == 2) {
             out[n++] = SceneActionKind::FreeCam;
             out[n++] = SceneActionKind::CinematicCam;
             out[n++] = SceneActionKind::Align;
             out[n++] = SceneActionKind::PhotoMode;
             out[n++] = SceneActionKind::StudioLight;
-            out[n++] = SceneActionKind::Settings;
         }
         return n;
     }
@@ -2918,6 +3030,7 @@ private:
     static int sceneMenuRowCount(const UiViewState& st, int tab, bool compactMode) {
         const int navCount = static_cast<int>(st.navItems.size());
         if (compactMode && navCount > 0) return navCount;
+        if (tab == 3) return static_cast<int>(SettingsCat::COUNT) + 1;
         SceneActionKind acts[10];
         const int actCount = buildSceneTabActions(st, tab, acts);
         return (tab == 0) ? (navCount + actCount) : actCount;
@@ -2926,14 +3039,56 @@ private:
     void handleSceneMenuInputLocked(bool up, bool down, bool left, bool right, bool select,
                                     bool tabPrev, bool tabNext, bool shiftDown) {
         if (tabPrev || tabNext) {
-            sceneMenuTab_ = (sceneMenuTab_ + (tabNext ? 1 : 2)) % 3;
-            cursor_ = 0;
-            scroll_ = 0;
+            sceneMenuTab_           = (sceneMenuTab_ + (tabNext ? 1 : 3)) % 4;
+            settingsResetConfirmMs_ = 0;
+            cursor_                 = 0;
+            scroll_                 = 0;
             return;
         }
 
         const int  navCount      = static_cast<int>(view_.navItems.size());
         const bool compactActive = sceneMenuCompact_ && navCount > 0;
+
+        // Tab 3 (Settings): direct 9-category Settings & Controls directory + Reset All Defaults
+        if (!compactActive && sceneMenuTab_ == 3) {
+            constexpr int kCatCount = static_cast<int>(SettingsCat::COUNT);
+            const int totalRows     = kCatCount + 1;
+            if (up || down) {
+                const int secs[2] = {0, kCatCount};
+                stepCursorSection(cursor_, scroll_, totalRows, up, down, shiftDown, secs, 2);
+                settingsResetConfirmMs_ = 0;
+                return;
+            }
+            if (cursor_ >= 0 && cursor_ < kCatCount) {
+                if (select || right) {
+                    const int chosenCat     = cursor_;
+                    settingsDirCursor_      = cursor_;
+                    settingsDirScroll_      = scroll_;
+                    settingsResetConfirmMs_ = 0;
+                    setPanelLocked(UiPanel::SETTINGS_MENU);
+                    settingsFromSceneTab_   = true;
+                    settingsCat_            = chosenCat;
+                    settingsSubTab_         = 0;
+                    rebindCapture_          = -1;
+                    cursor_                 = 0;
+                    scroll_                 = 0;
+                }
+                return;
+            }
+            if (cursor_ == kCatCount && select) {
+                const ULONGLONG now = GetTickCount64();
+                if (isConfirmActive(settingsResetConfirmMs_, now)) {
+                    settingsResetConfirmMs_ = 0;
+                    view_.settings.resetGameplayDefaults();
+                    i18n::applyConfigLanguage(view_.settings.language);
+                    pushSaveConfigLocked();
+                } else {
+                    settingsResetConfirmMs_ = now;
+                }
+            }
+            return;
+        }
+
         SceneActionKind acts[10];
         const int actCount = buildSceneTabActions(view_, sceneMenuTab_, acts);
         const int navRows  = (sceneMenuTab_ == 0) ? navCount : 0;
@@ -3067,9 +3222,6 @@ private:
             case SceneActionKind::StudioLight:
                 photoStudioTab_ = 1;
                 setPanelLocked(UiPanel::PHOTO_STUDIO_MENU);
-                break;
-            case SceneActionKind::Settings:
-                setPanelLocked(UiPanel::SETTINGS_MENU);
                 break;
             default:
                 break;
@@ -5408,20 +5560,23 @@ private:
         const float w = panelWidth(compactHud ? 0.195f : 0.290f);
         const float x = 1.0f - w - panelWidth(0.014f);
         const float y = 0.028f;
-        const float headerH    = 0.052f;
+        const float padX       = panelWidth(0.008f);
+        const size_t titleMaxChars = maxCharsForWidth(w - padX * 2.0f, 0.0142f, 12);
+        const auto titleLines  = wrapUtf8Lines(st.sceneTitle.empty() ? st.sceneId : st.sceneTitle, titleMaxChars);
+        const size_t titleLineCount = std::max<size_t>(1u, titleLines.size());
+        const float titleStep  = 0.0185f;
+        const float metaYOff   = 0.0085f + static_cast<float>(titleLineCount) * titleStep;
+        const float headerH    = metaYOff + 0.025f;
         const float rowH       = compact ? 0.028f : 0.034f;
         const float clipStripH = showClipStrip ? 0.033f : 0.0f;
         const float padB       = 0.008f;
         const float h          = headerH + static_cast<float>(std::max(1, nActors)) * rowH + clipStripH + padB;
-        const float padX       = panelWidth(0.008f);
 
         drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
         drawRect(x, y, w, 0.0032f, col::kAccentPink);
 
-        // Scene title + speed badge
-        const size_t titleMaxChars = maxCharsForWidth(w - padX * 2.0f, 0.0142f, 12);
-        const std::string title = truncateUtf8(st.sceneTitle.empty() ? st.sceneId : st.sceneTitle, titleMaxChars);
-        drawText(title.c_str(), x + padX, y + 0.007f, 0.0142f, col::kTextPrimary, 0);
+        // Scene title (multi-line wrap, zero ellipsis)
+        drawWrappedLines(titleLines, x + padX, y + 0.007f, 0.0142f, titleStep, col::kTextPrimary, 0);
 
         char metaBuf[128];
         if (st.speedCount > 1) {
@@ -5430,19 +5585,19 @@ private:
         } else {
             std::snprintf(metaBuf, sizeof(metaBuf), "%dP", std::max(1, st.actorCount));
         }
-        drawText(metaBuf, x + padX, y + 0.027f, 0.0118f, col::kTextSecondary, 0);
+        drawText(metaBuf, x + padX, y + metaYOff, 0.0118f, col::kTextSecondary, 0);
 
         // Guard right-aligned badges so they never collide with left meta text
         const float metaRightX = x + padX +
-                                 static_cast<float>(utf8Codepoints(metaBuf)) * iconWidthForHeight(0.0118f) * 0.62f +
+                                 static_cast<float>(utf8DisplayCols(metaBuf)) * iconWidthForHeight(0.0118f) * 0.62f +
                                  panelWidth(0.006f);
         float badgeX = x + w - panelWidth(0.007f);
         const float badgeGap = panelWidth(0.004f);
         auto tryBadge = [&](float bw, uint32_t bg, const char* txt, float txtSz, uint32_t tc) {
             if (badgeX - bw < metaRightX) return;
             badgeX -= bw;
-            drawRect(badgeX, y + 0.026f, bw, 0.017f, bg);
-            drawText(txt, badgeX + bw * 0.5f, y + 0.027f, txtSz, tc, 1);
+            drawRect(badgeX, y + metaYOff - 0.001f, bw, 0.017f, bg);
+            drawText(txt, badgeX + bw * 0.5f, y + metaYOff, txtSz, tc, 1);
             badgeX -= badgeGap;
         };
 
@@ -5481,9 +5636,12 @@ private:
         if (st.edgingActive) {
             tryBadge(panelWidth(0.038f), 0xF59E0B38u, i18n::tr(i18n::Str::BadgeEdge), 0.0105f, col::kAccentAmber);
         }
-        if (!st.furnitureLabel.empty() && badgeX > metaRightX + panelWidth(0.024f)) {
-            const size_t maxFurn = maxCharsForWidth(badgeX - metaRightX, 0.0108f, 4);
-            drawText(truncateUtf8(st.furnitureLabel, maxFurn).c_str(), badgeX, y + 0.027f, 0.0108f, col::kAccentAmber, 2);
+        if (!st.furnitureLabel.empty()) {
+            const float furnW = static_cast<float>(utf8DisplayCols(st.furnitureLabel.c_str())) *
+                                iconWidthForHeight(0.0108f) * 0.56f;
+            if (badgeX - furnW >= metaRightX) {
+                drawText(st.furnitureLabel.c_str(), badgeX, y + metaYOff, 0.0108f, col::kAccentAmber, 2);
+            }
         }
 
         drawRect(x + padX, y + headerH - 0.004f, w - padX * 2.0f, 0.0018f, col::kSeparator);
@@ -5510,12 +5668,10 @@ private:
                                         ? (a.isFemale ? col::kAccentPink : col::kAccentBlue)
                                         : actorAccentColor(a.slotIndex);
 
-            const size_t actorMaxChars = maxCharsForWidth(
-                w - padX * 2.0f - iconWidthForHeight(txtSize) * 5.2f - 0.006f, txtSize, 10);
-            const std::string actorName = truncateUtf8(
+            const std::string actorName =
                 a.label.empty()
                     ? (std::string(i18n::tr(i18n::Str::ActorLabel)) + " " + std::to_string(a.slotIndex))
-                    : a.label, actorMaxChars);
+                    : a.label;
             drawText(actorName.c_str(), x + padX, ry + 0.0015f, txtSize, col::kTextPrimary, 0);
 
             char pctBuf[48];
@@ -5765,6 +5921,29 @@ private:
     }
 
     // Panel Header Helper
+    // Computes dynamic header height when title or subtitle wraps onto multiple lines (zero ellipsis).
+    float measurePanelHeaderHeight(float w, float minHeaderH, const char* title, const char* subtitle,
+                                   float extraBottomH = 0.0f) {
+        const int logoTex = iconCache_.getLogo();
+        float textXOff = 0.012f;
+        if (logoTex >= 0) {
+            const float logoH = (minHeaderH >= 0.068f) ? 0.036f : std::max(0.024f, minHeaderH - 0.018f);
+            textXOff = 0.010f + iconWidthForHeight(logoH) + 0.008f;
+        }
+        const float availW = std::max(0.040f, w - textXOff - 0.010f);
+        const auto titleLines = wrapUtf8Lines(title ? title : "", maxCharsForWidth(availW, 0.0185f, 8));
+        const auto subLines   = (subtitle && subtitle[0] != '\0')
+                                    ? wrapUtf8Lines(subtitle, maxCharsForWidth(availW, 0.0128f, 10))
+                                    : std::vector<std::string>{};
+        const size_t tCnt = std::max<size_t>(1u, titleLines.size());
+        float needed = 0.010f + static_cast<float>(tCnt) * 0.0225f;
+        if (!subLines.empty()) {
+            needed += 0.001f + static_cast<float>(subLines.size()) * 0.0170f;
+        }
+        needed += 0.007f + extraBottomH;
+        return std::max(minHeaderH, needed);
+    }
+
     void drawPanelHeader(float x, float y, float w, float headerH,
                          const char* title, const char* subtitle, uint32_t accent = col::kAccentPink) {
         drawRect(x, y, w, headerH, col::kHeaderBg);
@@ -5773,16 +5952,21 @@ private:
         const int logoTex = iconCache_.getLogo();
         float textX = x + 0.012f;
         if (logoTex >= 0) {
-            // Keep logo strictly above the speed bar (SCENE_MENU headerH=0.072) and header bottom on all aspect ratios (16:9 / 21:9 / 32:9).
+            // Keep logo strictly above the speed bar (SCENE_MENU headerH>=0.068) and header bottom on all aspect ratios.
             const float logoH = (headerH >= 0.068f) ? 0.036f : std::max(0.024f, headerH - 0.018f);
             const float logoW = iconWidthForHeight(logoH);
             const float logoY = (headerH >= 0.068f) ? (y + 0.010f) : (y + (headerH - logoH) * 0.5f);
             drawImage(logoTex, x + 0.010f, logoY, logoW, logoH, 0.95f);
             textX = x + 0.010f + logoW + 0.008f;
         }
-        drawText(title, textX, y + 0.010f, 0.0185f, col::kTextPrimary, 0);
+        const float availW = std::max(0.040f, (x + w - 0.010f) - textX);
+        const auto titleLines = wrapUtf8Lines(title ? title : "", maxCharsForWidth(availW, 0.0185f, 8));
+        const size_t tCnt = std::max<size_t>(1u, titleLines.size());
+        drawWrappedLines(titleLines, textX, y + 0.010f, 0.0185f, 0.0225f, col::kTextPrimary, 0);
         if (subtitle && subtitle[0] != '\0') {
-            drawText(subtitle, textX, y + 0.033f, 0.0128f, col::kTextSecondary, 0);
+            const auto subLines = wrapUtf8Lines(subtitle, maxCharsForWidth(availW, 0.0128f, 10));
+            const float subY = y + 0.0105f + static_cast<float>(tCnt) * 0.0225f;
+            drawWrappedLines(subLines, textX, subY, 0.0128f, 0.0170f, col::kTextSecondary, 0);
         }
         drawRect(x, y + headerH - 0.0014f, w, 0.0014f, col::kSeparator);
     }
@@ -5873,17 +6057,15 @@ private:
 
         const int castCount = static_cast<int>(st.castPresets.size());
         const int safeCast  = (castCount > 0) ? std::clamp(castPresetIdx, 0, castCount - 1) : 0;
-        char castHint[96] = {};
+        char castHint[128] = {};
         if (castCount > 0) {
             const auto& cp = st.castPresets[static_cast<size_t>(safeCast)];
-            std::snprintf(castHint, sizeof(castHint), "◄ %s (%dP) ►",
-                          truncateUtf8(cp.name, 14).c_str(), cp.actorCount);
+            std::snprintf(castHint, sizeof(castHint), "◄ %s (%dP) ►", cp.name.c_str(), cp.actorCount);
         }
 
-        char dismissHint[64] = {};
+        char dismissHint[128] = {};
         if (!st.activeCompanionName.empty()) {
-            std::snprintf(dismissHint, sizeof(dismissHint), "%s",
-                          truncateUtf8(st.activeCompanionName, 18).c_str());
+            std::snprintf(dismissHint, sizeof(dismissHint), "%s", st.activeCompanionName.c_str());
         }
 
         const float listY = y + headerH + 0.006f;
@@ -5973,8 +6155,10 @@ private:
                     break;
             }
 
-            drawText(truncateUtf8(title, 34).c_str(), x + 0.014f, ry + 0.009f, 0.0138f,
-                     sel ? col::kTextPrimary : col::kTextSecondary, 0);
+            const float badgeEstW = static_cast<float>(utf8DisplayCols(badge)) * iconWidthForHeight(0.0120f) * 0.56f;
+            const auto titleLines = wrapUtf8Lines(title, maxCharsForWidth(w - 0.032f - badgeEstW, 0.0138f, 10));
+            drawWrappedLines(titleLines, x + 0.014f, ry + (titleLines.size() > 1 ? 0.003f : 0.009f),
+                             0.0138f, 0.0155f, sel ? col::kTextPrimary : col::kTextSecondary, 0);
             drawText(badge, x + w - 0.012f, ry + 0.010f, 0.0120f, badgeCol, 2);
         }
 
@@ -6017,14 +6201,16 @@ private:
         drawText(tr(Str::ContactRenameFooter), x + 0.012f, fy + 0.007f, 0.0112f, col::kTextDim, 0);
     }
 
-    // 3. SCENE_MENU (3-Tab Categorized In-Scene Panel: Scene | Actors | Camera + Tab Compact Mode)
-    void drawSceneMenu(const UiViewState& st, int cursor, int scroll, int tab, bool compactMode) {
+    // 3. SCENE_MENU (4-Tab Categorized In-Scene Panel: Scene | Actors | Camera | Settings + Tab Compact Mode)
+    void drawSceneMenu(const UiViewState& st, int cursor, int scroll, int tab, bool compactMode,
+                       ULONGLONG resetConfirmMs, ULONGLONG nowMs) {
         using i18n::Str;
         using i18n::tr;
 
         const int  navCount      = static_cast<int>(st.navItems.size());
         const bool compactActive = compactMode && navCount > 0;
-        const int  safeTab       = compactActive ? 0 : std::clamp(tab, 0, 2);
+        const int  safeTab       = compactActive ? 0 : std::clamp(tab, 0, 3);
+        const bool isSettingsTab = (!compactActive && safeTab == 3);
         const bool hasMultiSpeed = (st.speedCount > 1);
 
         const float x = panelWidth(kPanelXBase);
@@ -6035,24 +6221,20 @@ private:
         constexpr float rowH    = 0.033f;
         constexpr float footerH = 0.028f;
 
+        constexpr int kCatCount = static_cast<int>(SettingsCat::COUNT);
         SceneActionKind acts[10];
-        const int actCount   = buildSceneTabActions(st, safeTab, acts);
+        const int actCount   = isSettingsTab ? 0 : buildSceneTabActions(st, safeTab, acts);
         const int navRows    = (safeTab == 0) ? navCount : 0;
-        const int total      = compactActive ? navCount : (navRows + actCount);
+        const int total      = compactActive ? navCount : (isSettingsTab ? (kCatCount + 1) : (navRows + actCount));
         clampScroll(cursor, scroll, total);
 
         const int  visible    = std::min(std::max(1, total), kMaxVisibleRows);
-        const bool hasDivider = (!compactActive && navRows > 0 && scroll < navRows && (scroll + visible) > navRows);
+        const int  divRowIdx  = isSettingsTab ? kCatCount : navRows;
+        const bool hasDivider = (!compactActive && divRowIdx > 0 && scroll < divRowIdx && (scroll + visible) > divRowIdx);
         constexpr float sepGap = 0.009f;
         const float listH     = static_cast<float>(visible) * rowH + (hasDivider ? sepGap : 0.0f) + 0.010f;
-        const float h         = headerH + tabsH + listH + footerH;
-
-        drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
-
-        const float titleAvailW = w - (0.010f + iconWidthForHeight(hasMultiSpeed ? 0.036f : 0.034f) + 0.008f) - 0.010f;
-        const std::string title = truncateUtf8(st.sceneTitle.empty() ? st.sceneId : st.sceneTitle,
-                                               maxCharsForWidth(titleAvailW, 0.0185f, 12));
-        char sub[160];
+        const std::string title = st.sceneTitle.empty() ? st.sceneId : st.sceneTitle;
+        char sub[192];
         const char* surfLbl = st.furnitureLabel.empty() ? tr(Str::OnGround) : st.furnitureLabel.c_str();
         if (hasMultiSpeed) {
             std::snprintf(sub, sizeof(sub), "%s  •  S%d/%d (%.2fx)",
@@ -6060,13 +6242,17 @@ private:
         } else {
             std::snprintf(sub, sizeof(sub), "%dP  •  %s", std::max(1, st.actorCount), surfLbl);
         }
-        drawPanelHeader(x, y, w, headerH, title.c_str(), sub);
+        const float dynHeaderH = measurePanelHeaderHeight(w, headerH, title.c_str(), sub, hasMultiSpeed ? 0.016f : 0.0f);
+        const float h = dynHeaderH + tabsH + listH + footerH;
+
+        drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
+        drawPanelHeader(x, y, w, dynHeaderH, title.c_str(), sub);
 
         // Speed segmented progress bar inside header (ONLY when scene has > 1 speeds)
         if (hasMultiSpeed) {
             const int segs = std::clamp(st.speedCount, 2, 6);
             const float barX = x + 0.012f;
-            const float barY = y + headerH - 0.013f;
+            const float barY = y + dynHeaderH - 0.013f;
             const float barW = w - 0.024f;
             const float gap  = 0.004f;
             const float segW = (barW - gap * static_cast<float>(segs - 1)) / static_cast<float>(segs);
@@ -6076,18 +6262,19 @@ private:
             }
         }
 
-        // 3-Tab Bar (Q/E): Scene | Actors | Camera
+        // 4-Tab Bar (Q/E): Scene | Actors | Camera | Settings
         if (!compactActive) {
-            const float ty = y + headerH + 0.003f;
-            const float tw = (w - 0.016f) / 3.0f;
-            const char* tabNames[3] = {
+            const float ty = y + dynHeaderH + 0.003f;
+            const float tw = (w - 0.016f) / 4.0f;
+            const char* tabNames[4] = {
                 tr(Str::SceneTabScene),
                 tr(Str::SceneTabActors),
                 tr(Str::SceneTabCamera),
+                tr(Str::SceneTabSettings),
             };
-            const uint32_t tabAccents[3] = {col::kAccentPink, col::kAccentPurple, col::kAccentTeal};
-            const uint32_t tabBgs[3]     = {col::kTabActiveBg, 0xA855F750u, 0x14B8A650u};
-            for (int t = 0; t < 3; ++t) {
+            const uint32_t tabAccents[4] = {col::kAccentPink, col::kAccentPurple, col::kAccentTeal, col::kAccentBlue};
+            const uint32_t tabBgs[4]     = {col::kTabActiveBg, 0xA855F750u, 0x14B8A650u, 0x3B82F650u};
+            for (int t = 0; t < 4; ++t) {
                 const bool active = (t == safeTab);
                 const float tx = x + 0.008f + static_cast<float>(t) * tw;
                 drawRect(tx + 0.001f, ty, tw - 0.002f, tabsH - 0.006f,
@@ -6095,7 +6282,7 @@ private:
                 if (active) {
                     drawRect(tx + 0.001f, ty + tabsH - 0.0085f, tw - 0.002f, 0.0025f, tabAccents[t]);
                 }
-                drawText(tabNames[t], tx + tw * 0.5f, ty + 0.0045f, 0.0114f,
+                drawText(tabNames[t], tx + tw * 0.5f, ty + 0.0048f, 0.0106f,
                          active ? col::kTextPrimary : col::kTextSecondary, 1);
             }
         }
@@ -6105,16 +6292,50 @@ private:
         std::snprintf(speedVal, sizeof(speedVal), "◄ S%d/%d (%.2fx) ►",
                       st.speedIndex + 1, std::max(1, st.speedCount), st.speedMultiplier);
 
-        const float listY = y + headerH + tabsH + 0.005f;
+        const float listY = y + dynHeaderH + tabsH + 0.005f;
         for (int vi = 0; vi < visible; ++vi) {
             const int idx = scroll + vi;
             if (idx >= total) break;
-            const float sepOff = (hasDivider && idx >= navRows) ? sepGap : 0.0f;
+            const float sepOff = (hasDivider && idx >= divRowIdx) ? sepGap : 0.0f;
             const float ry = listY + static_cast<float>(vi) * rowH + sepOff;
             const bool sel = (idx == cursor);
 
-            if (hasDivider && idx == navRows) {
+            if (hasDivider && idx == divRowIdx) {
                 drawRect(x + 0.010f, ry - sepGap * 0.5f - 0.0007f, w - 0.020f, 0.0014f, col::kSeparator);
+            }
+
+            if (isSettingsTab) {
+                const bool isReset = (idx == kCatCount);
+                if (sel) {
+                    drawRect(x + 0.006f, ry + 0.0015f, w - 0.016f, rowH - 0.003f,
+                             isReset ? 0xF59E0B34u : 0x3B82F638u);
+                    drawRect(x + 0.006f, ry + 0.0015f, 0.0032f, rowH - 0.003f,
+                             isReset ? col::kAccentAmber : col::kAccentBlue);
+                }
+                if (isReset) {
+                    const bool armed = isConfirmActive(resetConfirmMs, nowMs);
+                    const char* rt = armed ? tr(Str::ConfirmEnterAgain) : "[Enter]";
+                    const float rEstW = static_cast<float>(utf8DisplayCols(rt)) * iconWidthForHeight(0.0114f) * 0.56f;
+                    const auto rLines = wrapUtf8Lines(tr(Str::SettingsResetDefaults),
+                                                      maxCharsForWidth(w - 0.030f - rEstW, 0.0130f, 10));
+                    drawWrappedLines(rLines, x + 0.012f, ry + (rLines.size() > 1 ? 0.002f : 0.008f),
+                                     0.0130f, 0.0150f,
+                                     armed ? col::kAccentRed : (sel ? col::kTextPrimary : col::kTextSecondary), 0);
+                    drawText(rt, x + w - 0.012f, ry + 0.0085f, 0.0114f,
+                             armed ? col::kAccentRed : col::kAccentAmber, 2);
+                } else {
+                    const SettingsCat cId = static_cast<SettingsCat>(idx);
+                    char cntBuf[24];
+                    std::snprintf(cntBuf, sizeof(cntBuf), "%d ▸", settingsCatTotalCount(cId));
+                    const float cEstW = static_cast<float>(utf8DisplayCols(cntBuf)) * iconWidthForHeight(0.0114f) * 0.56f;
+                    const auto cLines = wrapUtf8Lines(settingsCatLabel(cId),
+                                                      maxCharsForWidth(w - 0.030f - cEstW, 0.0132f, 10));
+                    drawWrappedLines(cLines, x + 0.012f, ry + (cLines.size() > 1 ? 0.002f : 0.008f),
+                                     0.0132f, 0.0150f, sel ? col::kTextPrimary : col::kTextSecondary, 0);
+                    drawText(cntBuf, x + w - 0.012f, ry + 0.0085f, 0.0114f,
+                             sel ? col::kAccentBlue : col::kTextDim, 2);
+                }
+                continue;
             }
 
             if (sel) {
@@ -6138,8 +6359,9 @@ private:
                 }
                 const std::string& rawLbl = nav.label.empty() ? nav.destinationId : nav.label;
                 const char* dispLbl = i18n::translateNavLabel(rawLbl.c_str());
-                drawText(truncateUtf8(dispLbl, compactActive ? 22 : 30).c_str(), tx, ry + 0.008f, 0.0136f,
-                         sel ? col::kTextPrimary : col::kTextSecondary, 0);
+                const auto navLines = wrapUtf8Lines(dispLbl, maxCharsForWidth((x + w - 0.024f) - tx, 0.0136f, 10));
+                drawWrappedLines(navLines, tx, ry + (navLines.size() > 1 ? 0.002f : 0.008f),
+                                 0.0136f, 0.0150f, sel ? col::kTextPrimary : col::kTextSecondary, 0);
                 drawText("▸", x + w - 0.016f, ry + 0.007f, 0.0150f,
                          sel ? col::kAccentPink : col::kTextDim, 2);
             } else {
@@ -6305,13 +6527,11 @@ private:
                             rightCol = col::kAccentAmber;
                         }
                         break;
-                    case SceneActionKind::Settings:
-                        label = tr(Str::SceneSettingsCtrl);
-                        rightTxt = "▸";
-                        rightCol = col::kAccentTeal;
-                        break;
                 }
-                drawText(truncateUtf8(label, 30).c_str(), x + 0.012f, ry + 0.008f, 0.0132f, labelCol, 0);
+                const float rightEstW = static_cast<float>(utf8DisplayCols(rightTxt.c_str())) * iconWidthForHeight(0.0114f) * 0.56f;
+                const auto lblLines = wrapUtf8Lines(label, maxCharsForWidth(w - 0.030f - rightEstW, 0.0132f, 10));
+                drawWrappedLines(lblLines, x + 0.012f, ry + (lblLines.size() > 1 ? 0.002f : 0.008f),
+                                 0.0132f, 0.0150f, labelCol, 0);
                 drawText(rightTxt.c_str(), x + w - 0.012f, ry + 0.0085f, 0.0114f, rightCol, 2);
             }
         }
@@ -6493,38 +6713,115 @@ private:
         const int total   = static_cast<int>(filtered.size());
         clampScroll(cursor, scroll, total);
         const int visible = std::min(std::max(1, total), kMaxVisibleRows);
-        const float listH = static_cast<float>(visible) * rowH + 0.010f;
-        const float h     = headerH + searchBarH + tabsH + filterBarH + listH + footerH;
+        const bool showPackTag = (safePackIdx == 0);
 
-        drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
+        // Precompute wrapped scene names and dynamic row heights so long names wrap cleanly (zero ellipsis).
+        struct SearchRowLayout {
+            std::vector<std::string> nameLines;
+            std::string              tagStr;
+            float                    height = 0.032f;
+            float                    tx     = 0.0f;
+            float                    ix     = 0.0f;
+            bool                     seqChild = false;
+            bool                     hasFurn  = false;
+        };
+        std::vector<SearchRowLayout> rowLayouts;
+        float listH = 0.010f;
+        if (total == 0) {
+            listH = rowH + 0.010f;
+        } else {
+            rowLayouts.reserve(static_cast<size_t>(visible));
+            constexpr float iconH = 0.023f;
+            const float iconW = iconWidthForHeight(iconH);
+            const float nameCharW = iconWidthForHeight(0.0120f) * 0.54f;
+            const float tagCharW  = iconWidthForHeight(0.0104f) * 0.54f;
+            for (int vi = 0; vi < visible; ++vi) {
+                const int idx = scroll + vi;
+                if (idx >= total) break;
+                const SceneEntryView& sc = *filtered[static_cast<size_t>(idx)];
+                SearchRowLayout rl{};
+                rl.seqChild = isSequenceChildRow(st, sc, expandedIdx);
+                rl.ix       = x + (rl.seqChild ? 0.031f : 0.013f);
+                rl.tx       = rl.ix + std::max(iconW, 0.016f) + 0.007f;
 
-        // ---- Zone 1: Header (no duplicate count or category) ----
-        char sub[192];
+                const char* pkStr   = sc.modpack.empty() ? "OStim" : sc.modpack.c_str();
+                const char* furnStr = i18n::translateFurnitureType(sc.furnitureType.c_str());
+                rl.hasFurn = (furnStr && furnStr[0] != '\0');
+                if (showPackTag) {
+                    rl.tagStr += "[";
+                    rl.tagStr += pkStr;
+                    rl.tagStr += "]";
+                }
+                if (!actorsLocked) {
+                    if (!rl.tagStr.empty()) rl.tagStr += " ";
+                    rl.tagStr += "[" + std::to_string(sc.actorCount) + "P]";
+                }
+                if (rl.hasFurn) {
+                    if (!rl.tagStr.empty()) rl.tagStr += " • ";
+                    rl.tagStr += furnStr;
+                }
+                if (sc.seqPos > 0 && sc.seqLen > 0) {
+                    if (!rl.tagStr.empty()) rl.tagStr += "  ";
+                    rl.tagStr += std::to_string(sc.seqPos) + "/" + std::to_string(sc.seqLen);
+                }
+
+                const float tagLeft = (x + w - 0.012f) -
+                                      static_cast<float>(utf8DisplayCols(rl.tagStr.c_str())) * tagCharW;
+                const float room    = tagLeft - 0.009f - rl.tx;
+                const size_t maxNameCols =
+                    static_cast<size_t>(std::clamp(room / std::max(nameCharW, 1e-4f), 8.0f, 200.0f));
+                const std::string& baseName = sc.name.empty() ? sc.sceneId : sc.name;
+                const std::string favPrefix = sc.isFavorite ? "★ " : "";
+                std::string fullName;
+                if (sc.stage == SceneStage::FIRST && !rl.seqChild) {
+                    const bool open = (st.allScenes && expandedIdx >= 0 &&
+                                       expandedIdx < static_cast<int>(st.allScenes->size()) &&
+                                       &sc == &(*st.allScenes)[static_cast<size_t>(expandedIdx)]);
+                    fullName = favPrefix + std::string(open ? "[-] " : "[+] ") + baseName;
+                } else {
+                    fullName = favPrefix + baseName;
+                }
+                rl.nameLines = wrapUtf8Lines(fullName, maxNameCols);
+                const size_t nLines = std::max<size_t>(1u, rl.nameLines.size());
+                rl.height = rowH + static_cast<float>(nLines - 1u) * 0.0150f;
+                listH += rl.height;
+                rowLayouts.push_back(std::move(rl));
+            }
+        }
+
+        // ---- Zone 1: Header (dynamic height if subtitle wraps) ----
+        char sub[256];
+        const char* hdrTitle = tr(Str::SearchTitle);
+        uint32_t hdrAccent   = col::kAccentPurple;
         if (queueMode) {
             const int qSteps = qView ? qView->steps : 0;
             if (qSteps > 0 && qView) {
                 const std::string lastNm = qView->stepViews.empty()
                                                ? std::string()
-                                               : truncateUtf8(qView->stepViews.back().sceneName, 16);
+                                               : qView->stepViews.back().sceneName;
                 std::snprintf(sub, sizeof(sub), tr(Str::SearchQueueSubFmt),
                               qSteps, std::max(1, qView->actorCount),
                               formatMinSec(qView->totalSec).c_str(), lastNm.c_str());
             } else {
                 std::snprintf(sub, sizeof(sub), "%s", tr(Str::SearchQueueEmptySub));
             }
-            const char* qTitle = tr((queueTarget == kSeqEditDraft) ? Str::SearchQueueTitleDraft : Str::SearchQueueTitleEdit);
-            drawPanelHeader(x, y, w, headerH, qTitle, sub, col::kAccentGreen);
+            hdrTitle  = tr((queueTarget == kSeqEditDraft) ? Str::SearchQueueTitleDraft : Str::SearchQueueTitleEdit);
+            hdrAccent = col::kAccentGreen;
         } else {
             if (st.sceneActive) {
                 std::snprintf(sub, sizeof(sub), tr(Str::SearchModeLockedFmt), std::max(1, st.actorCount));
             } else {
                 std::snprintf(sub, sizeof(sub), "%s", tr(Str::SearchModeAllCasts));
             }
-            drawPanelHeader(x, y, w, headerH, tr(Str::SearchTitle), sub, col::kAccentPurple);
         }
+        const float dynHeaderH = measurePanelHeaderHeight(w, headerH, hdrTitle, sub);
+        const float h          = dynHeaderH + searchBarH + tabsH + filterBarH + listH + footerH;
+
+        drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
+        drawPanelHeader(x, y, w, dynHeaderH, hdrTitle, sub, hdrAccent);
 
         // ---- Zone 2: Text Search Bar + Single Canonical Match Count ----
-        const float sy = y + headerH + 0.004f;
+        const float sy = y + dynHeaderH + 0.004f;
         const float sbH = searchBarH - 0.005f;
         const uint32_t sbBg     = searchTyping ? 0x1F2937F0u : col::kFooterBg;
         const uint32_t sbBorder = searchTyping ? col::kAccentPink
@@ -6564,7 +6861,7 @@ private:
         drawText(searchRight, x + w - 0.015f, sy + 0.0052f, 0.0108f, searchRightCol, 2);
 
         // ---- Zone 3: Category Tabs + Merged Pack [Q/E] • Stage [R] Strip ----
-        const float ty = y + headerH + searchBarH + 0.003f;
+        const float ty = y + dynHeaderH + searchBarH + 0.003f;
         constexpr int nTabs = static_cast<int>(SceneCategory::COUNT);
         const float tabW = (w - 0.012f) / static_cast<float>(nTabs);
         for (int t = 0; t < nTabs; ++t) {
@@ -6581,7 +6878,7 @@ private:
         }
 
         // Single merged filter strip: Pack [Q/E] (left) • Group [G] (center) • Stage [R] (right)
-        const float fyBar = y + headerH + searchBarH + tabsH + 0.002f;
+        const float fyBar = y + dynHeaderH + searchBarH + tabsH + 0.002f;
         drawRect(x + 0.006f, fyBar, w - 0.012f, filterBarH - 0.004f, col::kFooterBg);
         drawRect(x + 0.006f, fyBar, 0.0028f, filterBarH - 0.004f,
                  (safePackIdx > 0 || stage != SceneStage::ALL || grp != ostim::CuratedGroup::All)
@@ -6593,15 +6890,15 @@ private:
             const PackOptionView& pk = (*st.availablePacks)[static_cast<size_t>(safePackIdx)];
             if (!pk.name.empty()) pkLbl = pk.label.c_str();
         }
-        char packBuf[96];
+        char packBuf[128];
         std::snprintf(packBuf, sizeof(packBuf), "%s %s",
-                      tr(Str::SearchFilterPackPrefix), truncateUtf8(pkLbl, 12).c_str());
+                      tr(Str::SearchFilterPackPrefix), pkLbl);
         drawText(packBuf, x + 0.013f, fyBar + 0.0038f, 0.0098f,
                  (safePackIdx > 0) ? col::kAccentTeal : col::kTextSecondary, 0);
 
-        char grpBuf[96];
+        char grpBuf[128];
         std::snprintf(grpBuf, sizeof(grpBuf), "%s %s",
-                      tr(Str::SearchFilterGroupPrefix), truncateUtf8(curatedGroupLabel(grp), 14).c_str());
+                      tr(Str::SearchFilterGroupPrefix), curatedGroupLabel(grp));
         drawText(grpBuf, x + w * 0.52f, fyBar + 0.0038f, 0.0098f,
                  (grp != ostim::CuratedGroup::All) ? col::kAccentAmber : col::kTextSecondary, 1);
 
@@ -6611,7 +6908,7 @@ private:
         drawText(stageBuf, x + w - 0.010f, fyBar + 0.0038f, 0.0098f,
                  (stage != SceneStage::ALL) ? col::kAccentPink : col::kTextSecondary, 2);
 
-        const float listY = y + headerH + searchBarH + tabsH + filterBarH + 0.004f;
+        const float listY = y + dynHeaderH + searchBarH + tabsH + filterBarH + 0.004f;
         if (total == 0) {
             if (stage != SceneStage::ALL &&
                 !filterScenes(st, cat, safePackIdx, searchQuery, searchQueryLen).empty()) {
@@ -6628,32 +6925,31 @@ private:
                          x + w * 0.5f, listY + 0.009f, 0.0126f, col::kTextDim, 1);
             }
         } else {
-            const bool showPackTag = (safePackIdx == 0);
-            for (int vi = 0; vi < visible; ++vi) {
-                const int idx = scroll + vi;
-                if (idx >= total) break;
+            float curY = listY;
+            for (size_t vi = 0; vi < rowLayouts.size(); ++vi) {
+                const int idx = scroll + static_cast<int>(vi);
                 const SceneEntryView& sc = *filtered[static_cast<size_t>(idx)];
-                const float ry = listY + static_cast<float>(vi) * rowH;
+                const SearchRowLayout& rl = rowLayouts[vi];
+                const float ry = curY;
+                const float rh = rl.height;
+                curY += rh;
                 const bool sel = (idx == cursor);
-                const bool  seqChild = isSequenceChildRow(st, sc, expandedIdx);
-                const float ix       = x + (seqChild ? 0.031f : 0.013f);
 
-                if (seqChild) {
-                    drawRect(x + 0.019f, ry, 0.0016f, rowH, col::kAccentTeal);
+                if (rl.seqChild) {
+                    drawRect(x + 0.019f, ry, 0.0016f, rh, col::kAccentTeal);
                 }
                 if (sel) {
-                    drawRect(x + 0.006f, ry + 0.0015f, w - 0.016f, rowH - 0.003f,
+                    drawRect(x + 0.006f, ry + 0.0015f, w - 0.016f, rh - 0.003f,
                              queueMode ? 0x22C55E34u : 0xA855F738u);
-                    drawRect(x + 0.006f, ry + 0.0015f, 0.0032f, rowH - 0.003f,
+                    drawRect(x + 0.006f, ry + 0.0015f, 0.0032f, rh - 0.003f,
                              queueMode ? col::kAccentGreen : col::kAccentPurple);
                 }
 
                 const int tex = iconCache_.get(sc.iconPath);
                 constexpr float iconH = 0.023f;
                 const float iconW = iconWidthForHeight(iconH);
-                const float tx = ix + std::max(iconW, 0.016f) + 0.007f;
                 if (tex >= 0) {
-                    drawImage(tex, ix, ry + (rowH - iconH) * 0.5f, iconW, iconH, sel ? 1.0f : 0.80f);
+                    drawImage(tex, rl.ix, ry + (rh - iconH) * 0.5f, iconW, iconH, sel ? 1.0f : 0.80f);
                 } else {
                     uint32_t gCol = col::kAccentBlue;
                     const char* glyph = "•";
@@ -6676,57 +6972,15 @@ private:
                         gCol = col::kAccentPurple;
                         glyph = "+";
                     }
-                    drawRect(ix, ry + 0.0060f, 0.016f, 0.021f, (gCol & 0xFFFFFF00u) | 0x30u);
-                    drawText(glyph, ix + 0.008f, ry + 0.0080f, 0.0122f, gCol, 1);
+                    drawRect(rl.ix, ry + (rh - 0.021f) * 0.5f, 0.016f, 0.021f, (gCol & 0xFFFFFF00u) | 0x30u);
+                    drawText(glyph, rl.ix + 0.008f, ry + (rh - 0.015f) * 0.5f, 0.0122f, gCol, 1);
                 }
 
-                // Right badges: hide redundant [2P] when actor count is already locked by active scene / queue!
-                std::string tagStr;
-                const char* pkStr = sc.modpack.empty() ? "OStim" : sc.modpack.c_str();
-                const char* furnStr = i18n::translateFurnitureType(sc.furnitureType.c_str());
-                const bool hasFurn = (furnStr && furnStr[0] != '\0');
-                if (showPackTag) {
-                    tagStr += "[";
-                    tagStr += pkStr;
-                    tagStr += "]";
-                }
-                if (!actorsLocked) {
-                    if (!tagStr.empty()) tagStr += " ";
-                    tagStr += "[" + std::to_string(sc.actorCount) + "P]";
-                }
-                if (hasFurn) {
-                    if (!tagStr.empty()) tagStr += " • ";
-                    tagStr += furnStr;
-                }
-                if (sc.seqPos > 0 && sc.seqLen > 0) {
-                    if (!tagStr.empty()) tagStr += "  ";
-                    tagStr += std::to_string(sc.seqPos) + "/" + std::to_string(sc.seqLen);
-                }
-
-                const float nameCharW = iconWidthForHeight(0.0120f) * 0.54f;
-                const float tagCharW  = iconWidthForHeight(0.0104f) * 0.54f;
-                const float tagLeft   = (x + w - 0.012f) - static_cast<float>(utf8Codepoints(tagStr.c_str())) * tagCharW;
-                const float room      = tagLeft - 0.009f - tx;
-                const size_t maxNameChars =
-                    static_cast<size_t>(std::clamp(room / std::max(nameCharW, 1e-4f), 8.0f, 200.0f));
-                const std::string& baseName = sc.name.empty() ? sc.sceneId : sc.name;
-                const std::string favPrefix = sc.isFavorite ? "★ " : "";
-                const size_t favLen = sc.isFavorite ? 2u : 0u;
-                std::string nm;
-                if (sc.stage == SceneStage::FIRST && !seqChild) {
-                    const bool open = (st.allScenes && expandedIdx >= 0 &&
-                                       expandedIdx < static_cast<int>(st.allScenes->size()) &&
-                                       &sc == &(*st.allScenes)[static_cast<size_t>(expandedIdx)]);
-                    const size_t prefLen = favLen + 4u;
-                    nm = favPrefix + std::string(open ? "[-] " : "[+] ") +
-                         truncateUtf8(baseName, maxNameChars > prefLen ? maxNameChars - prefLen : 4u);
-                } else {
-                    nm = favPrefix + truncateUtf8(baseName, maxNameChars > favLen ? maxNameChars - favLen : 4u);
-                }
-                drawText(nm.c_str(), tx, ry + 0.008f, 0.0120f,
-                         sel ? col::kTextPrimary : (sc.isFavorite ? col::kAccentAmber : col::kTextSecondary), 0);
+                drawWrappedLines(rl.nameLines, rl.tx, ry + (rl.nameLines.size() > 1 ? 0.0065f : 0.008f),
+                                 0.0120f, 0.0150f,
+                                 sel ? col::kTextPrimary : (sc.isFavorite ? col::kAccentAmber : col::kTextSecondary), 0);
                 uint32_t tagCol = col::kTextDim;
-                if (hasFurn) {
+                if (rl.hasFurn) {
                     tagCol = col::kAccentAmber;
                 } else if (!actorsLocked && sc.actorCount >= 3) {
                     tagCol = col::kAccentPurple;
@@ -6735,8 +6989,8 @@ private:
                 } else if (showPackTag) {
                     tagCol = col::kTextSecondary;
                 }
-                if (!tagStr.empty()) {
-                    drawText(tagStr.c_str(), x + w - 0.012f, ry + 0.0085f, 0.0104f, tagCol, 2);
+                if (!rl.tagStr.empty()) {
+                    drawText(rl.tagStr.c_str(), x + w - 0.012f, ry + 0.0085f, 0.0104f, tagCol, 2);
                 }
             }
             drawScrollbar(x + w - 0.007f, listY, listH - 0.010f, scroll, visible, total);
@@ -6913,13 +7167,8 @@ private:
 
         const int visible = std::min(std::max(1, totalRows), kMaxVisibleRows);
         const float listH = static_cast<float>(visible) * rowH + 0.010f;
-        // Fixed-height description box on settings pages so panel height never twitches on scroll!
-        const float descH = isKeyboardSub ? 0.0f : 0.032f;
-        const float h     = headerH + tabsH + listH + descH + footerH;
 
-        drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
-
-        char breadcrumb[160];
+        char breadcrumb[224];
         if (nSub > 1) {
             std::snprintf(breadcrumb, sizeof(breadcrumb), "%s › %s › %s",
                           tr(Str::SettingsTitle), settingsCatLabel(cat), settingsSubTabLabel(cat, safeSub));
@@ -6927,13 +7176,26 @@ private:
             std::snprintf(breadcrumb, sizeof(breadcrumb), "%s › %s",
                           tr(Str::SettingsTitle), settingsCatLabel(cat));
         }
-        drawPanelHeader(x, y, w, headerH, settingsCatLabel(cat),
-                        truncateUtf8(breadcrumb, maxCharsForWidth(w - 0.060f, 0.0128f, 16)).c_str(),
-                        col::kAccentTeal);
+        const float dynHeaderH = measurePanelHeaderHeight(w, headerH, settingsCatLabel(cat), breadcrumb);
+
+        // Precompute wrapped description lines so the description box expands dynamically (zero ellipsis).
+        const char* curDesc = (!isKeyboardSub && cursor >= 0 && cursor < itemCount)
+                                  ? i18n::settingDesc(items[cursor].labelId)
+                                  : nullptr;
+        const size_t maxDescCols = maxCharsForWidth(w - 0.022f, 0.0104f, 20);
+        const auto descLines     = wrapUtf8Lines(curDesc, maxDescCols);
+        const float descLineStep = 0.0155f;
+        const float descH = isKeyboardSub
+                                ? 0.0f
+                                : std::max(0.032f, 0.015f + static_cast<float>(std::max<size_t>(1u, descLines.size())) * descLineStep);
+        const float h = dynHeaderH + tabsH + listH + descH + footerH;
+
+        drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
+        drawPanelHeader(x, y, w, dynHeaderH, settingsCatLabel(cat), breadcrumb, col::kAccentTeal);
 
         // Spacious 2-3 Sub-Tab Bar (Q/E) when category has sub-tabs
         if (nSub > 1) {
-            const float ty   = y + headerH + 0.004f;
+            const float ty   = y + dynHeaderH + 0.004f;
             const float tabW = (w - 0.016f) / static_cast<float>(nSub);
             for (int t = 0; t < nSub; ++t) {
                 const bool active = (t == safeSub);
@@ -6949,7 +7211,7 @@ private:
         }
 
         const OStimConfig& c = st.settings;
-        const float listY = y + headerH + tabsH + 0.004f;
+        const float listY = y + dynHeaderH + tabsH + 0.004f;
 
         if (isKeyboardSub) {
             for (int vi = 0; vi < visible; ++vi) {
@@ -6972,21 +7234,22 @@ private:
                     const bool capturing = (rebindCap == idx);
                     const std::string keyLbl = capturing ? std::string(tr(Str::KbPressKey))
                                                          : ("[ " + OStimConfig::vkToShortLabel(vk) + " ]");
-                    const float valEstW = static_cast<float>(utf8Codepoints(keyLbl.c_str())) * iconWidthForHeight(0.0124f) * 0.60f;
+                    const float valEstW = static_cast<float>(utf8DisplayCols(keyLbl.c_str())) * iconWidthForHeight(0.0124f) * 0.60f;
                     const size_t maxLbl = maxCharsForWidth(w - 0.036f - valEstW, 0.0130f, 10);
-                    drawText(truncateUtf8(tr(kr.labelId), maxLbl).c_str(), x + 0.014f, ry + 0.008f, 0.0130f,
-                             sel ? col::kTextPrimary : col::kTextSecondary, 0);
+                    const auto lblLines = wrapUtf8Lines(tr(kr.labelId), maxLbl);
+                    drawWrappedLines(lblLines, x + 0.014f, ry + (lblLines.size() > 1 ? 0.002f : 0.008f),
+                                     0.0130f, 0.0145f, sel ? col::kTextPrimary : col::kTextSecondary, 0);
                     drawText(keyLbl.c_str(), x + w - 0.014f, ry + 0.0085f, 0.0124f,
                              capturing ? col::kAccentAmber : (sel ? col::kTextPrimary : col::kAccentTeal), 2);
                 } else if (idx == kKeybindInstantInviteRow) {
                     char valBuf[64];
                     std::snprintf(valBuf, sizeof(valBuf), "◄ %s ►",
                                   native_prompt::presetLabel(c.instantInvitePromptAction));
-                    const float valEstW = static_cast<float>(utf8Codepoints(valBuf)) * iconWidthForHeight(0.0118f) * 0.60f;
+                    const float valEstW = static_cast<float>(utf8DisplayCols(valBuf)) * iconWidthForHeight(0.0118f) * 0.60f;
                     const size_t maxLbl = maxCharsForWidth(w - 0.036f - valEstW, 0.0128f, 10);
-                    drawText(truncateUtf8(tr(Str::SetInstantInvitePromptAction), maxLbl).c_str(),
-                             x + 0.014f, ry + 0.008f, 0.0128f,
-                             sel ? col::kTextPrimary : col::kTextSecondary, 0);
+                    const auto lblLines = wrapUtf8Lines(tr(Str::SetInstantInvitePromptAction), maxLbl);
+                    drawWrappedLines(lblLines, x + 0.014f, ry + (lblLines.size() > 1 ? 0.002f : 0.008f),
+                                     0.0128f, 0.0145f, sel ? col::kTextPrimary : col::kTextSecondary, 0);
                     drawText(valBuf, x + w - 0.014f, ry + 0.0085f, 0.0118f,
                              sel ? col::kTextPrimary : (c.showInstantInvitePrompt ? col::kAccentTeal : col::kTextDim), 2);
                 } else {
@@ -7084,7 +7347,6 @@ private:
                         disp = tr(Str::VoiceRandom);
                         vc = col::kAccentAmber;
                     } else {
-                        disp = truncateUtf8(disp, 16);
                         vc = col::kAccentPink;
                     }
                     std::snprintf(val, sizeof(val), "◄ %s ►", disp.c_str());
@@ -7173,26 +7435,23 @@ private:
                 }
             }
 
-            const float valEstW = static_cast<float>(utf8Codepoints(val)) * iconWidthForHeight(0.0124f) * 0.58f;
+            const float valEstW = static_cast<float>(utf8DisplayCols(val)) * iconWidthForHeight(0.0124f) * 0.58f;
             const size_t maxLbl = maxCharsForWidth(w - 0.036f - valEstW, 0.0130f, 10);
-            drawText(truncateUtf8(tr(desc.labelId), maxLbl).c_str(), x + 0.014f, ry + 0.008f, 0.0130f,
-                     sel ? col::kTextPrimary : col::kTextSecondary, 0);
+            const auto lblLines = wrapUtf8Lines(tr(desc.labelId), maxLbl);
+            drawWrappedLines(lblLines, x + 0.014f, ry + (lblLines.size() > 1 ? 0.002f : 0.008f),
+                             0.0130f, 0.0145f, sel ? col::kTextPrimary : col::kTextSecondary, 0);
             drawText(val, x + w - 0.014f, ry + 0.0085f, 0.0124f, vc, 2);
         }
 
         drawScrollbar(x + w - 0.007f, listY, listH - 0.010f, scroll, visible, itemCount);
 
-        // Fixed-height description box (never jumps panel height)
+        // Dynamic multi-line description box (wraps until ALL text is shown, zero ellipsis)
         const float dy = y + h - footerH - descH;
         drawRect(x, dy, w, descH, 0x0F172AE6u);
         drawRect(x, dy, w, 0.0014f, col::kSeparator);
-        const char* curDesc = (cursor >= 0 && cursor < itemCount)
-                                  ? i18n::settingDesc(items[cursor].labelId)
-                                  : nullptr;
-        if (curDesc && curDesc[0] != '\0') {
-            const size_t maxDesc = maxCharsForWidth(w - 0.022f, 0.0104f, 24);
-            drawText(truncateUtf8(curDesc, maxDesc).c_str(), x + 0.010f, dy + 0.0085f, 0.0104f,
-                     col::kTextSecondary, 0);
+        if (!descLines.empty()) {
+            drawWrappedLines(descLines, x + 0.010f, dy + 0.0075f, 0.0104f, descLineStep,
+                             col::kTextSecondary, 0);
         }
 
         const float fy = y + h - footerH;
@@ -7226,8 +7485,8 @@ private:
         const uint32_t accent        = tabAccents[safeTab];
         const uint32_t selBg         = (safeTab == 1) ? 0xA855F738u : ((safeTab == 2) ? 0x14B8A638u : col::kAccentPinkSoft);
 
-        auto drawTabBar = [&]() {
-            const float ty = y + headerH + 0.004f;
+        auto drawTabBar = [&](float hdrH) {
+            const float ty = y + hdrH + 0.004f;
             const float tw = (w - 0.016f) / 3.0f;
             const char* tNames[3] = {tr(Str::AppTabAnatomy), tr(Str::AppTabMorphs), tr(Str::AppTabPresets)};
             for (int t = 0; t < 3; ++t) {
@@ -7257,11 +7516,11 @@ private:
                 const int mTarget = std::clamp(targetIdx, 0, static_cast<int>(st.actors.size()) - 1);
                 const ActorHudView& a = st.actors[static_cast<size_t>(mTarget)];
                 std::memcpy(morphs, a.bodyMorphs, sizeof(morphs));
-                char tbuf[96];
+                char tbuf[128];
                 const std::string fallbackNm = std::string(tr(Str::ActorLabel)) + " " + std::to_string(mTarget + 1);
                 std::snprintf(tbuf, sizeof(tbuf), "[%d/%zu] %s",
                               mTarget + 1, st.actors.size(),
-                              truncateUtf8(a.label.empty() ? fallbackNm : a.label, 14).c_str());
+                              (a.label.empty() ? fallbackNm : a.label).c_str());
                 targetLabel = tbuf;
                 targetCol = a.isFemale ? col::kAccentPink : col::kAccentBlue;
             } else {
@@ -7273,18 +7532,18 @@ private:
             const int visible = std::min(totalRows, kMaxVisibleRows);
             constexpr float sepGap = 0.008f;
             const float listH = static_cast<float>(visible) * rowH + sepGap * 2.0f + 0.010f;
-            const float h     = headerH + tabsH + listH + footerH;
-
-            drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
-            char sub[128];
+            char sub[192];
             std::snprintf(sub, sizeof(sub), "%s  •  %s (%d/%d)",
                           targetLabel.c_str(), tr(grp.nameId), safeGrp + 1, kBodyMorphGroupCount);
-            drawPanelHeader(x, y, w, headerH, tr(Str::AppTitle),
-                            truncateUtf8(sub, maxCharsForWidth(w - 0.060f, 0.0128f, 16)).c_str(), accent);
-            drawTabBar();
+            const float dynHeaderH = measurePanelHeaderHeight(w, headerH, tr(Str::AppTitle), sub);
+            const float h          = dynHeaderH + tabsH + listH + footerH;
+
+            drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
+            drawPanelHeader(x, y, w, dynHeaderH, tr(Str::AppTitle), sub, accent);
+            drawTabBar(dynHeaderH);
 
             const BodyMorphRowDesc* allCh = bodyMorphChannels();
-            const float listY = y + headerH + tabsH + 0.004f;
+            const float listY = y + dynHeaderH + tabsH + 0.004f;
             float sepOff = 0.0f;
             for (int vi = 0; vi < visible; ++vi) {
                 const int idx = scroll + vi;
@@ -7340,9 +7599,11 @@ private:
                     }
                 }
 
-                const float valEstW = static_cast<float>(utf8Codepoints(val)) * iconWidthForHeight(0.0122f) * 0.58f;
+                const float valEstW = static_cast<float>(utf8DisplayCols(val)) * iconWidthForHeight(0.0122f) * 0.58f;
                 const size_t maxLbl = maxCharsForWidth(w - 0.036f - valEstW, 0.0128f, 10);
-                drawText(truncateUtf8(lbl, maxLbl).c_str(), x + 0.014f, ry + 0.0075f, 0.0128f, lblCol, 0);
+                const auto lblLines = wrapUtf8Lines(lbl, maxLbl);
+                drawWrappedLines(lblLines, x + 0.014f, ry + (lblLines.size() > 1 ? 0.002f : 0.0075f),
+                                 0.0128f, 0.0145f, lblCol, 0);
                 drawText(val, x + w - 0.014f, ry + 0.0080f, 0.0122f, valCol, 2);
             }
 
@@ -7376,7 +7637,7 @@ private:
             const std::string fallbackNm = std::string(tr(Str::ActorLabel)) + " " + std::to_string(safeTarget + 1);
             std::snprintf(tbuf, sizeof(tbuf), "[%d/%d] %s",
                           safeTarget + 1, targetCount,
-                          truncateUtf8(a.label.empty() ? fallbackNm : a.label, 14).c_str());
+                          (a.label.empty() ? fallbackNm : a.label).c_str());
             targetLabel = tbuf;
         } else {
             isFemale    = (safeTarget == 0);
@@ -7396,7 +7657,55 @@ private:
             : buildAppearancePresetRows(nPresets > 0, isCustomPreset, rows);
         clampScroll(cursor, scroll, totalRows);
 
-        constexpr float descBoxH = 0.048f;
+        auto boolTxt = [](bool v) { return i18n::tr(v ? i18n::Str::On : i18n::Str::Off); };
+        auto boolCol = [](bool v) { return v ? col::kAccentGreen : col::kTextDim; };
+
+        // Precompute wrapped description + note lines so the box expands dynamically (zero ellipsis).
+        const AppRowKind curRow = (cursor >= 0 && cursor < totalRows) ? rows[cursor] : AppRowKind::Actor;
+        char descLine1[320] = {};
+        if ((curRow == AppRowKind::Preset || curRow == AppRowKind::ApplyPreset) && curPreset != nullptr) {
+            std::snprintf(descLine1, sizeof(descLine1), "%s: %s %s, %s | %s: %s, %s",
+                          tr(Str::GenderShortF),
+                          tr(Str::AppRowNipples), boolTxt(curPreset->female.nipples),
+                          pubicStyleLabel(true, curPreset->female.pubicStyle),
+                          tr(Str::GenderShortM),
+                          boolTxt(curPreset->male.genitals),
+                          pubicStyleLabel(false, curPreset->male.pubicStyle));
+        } else {
+            const char* d = "";
+            switch (curRow) {
+                case AppRowKind::Actor:           d = tr(Str::AppDescActor); break;
+                case AppRowKind::Nipples:         d = tr(Str::AppDescNipples); break;
+                case AppRowKind::Areolas:         d = tr(Str::AppDescAreolas); break;
+                case AppRowKind::Genitals:        d = tr(Str::AppDescGenitals); break;
+                case AppRowKind::GenitalPack:     d = tr(Str::AppDescGenitalPack); break;
+                case AppRowKind::PubicHair:       d = tr(Str::AppDescPubicHair); break;
+                case AppRowKind::Remember:        d = tr(Str::AppDescRemember); break;
+                case AppRowKind::SaveNewPreset:   d = tr(Str::AppDescSaveNew); break;
+                case AppRowKind::OverwritePreset: d = tr(Str::AppDescOverwrite); break;
+                case AppRowKind::DeletePreset:    d = tr(Str::AppDescDelete); break;
+                case AppRowKind::ApplyAllGender:  d = tr(isFemale ? Str::AppDescApplyAllF : Str::AppDescApplyAllM); break;
+                default: break;
+            }
+            std::snprintf(descLine1, sizeof(descLine1), "%s", d);
+        }
+        const char* noteLine2 = nullptr;
+        if (curRow == AppRowKind::GenitalPack && isFemale && isPlayer) {
+            noteLine2 = tr(Str::AppNoteLuciaNative);
+        } else if (safeTab == 2 && curPreset && curPreset->builtin && curRow == AppRowKind::Preset) {
+            noteLine2 = tr(Str::AppNoteBuiltinLocked);
+        } else if (inScene && isDressed) {
+            noteLine2 = tr(Str::AppNoteDressed);
+        }
+        const size_t maxDescCols = maxCharsForWidth(w - 0.024f, 0.0108f, 20);
+        const auto descLines     = wrapUtf8Lines(descLine1, maxDescCols);
+        const auto noteLines     = wrapUtf8Lines(noteLine2, maxDescCols);
+        const float descStep     = 0.0158f;
+        const float noteStep     = 0.0152f;
+        const float descBoxH     = std::max(0.044f,
+            0.014f + static_cast<float>(std::max<size_t>(1u, descLines.size())) * descStep +
+            (noteLines.empty() ? 0.0f : (0.004f + static_cast<float>(noteLines.size()) * noteStep)));
+
         const int   visible = std::min(std::max(1, totalRows), kMaxVisibleRows);
         const float listH   = static_cast<float>(visible) * rowH + 0.012f;
         const float h       = headerH + tabsH + listH + descBoxH + footerH;
@@ -7404,10 +7713,7 @@ private:
         drawFrameBox(x, y, w, h, col::kPanelBg, col::kBorder);
         drawPanelHeader(x, y, w, headerH, tr(Str::AppTitle),
                         tr(inScene ? Str::AppSubInScene : Str::AppSubDefault), accent);
-        drawTabBar();
-
-        auto boolTxt = [](bool v) { return i18n::tr(v ? i18n::Str::On : i18n::Str::Off); };
-        auto boolCol = [](bool v) { return v ? col::kAccentGreen : col::kTextDim; };
+        drawTabBar(headerH);
 
         const float listY = y + headerH + tabsH + 0.005f;
         for (int vi = 0; vi < visible; ++vi) {
@@ -7485,8 +7791,7 @@ private:
                 case AppRowKind::Preset:
                     lbl = tr(Str::AppRowPreset);
                     if (curPreset) {
-                        std::snprintf(val, sizeof(val), "◄ %s ►",
-                                      truncateUtf8(appearancePresetLabel(*curPreset), 18).c_str());
+                        std::snprintf(val, sizeof(val), "◄ %s ►", appearancePresetLabel(*curPreset));
                         valCol = curPreset->builtin ? col::kAccentTeal : col::kAccentPurple;
                     } else {
                         std::snprintf(val, sizeof(val), "%s", tr(Str::NoPresets));
@@ -7518,60 +7823,24 @@ private:
                 }
             }
 
-            const float valEstW = static_cast<float>(utf8Codepoints(val)) * iconWidthForHeight(0.0122f) * 0.58f;
+            const float valEstW = static_cast<float>(utf8DisplayCols(val)) * iconWidthForHeight(0.0122f) * 0.58f;
             const size_t maxLbl = maxCharsForWidth(w - 0.036f - valEstW, 0.0128f, 10);
-            drawText(truncateUtf8(lbl, maxLbl).c_str(), x + 0.014f, ry + 0.0075f, 0.0128f, lblCol, 0);
+            const auto lblLines = wrapUtf8Lines(lbl, maxLbl);
+            drawWrappedLines(lblLines, x + 0.014f, ry + (lblLines.size() > 1 ? 0.002f : 0.0075f),
+                             0.0128f, 0.0145f, lblCol, 0);
             drawText(val, x + w - 0.014f, ry + 0.0080f, 0.0122f, valCol, 2);
         }
 
         drawScrollbar(x + w - 0.007f, listY, listH - 0.010f, scroll, visible, totalRows);
 
-        // Fixed-height description & contextual note box
+        // Dynamic multi-line description & contextual note box (wraps until ALL text is shown, zero ellipsis)
         const float descY = y + headerH + tabsH + listH;
         drawRect(x, descY, w, descBoxH, 0x11161DC8u);
         drawRect(x + 0.008f, descY, w - 0.016f, 0.0014f, col::kSeparator);
-
-        const AppRowKind curRow = (cursor >= 0 && cursor < totalRows) ? rows[cursor] : AppRowKind::Actor;
-        char descLine1[256] = {};
-        if ((curRow == AppRowKind::Preset || curRow == AppRowKind::ApplyPreset) && curPreset != nullptr) {
-            std::snprintf(descLine1, sizeof(descLine1), "%s: %s %s, %s | %s: %s, %s",
-                          tr(Str::GenderShortF),
-                          tr(Str::AppRowNipples), boolTxt(curPreset->female.nipples),
-                          pubicStyleLabel(true, curPreset->female.pubicStyle),
-                          tr(Str::GenderShortM),
-                          boolTxt(curPreset->male.genitals),
-                          pubicStyleLabel(false, curPreset->male.pubicStyle));
-        } else {
-            const char* d = "";
-            switch (curRow) {
-                case AppRowKind::Actor:           d = tr(Str::AppDescActor); break;
-                case AppRowKind::Nipples:         d = tr(Str::AppDescNipples); break;
-                case AppRowKind::Areolas:         d = tr(Str::AppDescAreolas); break;
-                case AppRowKind::Genitals:        d = tr(Str::AppDescGenitals); break;
-                case AppRowKind::GenitalPack:     d = tr(Str::AppDescGenitalPack); break;
-                case AppRowKind::PubicHair:       d = tr(Str::AppDescPubicHair); break;
-                case AppRowKind::Remember:        d = tr(Str::AppDescRemember); break;
-                case AppRowKind::SaveNewPreset:   d = tr(Str::AppDescSaveNew); break;
-                case AppRowKind::OverwritePreset: d = tr(Str::AppDescOverwrite); break;
-                case AppRowKind::DeletePreset:    d = tr(Str::AppDescDelete); break;
-                case AppRowKind::ApplyAllGender:  d = tr(isFemale ? Str::AppDescApplyAllF : Str::AppDescApplyAllM); break;
-                default: break;
-            }
-            std::snprintf(descLine1, sizeof(descLine1), "%s", d);
-        }
-        const size_t maxDesc = maxCharsForWidth(w - 0.024f, 0.0108f, 24);
-        drawText(truncateUtf8(descLine1, maxDesc).c_str(), x + 0.012f, descY + 0.007f, 0.0108f, col::kTextPrimary, 0);
-
-        const char* noteLine2 = nullptr;
-        if (curRow == AppRowKind::GenitalPack && isFemale && isPlayer) {
-            noteLine2 = tr(Str::AppNoteLuciaNative);
-        } else if (safeTab == 2 && curPreset && curPreset->builtin && curRow == AppRowKind::Preset) {
-            noteLine2 = tr(Str::AppNoteBuiltinLocked);
-        } else if (inScene && isDressed) {
-            noteLine2 = tr(Str::AppNoteDressed);
-        }
-        if (noteLine2 && noteLine2[0] != '\0') {
-            drawText(truncateUtf8(noteLine2, maxDesc).c_str(), x + 0.012f, descY + 0.026f, 0.0104f, col::kAccentAmber, 0);
+        drawWrappedLines(descLines, x + 0.012f, descY + 0.007f, 0.0108f, descStep, col::kTextPrimary, 0);
+        if (!noteLines.empty()) {
+            const float noteY = descY + 0.007f + static_cast<float>(std::max<size_t>(1u, descLines.size())) * descStep + 0.003f;
+            drawWrappedLines(noteLines, x + 0.012f, noteY, 0.0104f, noteStep, col::kAccentAmber, 0);
         }
 
         const float fy = y + h - footerH;
@@ -7614,15 +7883,64 @@ private:
         constexpr float headerH  = kHeaderHStd;
         constexpr float tabsH    = 0.030f;
         constexpr float rowH     = 0.032f;
-        constexpr float descBoxH = 0.048f;
         constexpr float footerH  = 0.030f;
 
         const bool showEmptySaved = (logicalTab == 1 && savedCount == 0);
         const bool showEmptyCasts = (logicalTab == 2 && castCount == 0);
-        const int  extraEmptyRows = (showEmptySaved || showEmptyCasts) ? 1 : 0;
-        const int  visible        = std::min(std::max(0, totalRows), kMaxVisibleRows);
-        const float listH         = static_cast<float>(std::max(1, visible + extraEmptyRows)) * rowH + 0.012f;
-        const float h             = headerH + tabsH + listH + descBoxH + footerH;
+
+        // Precompute wrapped empty hint and description lines so the panel height grows cleanly (zero ellipsis).
+        const char* emptyMsg = showEmptySaved ? tr(Str::ActorsEmptySavedHint)
+                             : (showEmptyCasts ? tr(Str::ActorsEmptyCastsHint) : nullptr);
+        const auto emptyLines = wrapUtf8Lines(emptyMsg, maxCharsForWidth(w - 0.028f, 0.0110f, 18));
+        const float emptyH    = emptyLines.empty() ? 0.0f
+                                                   : (0.010f + static_cast<float>(emptyLines.size()) * 0.0160f);
+
+        const char* desc1 = "";
+        if (renaming) {
+            desc1 = tr(Str::ActorsRenamePrompt);
+        } else if (totalRows == 0) {
+            desc1 = showEmptySaved ? tr(Str::ActorsEmptySavedHint) : tr(Str::ActorsEmptyCastsHint);
+        } else {
+            const ActorsRowKind curRow = rows[std::clamp(cursor, 0, totalRows - 1)];
+            switch (curRow) {
+                case ActorsRowKind::SceneChar:       desc1 = tr(Str::ActorsDescSceneChar); break;
+                case ActorsRowKind::ActorVoiceVol:   desc1 = tr(Str::ActorsDescVoiceVol); break;
+                case ActorsRowKind::ActorErection:   desc1 = tr(Str::ActorsDescErection); break;
+                case ActorsRowKind::ActorPenisLength:desc1 = tr(Str::ActorsDescPenisLen); break;
+                case ActorsRowKind::ActorPenisGirth: desc1 = tr(Str::ActorsDescPenisGirth); break;
+                case ActorsRowKind::Save1to1:        desc1 = tr(Str::ActorsDescSave1to1); break;
+                case ActorsRowKind::SavePlayer1to1:  desc1 = tr(Str::ActorsDescSavePlayer1to1); break;
+                case ActorsRowKind::RemoveFromScene: desc1 = tr(Str::ActorsDescRemoveFromScene); break;
+                case ActorsRowKind::ReturnPlayer:    desc1 = tr(Str::ActorsDescReturnPlayer); break;
+                case ActorsRowKind::SavedChar:       desc1 = tr(Str::ActorsDescSavedChar); break;
+                case ActorsRowKind::ReplaceSelected: desc1 = tr(Str::ActorsDescReplaceSelected); break;
+                case ActorsRowKind::AddToScene:      desc1 = tr(Str::ActorsDescAddToScene); break;
+                case ActorsRowKind::ToggleSavedGender: desc1 = tr(Str::ActorsDescGender); break;
+                case ActorsRowKind::RenameSaved:     desc1 = tr(Str::ActorsDescRenameSaved); break;
+                case ActorsRowKind::DeleteSaved:     desc1 = tr(Str::ActorsDescDeleteSaved); break;
+                case ActorsRowKind::SaveCastPreset:  desc1 = tr(Str::ActorsDescSaveCast); break;
+                case ActorsRowKind::CastPreset:
+                    if (castCount > 0 && !st.castPresets[static_cast<size_t>(safeCast)].actorsDesc.empty()) {
+                        desc1 = st.castPresets[static_cast<size_t>(safeCast)].actorsDesc.c_str();
+                    } else {
+                        desc1 = tr(Str::ActorsDescCastPreset);
+                    }
+                    break;
+                case ActorsRowKind::ApplyCastPreset: desc1 = tr(Str::ActorsDescLoadCast); break;
+                case ActorsRowKind::StartCastPreset: desc1 = tr(Str::ActorsDescStartCast); break;
+                case ActorsRowKind::RenameCastPreset:desc1 = tr(Str::ActorsDescRenameCast); break;
+                case ActorsRowKind::DeleteCastPreset:desc1 = tr(Str::ActorsDescDeleteCast); break;
+            }
+        }
+        const size_t maxDescCols = maxCharsForWidth(w - 0.024f, 0.0108f, 20);
+        const auto descLines     = wrapUtf8Lines(desc1, maxDescCols);
+        const float descStep     = 0.0160f;
+        const float descBoxH     = std::max(0.038f,
+            0.016f + static_cast<float>(std::max<size_t>(1u, descLines.size())) * descStep);
+
+        const int  visible = std::min(std::max(0, totalRows), kMaxVisibleRows);
+        const float listH  = static_cast<float>(std::max(emptyLines.empty() ? 1 : 0, visible)) * rowH + emptyH + 0.012f;
+        const float h      = headerH + tabsH + listH + descBoxH + footerH;
 
         const uint32_t accent = (logicalTab == 2) ? col::kAccentPurple : ((logicalTab == 1) ? col::kAccentTeal : col::kAccentPink);
         const uint32_t selBg  = (logicalTab == 2) ? 0xA855F738u : ((logicalTab == 1) ? 0x14B8A638u : col::kAccentPinkSoft);
@@ -7689,7 +8007,7 @@ private:
                     lbl = tr(Str::ActorsRowSceneChar);
                     const ActorHudView& a = st.actors[static_cast<size_t>(safeTarget)];
                     const std::string fallbackNm = std::string(tr(Str::ActorLabel)) + " " + std::to_string(safeTarget + 1);
-                    const std::string nm = truncateUtf8(a.label.empty() ? fallbackNm : a.label, 18);
+                    const std::string& nm = a.label.empty() ? fallbackNm : a.label;
                     std::snprintf(val, sizeof(val), "◄ [%d/%d] %s ►", safeTarget + 1, actorCount, nm.c_str());
                     valCol = a.isFemale ? col::kAccentPink : col::kAccentBlue;
                     break;
@@ -7774,9 +8092,8 @@ private:
                 case ActorsRowKind::SavedChar: {
                     lbl = tr(Str::ActorsRowSavedChar);
                     const auto& sc = st.savedChars[static_cast<size_t>(safeSaved)];
-                    const std::string nm = truncateUtf8(sc.name, 16);
                     std::snprintf(val, sizeof(val), "◄ [%d/%d] %s (%s) ►",
-                                  safeSaved + 1, savedCount, nm.c_str(),
+                                  safeSaved + 1, savedCount, sc.name.c_str(),
                                   tr(sc.isFemale ? Str::GenderShortF : Str::GenderShortM));
                     valCol = sc.isFemale ? col::kAccentPink : col::kAccentBlue;
                     break;
@@ -7784,7 +8101,7 @@ private:
                 case ActorsRowKind::ReplaceSelected: {
                     const ActorHudView& target = st.actors[static_cast<size_t>(safeTarget)];
                     const std::string fallbackNm = std::string(tr(Str::ActorLabel)) + " " + std::to_string(safeTarget + 1);
-                    const std::string tNm = truncateUtf8(target.label.empty() ? fallbackNm : target.label, 14);
+                    const std::string& tNm = target.label.empty() ? fallbackNm : target.label;
                     std::snprintf(lblBuf, sizeof(lblBuf), tr(Str::ActorsReplaceTargetFmt), tNm.c_str());
                     if (actorCount > 1) {
                         std::snprintf(val, sizeof(val), "◄ [%d/%d] ► [Enter]", safeTarget + 1, actorCount);
@@ -7836,7 +8153,7 @@ private:
                     lbl = tr(Str::ActorsCastPreset);
                     const auto& cp = st.castPresets[static_cast<size_t>(safeCast)];
                     std::snprintf(val, sizeof(val), "◄ [%d/%d] %s (%dP) ►",
-                                  safeCast + 1, castCount, truncateUtf8(cp.name, 14).c_str(), cp.actorCount);
+                                  safeCast + 1, castCount, cp.name.c_str(), cp.actorCount);
                     valCol = col::kAccentPurple;
                     break;
                 }
@@ -7872,66 +8189,27 @@ private:
                 }
             }
 
-            const float valEstW = static_cast<float>(utf8Codepoints(val)) * iconWidthForHeight(0.0120f) * 0.58f;
+            const float valEstW = static_cast<float>(utf8DisplayCols(val)) * iconWidthForHeight(0.0120f) * 0.58f;
             const size_t maxLbl = maxCharsForWidth(w - 0.036f - valEstW, 0.0128f, 10);
-            drawText(truncateUtf8(lbl, maxLbl).c_str(), x + 0.014f, ry + 0.0075f, 0.0128f, lblCol, 0);
+            const auto lblLines = wrapUtf8Lines(lbl, maxLbl);
+            drawWrappedLines(lblLines, x + 0.014f, ry + (lblLines.size() > 1 ? 0.002f : 0.0075f),
+                             0.0128f, 0.0145f, lblCol, 0);
             drawText(val, x + w - 0.014f, ry + 0.0080f, 0.0120f, valCol, 2);
         }
 
-        if (showEmptySaved || showEmptyCasts) {
-            const float ey = listY + static_cast<float>(visible) * rowH + 0.008f;
-            const char* emptyMsg = showEmptySaved ? tr(Str::ActorsEmptySavedHint) : tr(Str::ActorsEmptyCastsHint);
-            drawText(truncateUtf8(emptyMsg, maxCharsForWidth(w - 0.028f, 0.0110f, 20)).c_str(),
-                     x + 0.014f, ey, 0.0110f, col::kTextDim, 0);
+        if (!emptyLines.empty()) {
+            const float ey = listY + static_cast<float>(visible) * rowH + 0.006f;
+            drawWrappedLines(emptyLines, x + 0.014f, ey, 0.0110f, 0.0160f, col::kTextDim, 0);
         }
 
         drawScrollbar(x + w - 0.007f, listY, listH - 0.010f, scroll, visible, totalRows);
 
-        // Fixed-height description box
+        // Dynamic multi-line description box (wraps until ALL text is shown, zero ellipsis)
         const float descY = y + headerH + tabsH + listH;
         drawRect(x, descY, w, descBoxH, 0x11161DC8u);
         drawRect(x + 0.008f, descY, w - 0.016f, 0.0014f, col::kSeparator);
-
-        const char* desc1 = "";
-        if (renaming) {
-            desc1 = tr(Str::ActorsRenamePrompt);
-        } else if (totalRows == 0) {
-            desc1 = showEmptySaved ? tr(Str::ActorsEmptySavedHint) : tr(Str::ActorsEmptyCastsHint);
-        } else {
-            const ActorsRowKind curRow = rows[std::clamp(cursor, 0, totalRows - 1)];
-            switch (curRow) {
-                case ActorsRowKind::SceneChar:       desc1 = tr(Str::ActorsDescSceneChar); break;
-                case ActorsRowKind::ActorVoiceVol:   desc1 = tr(Str::ActorsDescVoiceVol); break;
-                case ActorsRowKind::ActorErection:   desc1 = tr(Str::ActorsDescErection); break;
-                case ActorsRowKind::ActorPenisLength:desc1 = tr(Str::ActorsDescPenisLen); break;
-                case ActorsRowKind::ActorPenisGirth: desc1 = tr(Str::ActorsDescPenisGirth); break;
-                case ActorsRowKind::Save1to1:        desc1 = tr(Str::ActorsDescSave1to1); break;
-                case ActorsRowKind::SavePlayer1to1:  desc1 = tr(Str::ActorsDescSavePlayer1to1); break;
-                case ActorsRowKind::RemoveFromScene: desc1 = tr(Str::ActorsDescRemoveFromScene); break;
-                case ActorsRowKind::ReturnPlayer:    desc1 = tr(Str::ActorsDescReturnPlayer); break;
-                case ActorsRowKind::SavedChar:       desc1 = tr(Str::ActorsDescSavedChar); break;
-                case ActorsRowKind::ReplaceSelected: desc1 = tr(Str::ActorsDescReplaceSelected); break;
-                case ActorsRowKind::AddToScene:      desc1 = tr(Str::ActorsDescAddToScene); break;
-                case ActorsRowKind::ToggleSavedGender: desc1 = tr(Str::ActorsDescGender); break;
-                case ActorsRowKind::RenameSaved:     desc1 = tr(Str::ActorsDescRenameSaved); break;
-                case ActorsRowKind::DeleteSaved:     desc1 = tr(Str::ActorsDescDeleteSaved); break;
-                case ActorsRowKind::SaveCastPreset:  desc1 = tr(Str::ActorsDescSaveCast); break;
-                case ActorsRowKind::CastPreset:
-                    if (castCount > 0 && !st.castPresets[static_cast<size_t>(safeCast)].actorsDesc.empty()) {
-                        desc1 = st.castPresets[static_cast<size_t>(safeCast)].actorsDesc.c_str();
-                    } else {
-                        desc1 = tr(Str::ActorsDescCastPreset);
-                    }
-                    break;
-                case ActorsRowKind::ApplyCastPreset: desc1 = tr(Str::ActorsDescLoadCast); break;
-                case ActorsRowKind::StartCastPreset: desc1 = tr(Str::ActorsDescStartCast); break;
-                case ActorsRowKind::RenameCastPreset:desc1 = tr(Str::ActorsDescRenameCast); break;
-                case ActorsRowKind::DeleteCastPreset:desc1 = tr(Str::ActorsDescDeleteCast); break;
-            }
-        }
-        const size_t maxDesc = maxCharsForWidth(w - 0.024f, 0.0108f, 24);
-        drawText(truncateUtf8(desc1, maxDesc).c_str(), x + 0.012f, descY + 0.010f, 0.0108f,
-                 renaming ? col::kAccentPink : col::kTextPrimary, 0);
+        drawWrappedLines(descLines, x + 0.012f, descY + 0.0085f, 0.0108f, descStep,
+                         renaming ? col::kAccentPink : col::kTextPrimary, 0);
 
         const float fy = y + h - footerH;
         drawRect(x, fy, w, footerH, col::kFooterBg);
@@ -7945,21 +8223,11 @@ private:
     static void drawHeadMarker(const HeadMarkerView& hm) {
         if (!hm.visible) return;
         const uint32_t accent = hm.isFemale ? 0xFF4F8BFFu : 0x4FA8FFFFu;  // #FF4F8B (F) / #4FA8FF (M)
-        const std::string lbl = truncateUtf8(hm.label, 28);
-
-        // Estimate capsule width from UTF-8 codepoint count
-        size_t cpCount = 0;
-        for (size_t i = 0; i < lbl.size(); ) {
-            const unsigned char c = static_cast<unsigned char>(lbl[i]);
-            size_t adv = 1;
-            if ((c & 0xE0u) == 0xC0u)      adv = 2;
-            else if ((c & 0xF0u) == 0xE0u) adv = 3;
-            else if ((c & 0xF8u) == 0xF0u) adv = 4;
-            i += adv;
-            ++cpCount;
-        }
-        const float boxW = std::clamp(0.036f + static_cast<float>(cpCount) * 0.0068f, 0.090f, 0.210f);
-        constexpr float boxH     = 0.028f;
+        const auto lblLines   = wrapUtf8Lines(hm.label, 28);
+        size_t maxCols = 0;
+        for (const auto& l : lblLines) maxCols = std::max(maxCols, utf8DisplayCols(l.c_str()));
+        const float boxW = std::clamp(0.036f + static_cast<float>(maxCols) * 0.0068f, 0.090f, 0.240f);
+        const float boxH = 0.012f + static_cast<float>(std::max<size_t>(1u, lblLines.size())) * 0.0160f;
         constexpr float arrowGap = 0.013f;
 
         const float bx = std::clamp(hm.sx - boxW * 0.5f, 0.010f, 0.990f - boxW);
@@ -7970,7 +8238,7 @@ private:
         drawRect(bx, by, 0.0032f, boxH, accent);
         drawRect(bx, by + boxH - 0.0024f, boxW, 0.0024f, accent);
 
-        drawText(lbl.c_str(), bx + boxW * 0.5f + 0.0015f, by + 0.0055f, 0.0132f, col::kTextPrimary, 1);
+        drawWrappedLines(lblLines, bx + boxW * 0.5f + 0.0015f, by + 0.0055f, 0.0132f, 0.0160f, col::kTextPrimary, 1);
 
         // Crisp downward pointer ▼ right below the capsule pointing to actor's head
         const float ax = std::clamp(hm.sx, bx + 0.010f, bx + boxW - 0.010f);
@@ -8151,8 +8419,7 @@ private:
                         const std::string aName = (safeActor < static_cast<int>(st.actors.size()) && !st.actors[static_cast<size_t>(safeActor)].label.empty())
                                                       ? st.actors[static_cast<size_t>(safeActor)].label
                                                       : (std::string(tr(Str::ActorLabel)) + " " + std::to_string(safeActor + 1));
-                        std::snprintf(val, sizeof(val), "◄ [%d/%d] %s ►", safeActor + 1, actorCount,
-                                      truncateUtf8(aName, 14).c_str());
+                        std::snprintf(val, sizeof(val), "◄ [%d/%d] %s ►", safeActor + 1, actorCount, aName.c_str());
                         vc = (safeActor < static_cast<int>(st.actors.size()) && st.actors[static_cast<size_t>(safeActor)].isFemale)
                                  ? col::kAccentPink
                                  : col::kAccentBlue;
@@ -8241,8 +8508,10 @@ private:
                 }
             }
 
-            drawText(truncateUtf8(lbl, 26).c_str(), x + 0.012f, ry + 0.008f, 0.0128f,
-                     sel ? col::kTextPrimary : col::kTextSecondary, 0);
+            const float valEstW = static_cast<float>(utf8DisplayCols(val)) * iconWidthForHeight(0.0114f) * 0.56f;
+            const auto lblLines = wrapUtf8Lines(lbl, maxCharsForWidth(w - 0.030f - valEstW, 0.0128f, 10));
+            drawWrappedLines(lblLines, x + 0.012f, ry + (lblLines.size() > 1 ? 0.002f : 0.008f),
+                             0.0128f, 0.0145f, sel ? col::kTextPrimary : col::kTextSecondary, 0);
             drawText(val, x + w - 0.012f, ry + 0.0085f, 0.0114f, vc, 2);
         }
 
@@ -8310,7 +8579,7 @@ private:
             if (isDraft) {
                 std::snprintf(titleBuf, sizeof(titleBuf), "%s", tr(Str::SeqBuilderTitle));
             } else {
-                std::snprintf(titleBuf, sizeof(titleBuf), tr(Str::SeqStepsTitleFmt), truncateUtf8(e.name, 20).c_str());
+                std::snprintf(titleBuf, sizeof(titleBuf), tr(Str::SeqStepsTitleFmt), e.name.c_str());
             }
             const std::string sub = std::to_string(e.steps) + " " + tr(Str::SeqStepsShort) + " · " +
                                     (e.actorCount > 0 ? (std::to_string(e.actorCount) + "P · ") : "") +
@@ -8363,7 +8632,7 @@ private:
                             const int sIdx = idx - kSeqEditFirstRow;
                             const SequenceStepView& sv = e.stepViews[static_cast<size_t>(sIdx)];
                             on = sv.playable;
-                            lbl = std::to_string(sIdx + 1) + ". " + truncateUtf8(sv.sceneName, 20);
+                            lbl = std::to_string(sIdx + 1) + ". " + sv.sceneName;
                             if (sv.speed >= 0) lbl += " [v" + std::to_string(sv.speed + 1) + "]";
                             char durBuf[32];
                             if (sv.durationSec <= 0.05f) {
@@ -8411,7 +8680,7 @@ private:
                                 vc  = col::kAccentGreen;
                             } else {
                                 lbl = tr(Str::SeqRename);
-                                val = on ? ("[Enter] " + truncateUtf8(e.name, 14)) : "—";
+                                val = on ? ("[Enter] " + e.name) : "—";
                                 vc  = col::kAccentAmber;
                             }
                             break;
@@ -8419,7 +8688,7 @@ private:
                             const int sIdx = idx - firstStepRow;
                             const SequenceStepView& sv = e.stepViews[static_cast<size_t>(sIdx)];
                             on = sv.playable;
-                            lbl = std::to_string(sIdx + 1) + ". " + truncateUtf8(sv.sceneName, 20);
+                            lbl = std::to_string(sIdx + 1) + ". " + sv.sceneName;
                             if (sv.speed >= 0) lbl += " [v" + std::to_string(sv.speed + 1) + "]";
                             char durBuf[32];
                             if (sv.durationSec <= 0.05f) {
@@ -8436,8 +8705,11 @@ private:
                         }
                     }
                 }
-                drawText(truncateUtf8(lbl, 28).c_str(), x + 0.012f, ry + 0.009f, 0.0124f,
-                         !on ? col::kTextDim : (sel ? col::kTextPrimary : col::kTextSecondary), 0);
+                const float valEstW = static_cast<float>(utf8DisplayCols(val.c_str())) * iconWidthForHeight(0.0108f) * 0.56f;
+                const auto lblLines = wrapUtf8Lines(lbl, maxCharsForWidth(w - 0.030f - valEstW, 0.0124f, 10));
+                drawWrappedLines(lblLines, x + 0.012f, ry + (lblLines.size() > 1 ? 0.002f : 0.009f),
+                                 0.0124f, 0.0145f,
+                                 !on ? col::kTextDim : (sel ? col::kTextPrimary : col::kTextSecondary), 0);
                 drawText(val.c_str(), x + w - 0.012f, ry + 0.0095f, 0.0108f, on ? vc : col::kTextDim, 2);
             }
             if (stepCount == 0) {
@@ -8475,7 +8747,7 @@ private:
                                        ? (*st.sequences)[static_cast<size_t>(st.seqPlayingIdx)].name : std::string();
             std::snprintf(subBuf, sizeof(subBuf),
                           tr(st.seqPaused ? Str::SeqSubPausedFmt : Str::SeqSubPlayingFmt),
-                          truncateUtf8(nm, 20).c_str(), st.seqStep, std::max(1, st.seqStepCount));
+                          nm.c_str(), st.seqStep, std::max(1, st.seqStepCount));
         } else {
             std::snprintf(subBuf, sizeof(subBuf), "%s", tr(Str::SeqSubIdle));
         }
@@ -8567,7 +8839,7 @@ private:
                 const SequenceEntryView& e = (*st.sequences)[static_cast<size_t>(sIdx)];
                 on  = e.playable > 0;
                 const bool confirmDel = (delConfirmIdx == sIdx && isConfirmActive(delConfirmMs, nowMs));
-                lbl = std::string(sIdx == st.seqPlayingIdx ? "▶ " : "") + truncateUtf8(e.name, 22);
+                lbl = std::string(sIdx == st.seqPlayingIdx ? "▶ " : "") + e.name;
                 if (confirmDel) {
                     val = tr(Str::ConfirmDelAgain);
                     vc  = col::kAccentRed;
@@ -8579,12 +8851,15 @@ private:
                           (e.playable < e.steps ? std::to_string(e.playable) + "/" : std::string()) +
                           std::to_string(e.steps) + " " + tr(Str::SeqStepsShort) + "  " + formatMinSec(e.totalSec);
                     if (e.eventCount > 0) val += " ★" + std::to_string(e.eventCount);
-                    if (!e.furniture.empty()) val = truncateUtf8(e.furniture, 8) + "  " + val;
+                    if (!e.furniture.empty()) val = e.furniture + "  " + val;
                     vc = (e.playable < e.steps) ? col::kAccentAmber : col::kAccentGreen;
                 }
             }
-            drawText(truncateUtf8(lbl, 28).c_str(), x + 0.012f, ry + 0.009f, 0.0130f,
-                     !on ? col::kTextDim : (sel ? col::kTextPrimary : col::kTextSecondary), 0);
+            const float valEstW = static_cast<float>(utf8DisplayCols(val.c_str())) * iconWidthForHeight(0.0110f) * 0.56f;
+            const auto lblLines = wrapUtf8Lines(lbl, maxCharsForWidth(w - 0.030f - valEstW, 0.0130f, 10));
+            drawWrappedLines(lblLines, x + 0.012f, ry + (lblLines.size() > 1 ? 0.002f : 0.009f),
+                             0.0130f, 0.0145f,
+                             !on ? col::kTextDim : (sel ? col::kTextPrimary : col::kTextSecondary), 0);
             drawText(val.c_str(), x + w - 0.012f, ry + 0.0095f, 0.0110f, on ? vc : col::kTextDim, 2);
         }
         if (listCount == 0) {
@@ -8663,7 +8938,7 @@ private:
                 lbl = tr(Str::ActorLabel);
                 if (actorCount > 0) {
                     const ActorHudView& a = st.actors[static_cast<size_t>(safeActor)];
-                    val = "◄ " + truncateUtf8(a.label, 20) + " ►";
+                    val = "◄ " + a.label + " ►";
                     vc  = a.isFemale ? col::kAccentPink : col::kAccentBlue;
                 } else {
                     val = "—";
@@ -8708,8 +8983,10 @@ private:
                 }
             }
 
-            drawText(truncateUtf8(lbl, 26).c_str(), x + 0.012f, ry + 0.008f, 0.0126f,
-                     sel ? col::kTextPrimary : col::kTextSecondary, 0);
+            const float valEstW = static_cast<float>(utf8DisplayCols(val.c_str())) * iconWidthForHeight(0.0112f) * 0.56f;
+            const auto lblLines = wrapUtf8Lines(lbl, maxCharsForWidth(w - 0.030f - valEstW, 0.0126f, 10));
+            drawWrappedLines(lblLines, x + 0.012f, ry + (lblLines.size() > 1 ? 0.002f : 0.008f),
+                             0.0126f, 0.0145f, sel ? col::kTextPrimary : col::kTextSecondary, 0);
             drawText(val.c_str(), x + w - 0.012f, ry + 0.0085f, 0.0112f, vc, 2);
         }
 
@@ -8763,7 +9040,7 @@ private:
                 lbl = tr(Str::ActorLabel);
                 if (actorCount > 0) {
                     const ActorHudView& a = st.actors[static_cast<size_t>(safeActor)];
-                    val = "◄ " + truncateUtf8(a.label, 20) + " ►";
+                    val = "◄ " + a.label + " ►";
                     vc  = a.isFemale ? col::kAccentPink : col::kAccentBlue;
                 } else {
                     val = "—";
@@ -8865,8 +9142,9 @@ private:
     bool                  renamingSeq_           = false;
     bool                  renamingContact_       = false;
     uint32_t              renameContactId_       = 0;
-    int                   sceneMenuTab_          = 0;   // 0=Scene, 1=Actors, 2=Camera
+    int                   sceneMenuTab_          = 0;   // 0=Scene, 1=Actors, 2=Camera, 3=Settings
     bool                  sceneMenuCompact_      = false;
+    bool                  settingsFromSceneTab_  = false;
     int                   photoStudioTab_        = 0;   // 0=PhotoMode/DoF/Facial, 1=Studio Lighting
     int                   photoActorIdx_         = 0;
     int                   photoLightSlot_        = 0;
