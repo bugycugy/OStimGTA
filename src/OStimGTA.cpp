@@ -183,6 +183,7 @@ static native_prompt::NativeInvitePromptController g_nativeInvitePrompt;
 #endif
 static SceneCastPresetStore         g_castPresets;
 static GraphTable                   g_graph;
+static FavoritesStore               g_favorites;
 static AlignmentDB                  g_alignDB;
 static AnchorOffsetDB               g_anchorOffsetDB;
 static OAnimCache                   g_animCache;
@@ -203,11 +204,13 @@ static ui::UiOverlay                g_ui;
 static gamepad::GamepadController   g_gamepad;
 static gamepad::GamepadCamAxes      g_gamepadCamAxes;
 static std::atomic<bool>            g_gamepadEnabledAtomic{true};
+static nat::WorldPromptSuppressor   g_worldPromptSuppressor;
 
 static std::string                  g_gameDir;
 static std::string                  g_dllDir;
 static std::string                  g_alignPath;
 static std::string                  g_anchorOffsetPath;
+static std::string                  g_favoritesPath;
 static seq::Player                  g_seqPlayer;
 static seq::Recorder                g_seqRecorder;
 static std::vector<seq::Sequence>   g_sequences;
@@ -249,6 +252,38 @@ static Ped                             g_nearestNpc{};
 static float                           g_nearestNpcDist      = 0.0f;
 static bool                            g_nearestNpcFemale    = true;
 static int                             g_nearbyAdultNpcCount = 0;
+static std::vector<Ped>                g_freeroamUndressedPeds;
+
+static bool isFreeroamUndressedPed(Ped p) {
+    if (!p.valid()) return false;
+    for (const Ped& fp : g_freeroamUndressedPeds) {
+        if (fp == p) return true;
+    }
+    return false;
+}
+
+static void eraseFreeroamUndressedPed(Ped p) {
+    g_freeroamUndressedPeds.erase(
+        std::remove_if(g_freeroamUndressedPeds.begin(), g_freeroamUndressedPeds.end(),
+                       [&](const Ped& fp) { return fp == p; }),
+        g_freeroamUndressedPeds.end());
+}
+
+static void pruneFreeroamUndressedPeds() {
+    g_freeroamUndressedPeds.erase(
+        std::remove_if(g_freeroamUndressedPeds.begin(), g_freeroamUndressedPeds.end(),
+                       [](const Ped& fp) { return !fp.valid() || !nat::doesEntityExist(fp); }),
+        g_freeroamUndressedPeds.end());
+}
+
+static void redressAllFreeroamPeds() {
+    for (const Ped& fp : g_freeroamUndressedPeds) {
+        if (fp.valid() && nat::doesEntityExist(fp)) {
+            redressPed(fp);
+        }
+    }
+    g_freeroamUndressedPeds.clear();
+}
 
 // Contextual target-lock NPC focus (4.7)
 static bool                            g_hasFocusedNpc       = false;
@@ -618,7 +653,12 @@ static void buildSceneCatalog() {
         ev.iconPath      = pickSceneIcon(*n);
         ev.actorCount    = n->actorCount();
         ev.furnitureType = n->furnitureType;
-        ev.categoryMask  = classifySceneCategories(*n);
+        ev.categoryMask     = classifySceneCategories(*n);
+        ev.curatedGroupMask = ostim::classifyCuratedGroups(*n, &g_graph);
+        ev.isFavorite       = g_favorites.contains(n->id);
+        if (ev.isFavorite) {
+            ev.categoryMask |= (1u << static_cast<uint8_t>(ui::SceneCategory::FAVORITES));
+        }
         ev.searchKey     = scene_search::buildKey(ev.name, n->fileStem.empty() ? n->id : n->fileStem, ev.modpack);
         if (n->seqPos > 0 && n->seqLen >= 2) {
             ev.seqPos = n->seqPos;
@@ -719,6 +759,18 @@ static void buildSceneCatalog() {
 
     g_sceneCatalog   = std::move(catalog);
     g_availablePacks = std::move(packs);
+}
+
+static void refreshCatalogFavorites() {
+    if (!g_sceneCatalog) return;
+    auto updated = std::make_shared<std::vector<ui::SceneEntryView>>(*g_sceneCatalog);
+    constexpr uint32_t kFavBit = (1u << static_cast<uint8_t>(ui::SceneCategory::FAVORITES));
+    for (ui::SceneEntryView& ev : *updated) {
+        ev.isFavorite = g_favorites.contains(ev.sceneId);
+        if (ev.isFavorite) ev.categoryMask |= kFavBit;
+        else               ev.categoryMask &= ~kFavBit;
+    }
+    g_sceneCatalog = std::move(updated);
 }
 
 // ============================================================================
@@ -2520,6 +2572,11 @@ static void stopActiveScene(bool redress) {
     hooks::kb_filter::setWheelCapture(false);
     hooks::kb_filter::consumeWheelDelta();
     if (g_thread.isActive()) {
+        if (redress) {
+            for (const auto& a : g_thread.actors()) {
+                eraseFreeroamUndressedPed(a.ped);
+            }
+        }
         g_thread.stop(redress);
     }
     restoreHiddenPlayer(true);
@@ -2527,6 +2584,7 @@ static void stopActiveScene(bool redress) {
     restoreWaypointAfterScene();
     restoreNearbyWorldBlipsAfterScene();
     nat::hidePedWeaponForCutscene(nat::playerPedId(), false);
+    g_worldPromptSuppressor.restore();
     nat::setScriptedSceneMode(false);
     g_scriptedSceneCamMode = false;
     g_photoMode.resetOnSceneEnd();
@@ -2535,6 +2593,7 @@ static void stopActiveScene(bool redress) {
     g_photoFrozen.store(false, std::memory_order_relaxed);
     g_skelMgr.setAllActorsPaused(false);
     g_skelMgr.clearAll();
+    skel::resetAllActorPenisScales();
     g_facial.clearAll();
     g_exprDirector.clearAll();
     g_audio.stopAll();
@@ -2960,6 +3019,7 @@ static void applyAllConfigToEngines() {
     ppa::g_enabled.store(g_cfg.enablePPA, std::memory_order_relaxed);
     ppa::g_strength.store(std::clamp(g_cfg.ppaStrength, 0.0f, 2.0f), std::memory_order_relaxed);
     skel::setPenisScale(g_cfg.penisLengthScale, g_cfg.penisGirthScale);
+    ostim::setKeepJewelryOnUndress(g_cfg.keepJewelryOnUndress);
     g_phys.applyConfig(g_cfg);
     hair_fix::g_enabled.store(false, std::memory_order_relaxed);
     g_gamepadEnabledAtomic.store(g_cfg.gamepadEnabled, std::memory_order_relaxed);
@@ -3544,6 +3604,66 @@ static void processUiCommands() {
                 break;
             }
 
+            case ui::UiCommandType::JUMP_RANDOM_IN_GROUP: {
+                const int rawGrp = std::clamp(cmd.intArg, 0, static_cast<int>(ostim::CuratedGroup::COUNT) - 1);
+                const ostim::CuratedGroup grp = static_cast<ostim::CuratedGroup>(rawGrp);
+                const int targetActors = g_thread.isActive() ? g_thread.actorCount() : 2;
+                std::string curFurn;
+                std::string excludeId;
+                if (g_thread.isActive()) {
+                    const ThreadSnapshot snap = g_thread.getSnapshot();
+                    curFurn   = snap.furnitureType;
+                    excludeId = snap.sceneId;
+                }
+                const auto cands = g_graph.searchNodes(targetActors, "", "");
+                const SceneNode* picked = ostim::pickRandomFromGroup(
+                    cands, grp, curFurn, targetActors, 0ULL, excludeId, &g_graph);
+                const char* grpName = ui::curatedGroupLabel(grp);
+                if (!picked) {
+                    char msg[160];
+                    std::snprintf(msg, sizeof(msg), i18n::tr(i18n::Str::MsgRandomGroupEmptyFmt), grpName);
+                    setBanner(msg, 2600ULL, true);
+                    break;
+                }
+                if (g_thread.isActive()) {
+                    pauseSequenceForUser();
+                    g_thread.navigateTo(picked);
+                } else {
+                    startMultiActorScene(picked->actorCount(), picked, g_cfg.npcSearchRadius);
+                }
+                const std::string disp = picked->displayName.empty() ? picked->id : picked->displayName;
+                char msg[192];
+                std::snprintf(msg, sizeof(msg), i18n::tr(i18n::Str::MsgRandomGroupPickedFmt), grpName, disp.c_str());
+                setBanner(msg, 2400ULL, false);
+                publishUiViewState();
+                g_viewDirty = false;
+                break;
+            }
+
+            case ui::UiCommandType::TOGGLE_FAVORITE_SCENE: {
+                std::string targetId = cmd.strArg;
+                if (targetId.empty() && g_thread.isActive()) {
+                    targetId = g_thread.getSnapshot().sceneId;
+                }
+                if (!targetId.empty()) {
+                    const bool nowFav = g_favorites.toggle(targetId);
+                    if (!g_favoritesPath.empty()) {
+                        g_favorites.save(g_favoritesPath);
+                    }
+                    refreshCatalogFavorites();
+                    const SceneNode* sn = g_graph.findNode(targetId);
+                    const std::string disp = (sn && !sn->displayName.empty()) ? sn->displayName : targetId;
+                    char msg[160];
+                    std::snprintf(msg, sizeof(msg),
+                                  i18n::tr(nowFav ? i18n::Str::MsgFavoriteAddedFmt : i18n::Str::MsgFavoriteRemovedFmt),
+                                  disp.c_str());
+                    setBanner(msg, 2200ULL, false);
+                    publishUiViewState();
+                    g_viewDirty = false;
+                }
+                break;
+            }
+
             case ui::UiCommandType::SPEED_DELTA:
                 if (g_thread.isActive()) {
                     if (cmd.intArg > 0) g_thread.speedUp();
@@ -3551,6 +3671,49 @@ static void processUiCommands() {
                     g_viewDirty = true;
                 }
                 break;
+
+            case ui::UiCommandType::SET_PLAYBACK_SPEED_MULT: {
+                const float mult = (cmd.floatArg <= 0.0f) ? 1.0f : OStimThread::clampPlaybackSpeedMult(cmd.floatArg);
+                g_cfg.playbackSpeedMult = mult;
+                g_thread.setPlaybackSpeedMult(mult);
+                publishUiViewState();
+                g_viewDirty = false;
+                break;
+            }
+
+            case ui::UiCommandType::FREEROAM_TOGGLE_UNDRESS_NEAREST: {
+                if (g_thread.isActive()) break;
+                pruneFreeroamUndressedPeds();
+                refreshNearestAdultNpc(6.0f);
+                if (!g_hasNearestNpc || !g_nearestNpc.valid() || !safety::isAdultLivingHumanPed(g_nearestNpc)) {
+                    setBanner(i18n::tr(i18n::Str::MsgFreeroamNoNpc), 2600ULL, true);
+                    g_viewDirty = true;
+                    break;
+                }
+                if (vicepeds::isCustomPed(g_nearestNpc)) {
+                    const char* msg = (i18n::getLang() == i18n::Lang::RU)
+                                          ? "VicePeds: персонажи не раздеваются — нужна раздетая модель (.character)"
+                                          : "VicePeds: custom characters cannot be undressed — use a nude .character model";
+                    setBanner(msg, 4500ULL, false);
+                    g_viewDirty = true;
+                    break;
+                }
+                if (isFreeroamUndressedPed(g_nearestNpc)) {
+                    redressPed(g_nearestNpc);
+                    eraseFreeroamUndressedPed(g_nearestNpc);
+                    setBanner(i18n::tr(i18n::Str::MsgFreeroamRedressed), 2400ULL, false);
+                } else {
+                    // Freeroam undress always applies built-in OStimGTA anatomy
+                    undressPed(g_nearestNpc, 0xFFFFFFFFu, /*fullStrip=*/true, /*applyAnatomy=*/true,
+                               &g_cfg.defaultFemale, &g_cfg.defaultMale);
+                    noteAnatomy(g_nearestNpc);
+                    g_freeroamUndressedPeds.push_back(g_nearestNpc);
+                    setBanner(i18n::tr(i18n::Str::MsgFreeroamUndressed), 2400ULL, false);
+                }
+                publishUiViewState();
+                g_viewDirty = false;
+                break;
+            }
 
             case ui::UiCommandType::TOGGLE_UNDRESS:
                 if (g_thread.isActive()) {
@@ -4411,6 +4574,7 @@ static void processUiCommands() {
                 g_cfg.enableUndressAnim           = p.enableUndressAnim;
                 g_cfg.applyAnatomy                = p.applyAnatomy;
                 g_cfg.redressOnEnd                = p.redressOnEnd;
+                g_cfg.keepJewelryOnUndress        = p.keepJewelryOnUndress;
                 g_cfg.noDirt                      = p.noDirt;
 
                 // Physiology (Block 1: OCum Ascended, OSweat, OBlush, OInflation)
@@ -4429,6 +4593,7 @@ static void processUiCommands() {
                 g_cfg.cumViscosity                = std::clamp(p.cumViscosity, 0.25f, 4.0f);
                 g_cfg.cumSpurtCount               = std::clamp(p.cumSpurtCount, 0, 15);
                 g_cfg.cumDurationSec              = (p.cumDurationSec <= 0.5f) ? 0.0f : std::clamp(p.cumDurationSec, 30.0f, 7200.0f);
+                g_cfg.cumDripDurationSec          = (p.cumDripDurationSec <= 0.5f) ? 0.0f : std::clamp(p.cumDripDurationSec, 5.0f, 7200.0f);
                 g_cfg.enableSweat                 = p.enableSweat;
                 g_cfg.sweatStyle                  = std::clamp(p.sweatStyle, 0, 1);
                 g_cfg.sweatStrength               = std::clamp(p.sweatStrength, 0.0f, 3.0f);
@@ -4438,7 +4603,7 @@ static void processUiCommands() {
                 g_cfg.blushStrength               = std::clamp(p.blushStrength, 0.0f, 2.0f);
                 g_cfg.enableInflation             = p.enableInflation;
                 g_cfg.inflationStrength           = std::clamp(p.inflationStrength, 0.0f, 2.0f);
-                g_cfg.inflationDurationSec        = std::clamp(p.inflationDurationSec, 20.0f, 600.0f);
+                g_cfg.inflationDurationSec        = (p.inflationDurationSec <= 0.5f) ? 0.0f : std::clamp(p.inflationDurationSec, 20.0f, 7200.0f);
                 g_cfg.penisLengthScale            = std::clamp(p.penisLengthScale, 0.50f, 2.00f);
                 g_cfg.penisGirthScale             = std::clamp(p.penisGirthScale,  0.50f, 2.00f);
 
@@ -4462,6 +4627,7 @@ static void processUiCommands() {
                 g_cfg.autoNextStage               = p.autoNextStage;
                 g_cfg.autoNextLoops               = std::clamp(p.autoNextLoops, 1, 10);
                 g_cfg.transitionBlendSec          = std::clamp(p.transitionBlendSec, 0.0f, 1.5f);
+                g_cfg.playbackSpeedMult           = OStimThread::clampPlaybackSpeedMult(p.playbackSpeedMult);
                 g_cfg.autoModeAnimDurationSec     = std::clamp(p.autoModeAnimDurationSec, 5.0f, 90.0f);
                 g_cfg.autoModeForeplayThreshold   = std::clamp(p.autoModeForeplayThreshold, 10.0f, 90.0f);
                 g_cfg.autoModeForeplayDurationSec = std::clamp(p.autoModeForeplayDurationSec, 4.0f, 90.0f);
@@ -4506,6 +4672,10 @@ static void processUiCommands() {
                 g_cfg.showInstantInvitePrompt     = p.showInstantInvitePrompt;
                 g_cfg.instantInvitePromptAction   = native_prompt::clampPresetIndex(p.instantInvitePromptAction);
                 g_cfg.enablePhoneApp              = p.enablePhoneApp;
+                g_cfg.hideWorldPromptsInScene     = p.hideWorldPromptsInScene;
+                if (!g_cfg.hideWorldPromptsInScene) {
+                    g_worldPromptSuppressor.restore();
+                }
                 phone_ui::PhoneUiBridge::instance().setAppEnabled(g_cfg.enablePhoneApp);
 
                 // Gamepad / Controller
@@ -4913,6 +5083,20 @@ static void processUiCommands() {
             case ui::UiCommandType::SET_ACTOR_ERECTION: {
                 if (!g_thread.isActive()) break;
                 g_thread.setActorErectionOverride(cmd.intValue, static_cast<int8_t>(cmd.intValue2));
+                publishUiViewState();
+                g_viewDirty = false;
+                break;
+            }
+
+            case ui::UiCommandType::SET_ACTOR_PENIS_SCALE: {
+                if (!g_thread.isActive()) break;
+                if (cmd.subArg == 1) {
+                    g_thread.setActorPenisGirthOverride(cmd.intValue, cmd.floatArg);
+                    skel::setActorPenisGirth(cmd.intValue, cmd.floatArg);
+                } else {
+                    g_thread.setActorPenisLengthOverride(cmd.intValue, cmd.floatArg);
+                    skel::setActorPenisLength(cmd.intValue, cmd.floatArg);
+                }
                 publishUiViewState();
                 g_viewDirty = false;
                 break;
@@ -5525,7 +5709,9 @@ static void publishUiViewState() {
     v.nearestNpcName      = g_hasNearestNpc
                                 ? i18n::tr(g_nearestNpcFemale ? i18n::Str::GenderFemale : i18n::Str::GenderMale)
                                 : "";
-    v.nearbyAdultNpcCount = g_nearbyAdultNpcCount;
+    v.nearbyAdultNpcCount         = g_nearbyAdultNpcCount;
+    v.nearestNpcFreeroamUndressed = (g_hasNearestNpc && isFreeroamUndressedPed(g_nearestNpc));
+    v.freeroamUndressedCount      = static_cast<int>(g_freeroamUndressedPeds.size());
 
     v.activeCompanionName       = g_companion.isActive() ? g_companion.displayName() : std::string{};
 
@@ -5633,8 +5819,10 @@ static void publishUiViewState() {
         v.speedCount      = snap.speedCount;
         v.rolePermIndex   = snap.rolePermIndex;
         v.rolePermTotal   = snap.rolePermTotal;
-        v.speedMultiplier = snap.playbackSpeed;
-        v.autoModeActive  = snap.autoMode;
+        v.speedMultiplier        = snap.playbackSpeed;
+        v.playbackSpeedMult      = snap.playbackSpeedMult;
+        v.autoModeActive         = snap.autoMode;
+        v.currentSceneIsFavorite = g_favorites.contains(snap.sceneId);
         {
             float rx = 1.0f, ry = 0.0f, fx = 0.0f, fy = 1.0f;
             getActiveCamHorizontalBasis(rx, ry, fx, fy);
@@ -5664,9 +5852,12 @@ static void publishUiViewState() {
             hv.isUndressed         = as.undressed;
             hv.voiceVolumeOverride = as.voiceVolumeOverride;
             hv.erectionOverride    = as.erectionOverride;
+            hv.penisLengthOverride = as.penisLengthOverride;
+            hv.penisGirthOverride  = as.penisGirthOverride;
             hv.femaleApp   = as.femaleApp;
             hv.maleApp     = as.maleApp;
             if (i < g_thread.actors().size()) {
+                skel::setActorPenisScale(static_cast<int>(i), as.penisLengthOverride, as.penisGirthOverride);
                 readBodyMorphs(g_thread.actors()[i].ped, hv.bodyMorphs);
                 skel::setActorBreastLift(static_cast<int>(i), hv.bodyMorphs[kBreastLiftChannelIdx]);
                 queryPedSlotMasks(g_thread.actors()[i].ped, hv.wornSlotMask, hv.strippedSlotMask);
@@ -6215,6 +6406,13 @@ static void tickGamepad(uint64_t nowMs) {
         // Active scene with menu closed: block phone, weapons, combat, jump, melee, interact & movement
         // while keeping camera rotation (INPUT_LOOK_*), FreeCam, and ESC pause responsive.
         nat::disableSceneGameplayControls(0);
+    }
+
+    // Suppress world interaction prompts ("F: Close Door", "E: Sit", etc.) while a scene is active
+    if (inScene && g_cfg.hideWorldPromptsInScene) {
+        g_worldPromptSuppressor.suppressFrame();
+    } else {
+        g_worldPromptSuppressor.restore();
     }
 
     static bool     s_gpQuickAlignActive    = false;
@@ -6917,7 +7115,10 @@ static void scriptMainImpl() {
         g_animCache.addSearchDir(pjoin(g_cfg.dataDir, "animations"));
     }
 
-    // 5. Load OStim scene graph, actions, translations & animation manifest
+    // 5. Load OStim scene graph, actions, translations, favorites & animation manifest
+    g_favoritesPath = (!g_cfg.dataDir.empty() ? pjoin(g_cfg.dataDir, "favorites.ini")
+                                              : pjoin(g_dllDir, "favorites.ini"));
+    g_favorites.load(g_favoritesPath);
     const bool graphOk = g_graph.load(g_cfg.dataDir);
     buildSceneCatalog();
 
@@ -8183,6 +8384,8 @@ static void scriptMainImpl() {
 #endif
     g_companion.shutdown();
     stopActiveScene(g_cfg.redressOnEnd);
+    redressAllFreeroamPeds();
+    g_worldPromptSuppressor.restore();
     tickWantedSuppression(false, 0);
     if (g_scriptedSceneCamMode) {
         nat::setScriptedSceneMode(false);

@@ -1119,6 +1119,48 @@ enum class Str : uint16_t {
     MsgTargetCleared,
     MsgTargetNoneFound,
     SetLockGameControls,
+    // --- Part 2 ---
+    ActorsRowPenisLen,
+    ActorsRowPenisGirth,
+    ActorsPenisGlobalFmt,
+    ActorsPenisCustomFmt,
+    ActorsDescPenisLen,
+    ActorsDescPenisGirth,
+    CatFavorites,
+    SceneFavoriteAdd,
+    SceneFavoriteRemove,
+    MsgFavoriteAddedFmt,
+    MsgFavoriteRemovedFmt,
+    SearchEmptyFavorites,
+    SetHideWorldPrompts,
+    SetKeepJewelry,
+    StartFreeroamUndress,
+    StartFreeroamRedress,
+    MsgFreeroamUndressed,
+    MsgFreeroamRedressed,
+    MsgFreeroamNoNpc,
+    ScenePlaybackMult,
+    SetPlaybackSpeedMult,
+    GrpAll,
+    GrpForeplayM,
+    GrpForeplayF,
+    GrpForeplayMutual,
+    GrpConsensual,
+    GrpRough,
+    GrpVaginal,
+    GrpAnal,
+    GrpMissionary,
+    GrpDoggy,
+    GrpCowgirl,
+    GrpRevCowgirl,
+    GrpStanding,
+    GrpOral,
+    Grp69,
+    GrpManual,
+    SearchFilterGroupPrefix,
+    MsgRandomGroupPickedFmt,
+    MsgRandomGroupEmptyFmt,
+    SetCumDripDuration,
 
     COUNT
 };
@@ -5709,6 +5751,89 @@ inline constexpr const char* kTable[kStrCount][kLangCount] = {
      "场景中锁定游戏操作",
      "場景中鎖定遊戲操作",
      "Sahnede Oyun Kontrollerini Kilitle"},
+    // --- Part 2 ---
+    /* ActorsRowPenisLen */
+    {"Penis Length", "Longueur pénis", "Penislänge", "Lunghezza pene", "Largo del pene", "Comp. do pênis", "Długość penisa", "Длина пениса", "음경 길이", "陰茎の長さ", "阴茎长度", "陰莖長度", "Penis Uzunluğu"},
+    /* ActorsRowPenisGirth */
+    {"Penis Girth", "Épaisseur pénis", "Penisumfang", "Spessore pene", "Grosor del pene", "Grossura pênis", "Grubość penisa", "Толщина пениса", "음경 굵기", "陰茎の太さ", "阴茎粗细", "陰莖粗細", "Penis Kalınlığı"},
+    /* ActorsPenisGlobalFmt */
+    {"◄ Global (%.2fx) ►", "◄ Global (%.2fx) ►", "◄ Global (%.2fx) ►", "◄ Globale (%.2fx) ►", "◄ Global (%.2fx) ►", "◄ Global (%.2fx) ►", "◄ Globalnie (%.2fx) ►", "◄ Общ. (%.2fx) ►", "◄ 전역 (%.2fx) ►", "◄ 全体 (%.2fx) ►", "◄ 全局 (%.2fx) ►", "◄ 全域 (%.2fx) ►", "◄ Genel (%.2fx) ►"},
+    /* ActorsPenisCustomFmt */
+    {"◄ %.2fx ► [Del: Global]", "◄ %.2fx ► [Suppr: Glob.]", "◄ %.2fx ► [Entf: Glob.]", "◄ %.2fx ► [Canc: Glob.]", "◄ %.2fx ► [Supr: Glob.]", "◄ %.2fx ► [Del: Global]", "◄ %.2fx ► [Del: Global]", "◄ %.2fx ► [Del: Общ.]", "◄ %.2fx ► [Del: 전역]", "◄ %.2fx ► [Del: 全体]", "◄ %.2fx ► [Del: 全局]", "◄ %.2fx ► [Del: 全域]", "◄ %.2fx ► [Del: Genel]"},
+    /* ActorsDescPenisLen */
+    {"Per-actor penis length override (0.50x..2.00x). Enter/Del resets to global setting.", "Longueur individuelle du pénis (0.50x..2.00x). Entrée/Suppr réinitialise au réglage global.", "Individuelle Penislänge für diesen Akteur (0.50x..2.00x). Enter/Entf = global.", "Lunghezza pene individuale (0.50x..2.00x). Invio/Canc ripristina il valore globale.", "Largo de pene individual (0.50x..2.00x). Enter/Supr restablece al ajuste global.", "Comprimento individual do pênis (0.50x..2.00x). Enter/Del restaura o global.", "Indywidualna długość penisa aktora (0.50x..2.00x). Enter/Del resetuje do globalnej.", "Индивидуальная длина пениса актёра (0.50x..2.00x). Enter/Del — сброс к общей настройке.", "배우별 음경 길이 재정의 (0.50x..2.00x). Enter/Del로 전역 설정 복원.", "アクター個別の陰茎の長さ倍率 (0.50x..2.00x)。Enter/Delで全体設定に戻します。", "单个角色的阴茎长度倍率 (0.50x..2.00x)。按 Enter/Del 恢复全局设置。", "單一角色的陰莖長度倍率 (0.50x..2.00x)。按 Enter/Del 恢復全域設定。", "Aktöre özel penis uzunluğu (0.50x..2.00x). Enter/Del ile genel ayara döner."},
+    /* ActorsDescPenisGirth */
+    {"Per-actor penis girth override (0.50x..2.00x). Enter/Del resets to global setting.", "Épaisseur individuelle du pénis (0.50x..2.00x). Entrée/Suppr réinitialise au réglage global.", "Individueller Penisumfang für diesen Akteur (0.50x..2.00x). Enter/Entf = global.", "Spessore pene individuale (0.50x..2.00x). Invio/Canc ripristina il valore globale.", "Grosor de pene individual (0.50x..2.00x). Enter/Supr restablece al ajuste global.", "Grossura individual do pênis (0.50x..2.00x). Enter/Del restaura o global.", "Indywidualna grubość penisa aktora (0.50x..2.00x). Enter/Del resetuje do globalnej.", "Индивидуальная толщина пениса актёра (0.50x..2.00x). Enter/Del — сброс к общей настройке.", "배우별 음경 굵기 재정의 (0.50x..2.00x). Enter/Del로 전역 설정 복원.", "アクター個別の陰茎の太さ倍率 (0.50x..2.00x)。Enter/Delで全体設定に戻します。", "单个角色的阴茎粗细倍率 (0.50x..2.00x)。按 Enter/Del 恢复全局设置。", "單一角色的陰莖粗細倍率 (0.50x..2.00x)。按 Enter/Del 恢復全域設定。", "Aktöre özel penis kalınlığı (0.50x..2.00x). Enter/Del ile genel ayara döner."},
+    /* CatFavorites */
+    {"★ Fav", "★ Fav", "★ Fav", "★ Pref", "★ Fav", "★ Fav", "★ Ulub", "★ Избр.", "★ 즐겨찾기", "★ お気", "★ 收藏", "★ 收藏", "★ Fav"},
+    /* SceneFavoriteAdd */
+    {"Add to Favorites", "Ajouter aux favoris", "Zu Favoriten", "Aggiungi ai preferiti", "Añadir a favoritos", "Adicionar aos fav.", "Dodaj do ulubionych", "В избранное", "즐겨찾기 추가", "お気に入りに追加", "添加到收藏", "加入收藏", "Favorilere Ekle"},
+    /* SceneFavoriteRemove */
+    {"Remove Favorite", "Retirer des favoris", "Aus Favoriten", "Rimuovi dai preferiti", "Quitar de favoritos", "Remover dos fav.", "Usuń z ulubionych", "Убрать из избр.", "즐겨찾기 제거", "お気に入りから削除", "取消收藏", "移除收藏", "Favorilerden Çıkar"},
+    /* MsgFavoriteAddedFmt */
+    {"★ Added to Favorites: %s", "★ Ajouté aux favoris : %s", "★ Zu Favoriten hinzugefügt: %s", "★ Aggiunto ai preferiti: %s", "★ Añadido a favoritos: %s", "★ Adicionado aos favoritos: %s", "★ Dodano do ulubionych: %s", "★ Добавлено в избранное: %s", "★ 즐겨찾기에 추가됨: %s", "★ お気に入りに追加: %s", "★ 已添加到收藏: %s", "★ 已加入收藏: %s", "★ Favorilere eklendi: %s"},
+    /* MsgFavoriteRemovedFmt */
+    {"Removed from Favorites: %s", "Retiré des favoris : %s", "Aus Favoriten entfernt: %s", "Rimosso dai preferiti: %s", "Eliminado de favoritos: %s", "Removido dos favoritos: %s", "Usunięto z ulubionych: %s", "Удалено из избранного: %s", "즐겨찾기에서 제거됨: %s", "お気に入りから削除: %s", "已从收藏移除: %s", "已從收藏移除: %s", "Favorilerden çıkarıldı: %s"},
+    /* SearchEmptyFavorites */
+    {"No favorite scenes yet — press V on any scene", "Aucun favori — appuyez sur V sur une scène", "Noch keine Favoriten — V bei einer Szene drücken", "Nessun preferito — premi V su una scena", "Sin favoritos aún — pulsa V en una escena", "Sem favoritos — pressione V em uma cena", "Brak ulubionych — naciśnij V na scenie", "В избранном пусто — нажмите V на любой сцене", "즐겨찾기가 없습니다 — 장면에서 V를 누르세요", "お気に入りがありません — シーンでVを押してください", "暂无收藏场景 — 在任意场景按 V 收藏", "尚無收藏場景 — 在任意場景按 V 收藏", "Henüz favori yok — herhangi bir sahnede V'ye basın"},
+    /* SetHideWorldPrompts */
+    {"Hide World Prompts in Scene", "Masquer invites du monde", "Welt-Hinweise ausblenden", "Nascondi avvisi mondo", "Ocultar avisos del mundo", "Ocultar avisos do mundo", "Ukryj podpowiedzi świata", "Скрывать подсказки мира", "장면 중 월드 프롬프트 숨김", "シーン中ワールド表示を隠す", "场景中隐藏世界交互提示", "場景中隱藏世界互動提示", "Sahnede Dünya İstemlerini Gizle"},
+    /* SetKeepJewelry */
+    {"Keep Jewelry on Undress", "Garder les bijoux", "Schmuck behalten", "Mantieni i gioielli", "Conservar joyas", "Manter joias", "Zostaw biżuterię", "Оставлять украшения", "탈의 시 장신구 유지", "脱衣時に装飾品を維持", "脱衣时保留饰品", "脫衣時保留飾品", "Soyunurken Takıları Koru"},
+    /* StartFreeroamUndress */
+    {"Undress Nearest NPC", "Déshabiller PNJ proche", "Nächsten NPC ausziehen", "Spoglia PNG vicino", "Desvestir PNJ cercano", "Despir NPC próximo", "Rozbierz najbliższego NPC", "Раздеть ближайшего NPC", "가까운 NPC 탈의", "最寄りのNPCを脱がす", "脱去最近NPC的衣物", "脫去最近NPC的衣物", "En Yakın NPC'yi Soy"},
+    /* StartFreeroamRedress */
+    {"Redress Nearest NPC", "Rhabiller PNJ proche", "Nächsten NPC anziehen", "Rivesti PNG vicino", "Vestir PNJ cercano", "Vestir NPC próximo", "Ubierz najbliższego NPC", "Одеть ближайшего NPC", "가까운 NPC 착의", "最寄りのNPCを着せる", "为最近NPC穿回衣物", "為最近NPC穿回衣物", "En Yakın NPC'yi Giydir"},
+    /* MsgFreeroamUndressed */
+    {"Freeroam: nearest NPC undressed", "Libre : PNJ proche déshabillé", "Freeroam: Nächster NPC ausgezogen", "Freeroam: PNG vicino spogliato", "Libre: PNJ cercano desvestido", "Livre: NPC próximo despido", "Swobodna gra: rozebrano NPC", "Свободный режим: ближайший NPC раздет", "자유 모드: 가까운 NPC 탈의 완료", "フリーローム: 最寄りのNPCを脱衣", "自由模式：已脱去最近NPC衣物", "自由模式：已脫去最近NPC衣物", "Serbest mod: en yakın NPC soyuldu"},
+    /* MsgFreeroamRedressed */
+    {"Freeroam: nearest NPC redressed", "Libre : PNJ proche rhabillé", "Freeroam: Nächster NPC angezogen", "Freeroam: PNG vicino rivestito", "Libre: PNJ cercano vestido", "Livre: NPC próximo vestido", "Swobodna gra: ubrano NPC", "Свободный режим: ближайший NPC одет", "자유 모드: 가까운 NPC 착의 완료", "フリーローム: 最寄りのNPCを着衣", "自由模式：已为最近NPC穿回衣物", "自由模式：已為最近NPC穿回衣物", "Serbest mod: en yakın NPC giydirildi"},
+    /* MsgFreeroamNoNpc */
+    {"No eligible adult NPC within 6m", "Aucun PNJ adulte éligible à moins de 6 m", "Kein passender erwachsener NPC im 6m-Umkreis", "Nessun PNG adulto idoneo entro 6 m", "Ningún PNJ adulto elegible a menos de 6 m", "Nenhum NPC adulto elegível em 6 m", "Brak dorosłego NPC w promieniu 6 m", "Нет подходящего взрослого NPC в пределах 6 м", "6m 이내에 대상 성인 NPC가 없습니다", "6m以内に対象の成人NPCがいません", "6米内没有符合条件的成年NPC", "6公尺內沒有符合條件的成年NPC", "6m içinde uygun yetişkin NPC yok"},
+    /* ScenePlaybackMult */
+    {"Anim Speed Multiplier", "Multiplicateur vitesse", "Tempo-Multiplikator", "Moltiplicatore velocità", "Multiplicador velocidad", "Multiplicador veloc.", "Mnożnik tempa animacji", "Множитель скорости", "애니메이션 속도 배율", "再生速度倍率", "动画速度倍率", "動畫速度倍率", "Animasyon Hız Çarpanı"},
+    /* SetPlaybackSpeedMult */
+    {"Animation Speed Multiplier", "Vitesse d'animation (x)", "Animationsgeschwindigkeit", "Velocità animazione (x)", "Velocidad de animación", "Velocidade da animação", "Mnożnik szybkości anim.", "Множитель скорости аним.", "애니메이션 재생 속도 배율", "アニメーション再生速度倍率", "动画播放速度倍率", "動畫播放速度倍率", "Animasyon Oynatma Hızı"},
+    /* GrpAll */
+    {"All", "Toutes", "Alle", "Tutte", "Todas", "Todas", "Wszystkie", "Все", "전체", "すべて", "全部", "全部", "Tümü"},
+    /* GrpForeplayM */
+    {"Foreplay (M)", "Prél. (H)", "Vorspiel (M)", "Prelim. (U)", "Prelim. (H)", "Prelim. (M)", "Gra wst. (M)", "Прелюдия (М)", "전희 (남)", "前戯(男受)", "前戏(男)", "前戲(男)", "Ön Sevişme (E)"},
+    /* GrpForeplayF */
+    {"Foreplay (F)", "Prél. (F)", "Vorspiel (W)", "Prelim. (D)", "Prelim. (M)", "Prelim. (F)", "Gra wst. (K)", "Прелюдия (Ж)", "전희 (여)", "前戯(女受)", "前戏(女)", "前戲(女)", "Ön Sevişme (K)"},
+    /* GrpForeplayMutual */
+    {"Foreplay (Mut)", "Prél. (Mut)", "Vorspiel (Geg)", "Prelim. (Mut)", "Prelim. (Mut)", "Prelim. (Mút)", "Gra wst. (Wsp)", "Прелюдия (Вз)", "전희 (상호)", "前戯(相互)", "前戏(互动)", "前戲(互動)", "Ön Sevişme (Ortak)"},
+    /* GrpConsensual */
+    {"Consensual", "Consentant", "Einvernehmlich", "Consensuale", "Consensual", "Consensual", "Konsensualne", "Нежный", "합의", "ソフト", "温柔", "溫柔", "Yumuşak"},
+    /* GrpRough */
+    {"Rough", "Brutal", "Hart", "Ruvido", "Rudo", "Intenso", "Ostre", "Жёсткий", "거친", "ハード", "激烈", "激烈", "Sert"},
+    /* GrpVaginal */
+    {"Vaginal", "Vaginal", "Vaginal", "Vaginale", "Vaginal", "Vaginal", "Waginalny", "Вагинальный", "질내", "正常/挿入", "阴道", "陰道", "Vajinal"},
+    /* GrpAnal */
+    {"Anal", "Anal", "Anal", "Anale", "Anal", "Anal", "Analny", "Анальный", "애널", "アナル", "肛交", "肛交", "Anal"},
+    /* GrpMissionary */
+    {"Missionary", "Missionnaire", "Missionar", "Missionario", "Misionero", "Missionário", "Misjonarz", "Миссионерская", "정상위", "正常位", "传教士", "傳教士", "Misyoner"},
+    /* GrpDoggy */
+    {"Doggy", "Levrette", "Doggy", "Pecorina", "Perrito", "De quatro", "Od tyłu", "Догги", "후배위", "後背位", "后入", "後入", "Arkadan"},
+    /* GrpCowgirl */
+    {"Cowgirl", "Cavalière", "Reiter", "Smorzacandela", "Vaquera", "Cavalgada", "Na jeźdźca", "Наездница", "기승위", "騎乗位", "女上位", "女上位", "Kovboy"},
+    /* GrpRevCowgirl */
+    {"Rev. Cowgirl", "Cav. inversée", "Umgek. Reiter", "Smorz. inv.", "Vaq. inv.", "Cav. inv.", "Odwr. jeździec", "Обр. наездница", "역기승위", "背面騎乗位", "反向女上", "反向女上", "Ters Kovboy"},
+    /* GrpStanding */
+    {"Standing", "Debout", "Stehend", "In piedi", "De pie", "Em pé", "Na stojąco", "Стоя", "입위", "立ちバック", "站姿", "站姿", "Ayakta"},
+    /* GrpOral */
+    {"Oral", "Oral", "Oral", "Orale", "Oral", "Oral", "Oralny", "Оральный", "오럴", "オーラル", "口交", "口交", "Oral"},
+    /* Grp69 */
+    {"69", "69", "69", "69", "69", "69", "69", "69", "69", "69", "69", "69", "69"},
+    /* GrpManual */
+    {"Manual", "Manuel", "Manuell", "Manuale", "Manual", "Manual", "Manualny", "Руками", "수음", "手コキ等", "手部", "手部", "Elle"},
+    /* SearchFilterGroupPrefix */
+    {"[G]", "[G]", "[G]", "[G]", "[G]", "[G]", "[G]", "[G]", "[G]", "[G]", "[G]", "[G]", "[G]"},
+    /* MsgRandomGroupPickedFmt */
+    {"Random (%s): %s", "Aléatoire (%s) : %s", "Zufall (%s): %s", "Casuale (%s): %s", "Aleatorio (%s): %s", "Aleatório (%s): %s", "Losowa (%s): %s", "Случайная (%s): %s", "무작위 (%s): %s", "ランダム (%s): %s", "随机 (%s): %s", "隨機 (%s): %s", "Rastgele (%s): %s"},
+    /* MsgRandomGroupEmptyFmt */
+    {"No compatible scenes in group: %s", "Aucune scène compatible dans : %s", "Keine passende Szene in: %s", "Nessuna scena compatibile in: %s", "Sin escenas compatibles en: %s", "Nenhuma cena compatível em: %s", "Brak pasujących scen w: %s", "Нет подходящих сцен в группе: %s", "그룹에 호환 장면 없음: %s", "グループに適合シーンなし: %s", "该分组无兼容场景: %s", "該分組無相容場景: %s", "Grupta uyumlu sahne yok: %s"},
+    /* SetCumDripDuration */
+    {"Post-Orgasm Drip Duration", "Durée goutte post-orgasme", "Nachtropfdauer (Orgasmus)", "Durata gocce post-orgasmo", "Duración goteo post-orgasmo", "Duração gotej. pós-orgasmo", "Czas kapania po orgazmie", "Длит. капель после оргазма", "절정 후 액체 흐름 시간", "絶頂後の滴り時間", "高潮后滴落持续时间", "高潮後滴落持續時間", "Orgazm Sonrası Damlama"},
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == kStrCount, "kTable row count mismatch");
@@ -5997,6 +6122,9 @@ inline const char* settingDesc(Str id) {
         case Str::SetCumDuration:
             return ru ? "Через сколько секунд следы высыхают сами (Никогда = не высыхают до воды/очистки; до 7200с)."
                       : "Seconds before stains dry naturally (Never = stay indefinitely until washed in water/cleaned; up to 7200s).";
+        case Str::SetCumDripDuration:
+            return ru ? "Сколько секунд после оргазма продолжается стекание/капание (Никогда = до воды/высыхания; до 7200с)."
+                      : "Seconds post-orgasm dripping continues (Never = keeps dripping until washed/dried; up to 7200s).";
         case Str::SetSweat:
             return ru ? "Постепенный пот и влажный блеск кожи от возбуждения, темпа и усталости."
                       : "Progressive skin sweat and glossy wetness driven by excitement, tempo, and fatigue.";
@@ -6025,8 +6153,17 @@ inline const char* settingDesc(Str id) {
             return ru ? "Амплитуда морфинга живота (складывается при повторных оргазмах)."
                       : "Amplitude of belly morph inflation (stacks gently across multiple climaxes).";
         case Str::SetInflationDuration:
-            return ru ? "Время плавного возврата живота к исходной форме актёра после оргазма."
-                      : "Seconds for belly inflation to deflate smoothly back to the actor's baseline.";
+            return ru ? "Время плавного возврата живота к исходной форме после оргазма (Никогда = держится до сброса; до 7200с)."
+                      : "Seconds for belly inflation to deflate back to baseline (Never = stays full until reset/washed; up to 7200s).";
+        case Str::SetHideWorldPrompts:
+            return ru ? "Скрывает мировые подсказки взаимодействия (двери, транспорт, подборы) во время активной сцены OStim."
+                      : "Hides world interaction prompts (doors, vehicles, pickups) while an OStim scene is active.";
+        case Str::SetKeepJewelry:
+            return ru ? "Сохраняет серьги, колье, браслеты, кольца и часы при раздевании актёров."
+                      : "Preserves earrings, necklaces, bracelets, rings, and watches when undressing actors.";
+        case Str::SetPlaybackSpeedMult:
+            return ru ? "Плавный глобальный множитель скорости анимации в сцене (0.50x..2.50x)."
+                      : "Smooth global multiplier for scene animation playback speed (0.50x..2.50x).";
         case Str::SetPenisLength:
             return ru ? "Множитель длины мужского пениса в сценах (0.50x..2.00x; сохраняется в INI)."
                       : "Male penis length multiplier in scenes (0.50x..2.00x; saved in INI).";

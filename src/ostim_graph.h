@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <queue>
 #include <string>
 #include <string_view>
@@ -1576,5 +1577,337 @@ private:
         }
     }
 };
+
+// ============================================================================
+//  FavoritesStore — Persistent Favorite Scene IDs (favorites.ini)
+//  Thread-safe, case-insensitive, atomic save via .tmp + rename.
+// ============================================================================
+class FavoritesStore {
+public:
+    static std::string normalizeId(const std::string& id) {
+        return strutil::toLower(strutil::trim(id));
+    }
+
+    bool load(const std::filesystem::path& path) {
+        std::lock_guard<std::mutex> lk(mtx_);
+        ids_.clear();
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) return false;
+        std::ifstream ifs(path);
+        if (!ifs.is_open()) return false;
+        std::string line;
+        while (std::getline(ifs, line)) {
+            const std::string s = strutil::trim(line);
+            if (s.empty() || s[0] == ';' || s[0] == '#' || s[0] == '[') continue;
+            // Support either bare "sceneId" or "sceneId=1" lines
+            const size_t eq = s.find('=');
+            std::string key = (eq != std::string::npos) ? s.substr(0, eq) : s;
+            key = normalizeId(key);
+            if (!key.empty()) ids_.insert(std::move(key));
+        }
+        return true;
+    }
+
+    bool load(const std::string& path) {
+        if (path.empty()) return false;
+        return load(std::filesystem::u8path(path));
+    }
+
+    bool save(const std::filesystem::path& path) const {
+        std::vector<std::string> sorted = list();
+        std::error_code ec;
+        if (path.has_parent_path()) {
+            std::filesystem::create_directories(path.parent_path(), ec);
+        }
+        std::filesystem::path tmp = path;
+        tmp += ".tmp";
+        {
+            std::ofstream ofs(tmp, std::ios::binary | std::ios::trunc);
+            if (!ofs.is_open()) return false;
+            ofs << "[Favorites]\n";
+            for (const std::string& id : sorted) {
+                ofs << id << "\n";
+            }
+            ofs.flush();
+            if (!ofs.good()) return false;
+        }
+        ec.clear();
+        std::filesystem::rename(tmp, path, ec);
+        if (ec) {
+            // Windows std::filesystem::rename can fail if destination exists
+            std::error_code ec2;
+            std::filesystem::copy_file(tmp, path, std::filesystem::copy_options::overwrite_existing, ec2);
+            std::filesystem::remove(tmp, ec);
+            return !ec2;
+        }
+        return true;
+    }
+
+    bool save(const std::string& path) const {
+        if (path.empty()) return false;
+        return save(std::filesystem::u8path(path));
+    }
+
+    bool contains(const std::string& id) const {
+        const std::string norm = normalizeId(id);
+        if (norm.empty()) return false;
+        std::lock_guard<std::mutex> lk(mtx_);
+        return ids_.find(norm) != ids_.end();
+    }
+
+    bool add(const std::string& id) {
+        const std::string norm = normalizeId(id);
+        if (norm.empty()) return false;
+        std::lock_guard<std::mutex> lk(mtx_);
+        return ids_.insert(norm).second;
+    }
+
+    bool remove(const std::string& id) {
+        const std::string norm = normalizeId(id);
+        if (norm.empty()) return false;
+        std::lock_guard<std::mutex> lk(mtx_);
+        return ids_.erase(norm) > 0;
+    }
+
+    // Toggles favorite state and returns the new state (true = now favorited, false = removed).
+    bool toggle(const std::string& id) {
+        const std::string norm = normalizeId(id);
+        if (norm.empty()) return false;
+        std::lock_guard<std::mutex> lk(mtx_);
+        auto it = ids_.find(norm);
+        if (it != ids_.end()) {
+            ids_.erase(it);
+            return false;
+        }
+        ids_.insert(norm);
+        return true;
+    }
+
+    std::vector<std::string> list() const {
+        std::vector<std::string> out;
+        {
+            std::lock_guard<std::mutex> lk(mtx_);
+            out.reserve(ids_.size());
+            for (const auto& s : ids_) out.push_back(s);
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    }
+
+    size_t size() const {
+        std::lock_guard<std::mutex> lk(mtx_);
+        return ids_.size();
+    }
+
+    void clear() {
+        std::lock_guard<std::mutex> lk(mtx_);
+        ids_.clear();
+    }
+
+private:
+    mutable std::mutex              mtx_;
+    std::unordered_set<std::string> ids_;
+};
+
+// ============================================================================
+//  Unified Curated Scene Groups & Furniture-Compatible Random Picker (Part 2)
+// ============================================================================
+enum class CuratedGroup : uint8_t {
+    All = 0,
+    ForeplayMaleRecv,
+    ForeplayFemaleRecv,
+    ForeplayMutual,
+    Consensual,
+    Rough,
+    Vaginal,
+    Anal,
+    Missionary,
+    Doggy,
+    Cowgirl,
+    ReverseCowgirl,
+    Standing,
+    Oral,
+    SixtyNine,
+    Manual,
+    COUNT,
+};
+
+inline constexpr uint32_t curatedGroupBit(CuratedGroup g) {
+    return (g == CuratedGroup::All || g >= CuratedGroup::COUNT)
+               ? 0u
+               : (1u << static_cast<uint8_t>(g));
+}
+
+inline uint32_t classifyCuratedGroups(const SceneNode& node, const GraphTable* graph = nullptr) {
+    uint32_t mask = 0u;
+    auto setGrp = [&](CuratedGroup g) {
+        mask |= curatedGroupBit(g);
+    };
+
+    const std::string idLow   = strutil::toLower(node.id);
+    const std::string nameLow = strutil::toLower(node.displayName);
+
+    auto hasToken = [&](std::initializer_list<const char*> toks) -> bool {
+        for (const char* tk : toks) {
+            if (idLow.find(tk) != std::string::npos || nameLow.find(tk) != std::string::npos) return true;
+            for (const std::string& t : node.tags) {
+                if (t.find(tk) != std::string::npos) return true;
+            }
+            for (const SceneActionRef& ac : node.actions) {
+                if (ac.type.find(tk) != std::string::npos) return true;
+                if (graph) {
+                    if (const ActionDef* ad = graph->findAction(ac.type)) {
+                        if (ad->id.find(tk) != std::string::npos) return true;
+                        for (const std::string& at : ad->tags) {
+                            if (at.find(tk) != std::string::npos) return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    };
+
+    const bool isRough = hasToken({
+        "rough", "aggressive", "aggress", "spank", "chok", "slap", "bdsm",
+        "bondage", "force", "hairpull", "humiliat", "dominat", "submiss", "femdom", "maledom"
+    });
+    if (isRough) {
+        setGrp(CuratedGroup::Rough);
+    } else if (!node.isIdle() && !node.isIntro()) {
+        setGrp(CuratedGroup::Consensual);
+    }
+
+    const bool is69 = hasToken({"sixtynine", "69"});
+    if (is69) setGrp(CuratedGroup::SixtyNine);
+
+    const bool isOral = is69 || hasToken({
+        "oral", "blowjob", "fellatio", "cunnilingus", "anilingus",
+        "deepthroat", "facesit", "licking", "sucking", "throat"
+    });
+    if (isOral) setGrp(CuratedGroup::Oral);
+
+    const bool isManual = hasToken({
+        "handjob", "fingering", "boobjob", "titjob", "footjob", "thighjob",
+        "masturbat", "rubbing", "fondl", "stroking", "jerk"
+    });
+    if (isManual) setGrp(CuratedGroup::Manual);
+
+    const bool isAnal = hasToken({"analsex", "anal", "buttsex", "anilingus", "assfuck"});
+    if (isAnal) setGrp(CuratedGroup::Anal);
+
+    const bool isRevCowgirl = hasToken({"reversecowgirl", "reverse_cowgirl", "reverse cowgirl", "rcg"});
+    if (isRevCowgirl) setGrp(CuratedGroup::ReverseCowgirl);
+
+    const bool isCowgirl = !isRevCowgirl && hasToken({"cowgirl", "riding", "lotus", "amazon"});
+    if (isCowgirl) setGrp(CuratedGroup::Cowgirl);
+
+    const bool isMissionary = hasToken({"missionary", "matingpress", "mating_press", "pile"});
+    if (isMissionary) setGrp(CuratedGroup::Missionary);
+
+    const bool isDoggy = hasToken({"doggy", "frombehind", "from_behind", "bentover", "bent_over", "prone", "allfours"});
+    if (isDoggy) setGrp(CuratedGroup::Doggy);
+
+    const bool isStanding = hasToken({"standing", "againstwall", "against_wall", "carry", "lifted", "wallsex"});
+    if (isStanding) setGrp(CuratedGroup::Standing);
+
+    const bool isVaginal = hasToken({
+        "vaginalsex", "vaginal", "pussy", "intercourse", "penetration",
+        "missionary", "cowgirl", "reversecowgirl", "doggy", "riding", "prone", "matingpress"
+    }) && (!isAnal || hasToken({"vaginalsex", "vaginal", "pussy"}));
+    if (isVaginal) setGrp(CuratedGroup::Vaginal);
+
+    // Foreplay breakdown: Male Receiving, Female Receiving, Mutual
+    const bool isPenetrativeSex = isVaginal || isAnal;
+    const bool isMaleRecvTok = hasToken({
+        "blowjob", "fellatio", "deepthroat", "handjob", "boobjob", "titjob",
+        "footjob", "thighjob", "suckingpenis", "lickingpenis", "penisjob", "balllick"
+    });
+    const bool isFemaleRecvTok = hasToken({
+        "cunnilingus", "fingering", "lickingvagina", "rubbingclit", "facesit",
+        "pussylick", "breastsuck", "suckingnipple", "nipple", "fondlingbreast"
+    });
+    const bool isMutualTok = is69 || hasToken({
+        "kiss", "cuddle", "hug", "holding", "grinding", "tribbing", "massage",
+        "foreplay", "embrace", "makingout", "frenchkiss", "teas", "undress"
+    });
+
+    if (isMaleRecvTok) setGrp(CuratedGroup::ForeplayMaleRecv);
+    if (isFemaleRecvTok) setGrp(CuratedGroup::ForeplayFemaleRecv);
+    if (isMutualTok || (!isPenetrativeSex && !isMaleRecvTok && !isFemaleRecvTok &&
+                        !node.isIdle() && !node.isIntro() && !node.actions.empty())) {
+        setGrp(CuratedGroup::ForeplayMutual);
+    }
+
+    // Refine receiver direction using explicit action target actor sex if available
+    if (!isPenetrativeSex) {
+        for (const SceneActionRef& ac : node.actions) {
+            if (ac.target >= 0 && ac.target < static_cast<int>(node.actors.size()) && ac.target != ac.performer) {
+                const std::string& tSex = node.actors[static_cast<size_t>(ac.target)].intendedSex;
+                if (tSex == "male")   setGrp(CuratedGroup::ForeplayMaleRecv);
+                if (tSex == "female") setGrp(CuratedGroup::ForeplayFemaleRecv);
+            }
+        }
+    }
+
+    return mask;
+}
+
+inline bool isSceneCompatibleWithFurniture(const SceneNode& node,
+                                           const std::string& curFurnitureType,
+                                           bool allowGroundOnFurniture = false) {
+    const std::string spot = strutil::canonicalFurniture(curFurnitureType);
+    const std::string req  = strutil::canonicalFurniture(node.furnitureType);
+    if (spot.empty()) {
+        return req.empty();
+    }
+    if (strutil::furnitureMatches(req, spot)) {
+        return true;
+    }
+    return allowGroundOnFurniture && req.empty();
+}
+
+inline const SceneNode* pickRandomFromGroup(const std::vector<const SceneNode*>& candidates,
+                                            CuratedGroup group,
+                                            const std::string& curFurnitureType,
+                                            int actorCount,
+                                            uint64_t rngSeed = 0ULL,
+                                            const std::string& excludeSceneId = "",
+                                            const GraphTable* graph = nullptr) {
+    const uint32_t wantBit = curatedGroupBit(group);
+    auto collect = [&](bool allowGroundFallback, bool applyExclude) -> std::vector<const SceneNode*> {
+        std::vector<const SceneNode*> pool;
+        for (const SceneNode* n : candidates) {
+            if (!n || !n->hasAnimation || n->isTransition) continue;
+            if (actorCount > 0 && n->actorCount() != actorCount) continue;
+            if (applyExclude && !excludeSceneId.empty() && n->id == excludeSceneId) continue;
+            if (!isSceneCompatibleWithFurniture(*n, curFurnitureType, allowGroundFallback)) continue;
+            if (wantBit != 0u && (classifyCuratedGroups(*n, graph) & wantBit) == 0u) continue;
+            pool.push_back(n);
+        }
+        return pool;
+    };
+
+    std::vector<const SceneNode*> pool = collect(false, true);
+    if (pool.empty() && !excludeSceneId.empty()) {
+        pool = collect(false, false);
+    }
+    // If on furniture and no furniture-specific scenes exist in this group, allow ground fallback
+    if (pool.empty() && !strutil::canonicalFurniture(curFurnitureType).empty()) {
+        pool = collect(true, true);
+        if (pool.empty() && !excludeSceneId.empty()) {
+            pool = collect(true, false);
+        }
+    }
+    if (pool.empty()) return nullptr;
+
+    uint64_t r = (rngSeed != 0ULL) ? rngSeed : rng::nextU64();
+    // SplitMix64 finalizer for clean distribution even with small sequential seeds in tests
+    r += 0x9E3779B97F4A7C15ULL;
+    r = (r ^ (r >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    r = (r ^ (r >> 27)) * 0x94D049BB133111EBULL;
+    r = r ^ (r >> 31);
+    return pool[static_cast<size_t>(r % pool.size())];
+}
 
 }  // namespace ostim

@@ -87,6 +87,7 @@ struct OStimConfig {
     bool  enableUndressAnim     = true;   // VSU step transition cadence / intro cue
     bool  applyAnatomy          = true;
     bool  redressOnEnd          = true;
+    bool  keepJewelryOnUndress  = false;  // keep necklaces, rings, bracelets, watches, earrings/piercings & anklets equipped
     bool  noDirt                = true;   // keep scene actors clean: wash env dirt + blood (start, each stage, every 1 s, end)
 
     // ---- Physiology (Block 1: OCum Ascended, OSweat, OBlush, OInflation) ----
@@ -105,6 +106,7 @@ struct OStimConfig {
     float cumViscosity          = 1.0f;   // 0.25 .. 4.0 (runs slower and drips later when higher (1 = original))
     int   cumSpurtCount         = 0;      // 0 = Auto (by cumStrength), 1..15 = explicit spurt shots per climax
     float cumDurationSec        = 180.0f; // 0 = Never dry, or 30.0 .. 7200.0 (drying timer; washed earlier in water)
+    float cumDripDurationSec    = 25.0f;  // 0 = Never stop dripping (until washed/dried), or 5.0 .. 7200.0 (post-orgasm drip timer)
     bool  enableSweat           = true;   // Continuous sweat & glossy skin wetness driven by arousal/stamina
     int   sweatStyle            = 0;      // 0 = Classic (dewy pore micro-relief, default), 1 = Glossy (smooth oiled/latex clearcoat)
     float sweatStrength         = 2.0f;   // 0.0 .. 3.0 (2.0 = default wet sheen; 0.0 = off, 3.0 = heavy wet shine)
@@ -114,7 +116,7 @@ struct OStimConfig {
     float blushStrength         = 1.0f;   // 0.0 .. 2.0
     bool  enableInflation       = false;  // Smooth CrExpressions belly morph inflation on internal climaxes (off by default)
     float inflationStrength     = 1.0f;   // 0.0 .. 2.0 (1.0x = subtle halved default)
-    float inflationDurationSec  = 120.0f; // 20.0 .. 600.0 (smooth deflation back to ped baseline)
+    float inflationDurationSec  = 120.0f; // 0 = Never deflate, or 20.0 .. 7200.0 (smooth deflation back to ped baseline)
     float penisLengthScale      = 1.0f;   // 0.50 .. 2.00 (male penis length multiplier; saved)
     float penisGirthScale       = 1.0f;   // 0.50 .. 2.00 (male penis thickness/girth multiplier; saved)
 
@@ -143,6 +145,7 @@ struct OStimConfig {
     bool  autoNextStage               = false;  // auto-advance along "Next" links when each stage finishes
     int   autoNextLoops               = 1;      // 1 .. 10 full clip loops before advancing to Next
     float transitionBlendSec          = 0.4f;   // 0.0 .. 1.5 smooth pose crossfade duration on stage switches (0 = off)
+    float playbackSpeedMult           = 1.0f;   // 0.50 .. 2.50 smooth animation playback speed multiplier (default 1.00)
     float autoModeAnimDurationSec     = 20.0f;  // 5.0 .. 90.0
     float autoModeForeplayThreshold   = 35.0f;  // 10.0 .. 90.0
     float autoModeForeplayDurationSec = 16.0f;  // 4.0 .. 90.0
@@ -203,6 +206,7 @@ struct OStimConfig {
     bool  showInstantInvitePrompt   = true;  // native GTA VI HUD::_UI_PROMPT_* Instant Invite prompt in RMB/LT NPC focus menu
     int   instantInvitePromptAction = 0;     // preset index into native_prompt::kPresets (0=DPAD_RIGHT/E .. 4=DPAD_DOWN)
     bool  enablePhoneApp            = true;  // native GTA VI smartphone "OStim Contacts" app tile
+    bool  hideWorldPromptsInScene   = true;  // suppress world interact prompts (Close Door, Sit, Talk) during active scenes
 
     // ---- Gamepad / Controller ----
     bool  gamepadEnabled          = true;   // Enable dynamic XInput / ViceHook controller support
@@ -259,6 +263,7 @@ struct OStimConfig {
         enableUndressAnim           = def.enableUndressAnim;
         applyAnatomy                = def.applyAnatomy;
         redressOnEnd                = def.redressOnEnd;
+        keepJewelryOnUndress        = def.keepJewelryOnUndress;
         noDirt                      = def.noDirt;
 
         enableCumEffects            = def.enableCumEffects;
@@ -276,6 +281,7 @@ struct OStimConfig {
         cumViscosity                = def.cumViscosity;
         cumSpurtCount               = def.cumSpurtCount;
         cumDurationSec              = def.cumDurationSec;
+        cumDripDurationSec          = def.cumDripDurationSec;
         enableSweat                 = def.enableSweat;
         sweatStyle                  = def.sweatStyle;
         sweatStrength               = def.sweatStrength;
@@ -311,6 +317,7 @@ struct OStimConfig {
         autoNextStage               = def.autoNextStage;
         autoNextLoops               = def.autoNextLoops;
         transitionBlendSec          = def.transitionBlendSec;
+        playbackSpeedMult           = def.playbackSpeedMult;
         autoModeAnimDurationSec     = def.autoModeAnimDurationSec;
         autoModeForeplayThreshold   = def.autoModeForeplayThreshold;
         autoModeForeplayDurationSec = def.autoModeForeplayDurationSec;
@@ -365,6 +372,7 @@ struct OStimConfig {
         showInstantInvitePrompt     = def.showInstantInvitePrompt;
         instantInvitePromptAction   = def.instantInvitePromptAction;
         enablePhoneApp              = def.enablePhoneApp;
+        hideWorldPromptsInScene     = def.hideWorldPromptsInScene;
 
         gamepadEnabled              = def.gamepadEnabled;
         gamepadMenuChord            = def.gamepadMenuChord;
@@ -826,8 +834,9 @@ struct OStimConfig {
                 else if (key == "VSUMODE")           vsuMode           = parseInt(val, vsuMode, 0, 2);
                 else if (key == "ENABLEUNDRESSANIM") enableUndressAnim = parseBool(val, enableUndressAnim);
                 else if (key == "APPLYANATOMY")      applyAnatomy      = parseBool(val, applyAnatomy);
-                else if (key == "REDRESSONEND")      redressOnEnd      = parseBool(val, redressOnEnd);
-                else if (key == "NODIRT")            noDirt            = parseBool(val, noDirt);
+                else if (key == "REDRESSONEND")         redressOnEnd         = parseBool(val, redressOnEnd);
+                else if (key == "KEEPJEWELRYONUNDRESS") keepJewelryOnUndress = parseBool(val, keepJewelryOnUndress);
+                else if (key == "NODIRT")               noDirt               = parseBool(val, noDirt);
             } else if (section == "PHYSIOLOGY") {
                 if      (key == "ENABLECUMEFFECTS")     enableCumEffects     = parseBool(val, enableCumEffects);
                 else if (key == "ENABLECUMDECALS")      enableCumDecals      = parseBool(val, enableCumDecals);
@@ -847,6 +856,10 @@ struct OStimConfig {
                     const float v = parseFloat(val, cumDurationSec, 0.0f, 7200.0f);
                     cumDurationSec = (v <= 0.5f) ? 0.0f : std::clamp(v, 30.0f, 7200.0f);
                 }
+                else if (key == "CUMDRIPDURATIONSEC") {
+                    const float v = parseFloat(val, cumDripDurationSec, 0.0f, 7200.0f);
+                    cumDripDurationSec = (v <= 0.5f) ? 0.0f : std::clamp(v, 5.0f, 7200.0f);
+                }
                 else if (key == "ENABLESWEAT")          enableSweat          = parseBool(val, enableSweat);
                 else if (key == "SWEATSTYLE")           sweatStyle           = parseInt(val, sweatStyle, 0, 1);
                 else if (key == "SWEATSTRENGTH")        sweatStrength        = parseFloat(val, sweatStrength, 0.0f, 3.0f);
@@ -856,7 +869,10 @@ struct OStimConfig {
                 else if (key == "BLUSHSTRENGTH")        blushStrength        = parseFloat(val, blushStrength, 0.0f, 2.0f);
                 else if (key == "ENABLEINFLATION")      enableInflation      = parseBool(val, enableInflation);
                 else if (key == "INFLATIONSTRENGTH")    inflationStrength    = parseFloat(val, inflationStrength, 0.0f, 2.0f);
-                else if (key == "INFLATIONDURATIONSEC") inflationDurationSec = parseFloat(val, inflationDurationSec, 20.0f, 600.0f);
+                else if (key == "INFLATIONDURATIONSEC") {
+                    const float v = parseFloat(val, inflationDurationSec, 0.0f, 7200.0f);
+                    inflationDurationSec = (v <= 0.5f) ? 0.0f : std::clamp(v, 20.0f, 7200.0f);
+                }
                 else if (key == "PENISLENGTHSCALE")     penisLengthScale     = parseFloat(val, penisLengthScale, 0.50f, 2.00f);
                 else if (key == "PENISGIRTHSCALE")      penisGirthScale      = parseFloat(val, penisGirthScale,  0.50f, 2.00f);
             } else if (section == "APPEARANCE") {
@@ -887,6 +903,7 @@ struct OStimConfig {
                 else if (key == "AUTONEXTSTAGE")               autoNextStage               = parseBool(val, autoNextStage);
                 else if (key == "AUTONEXTLOOPS")               autoNextLoops               = parseInt(val, autoNextLoops, 1, 10);
                 else if (key == "TRANSITIONBLENDSEC")          transitionBlendSec          = parseFloat(val, transitionBlendSec, 0.0f, 1.5f);
+                else if (key == "PLAYBACKSPEEDMULT")           playbackSpeedMult           = parseFloat(val, playbackSpeedMult, 0.50f, 2.50f);
                 else if (key == "AUTOMODEANIMDURATIONSEC")     autoModeAnimDurationSec     = parseFloat(val, autoModeAnimDurationSec, 5.0f, 90.0f);
                 else if (key == "AUTOMODEFOREPLAYTHRESHOLD")   autoModeForeplayThreshold   = parseFloat(val, autoModeForeplayThreshold, 10.0f, 90.0f);
                 else if (key == "AUTOMODEFOREPLAYDURATIONSEC") autoModeForeplayDurationSec = parseFloat(val, autoModeForeplayDurationSec, 4.0f, 90.0f);
@@ -948,6 +965,7 @@ struct OStimConfig {
                 else if (key == "SHOWINSTANTINVITEPROMPT")   showInstantInvitePrompt   = parseBool(val, showInstantInvitePrompt);
                 else if (key == "INSTANTINVITEPROMPTACTION") instantInvitePromptAction = native_prompt::parsePresetIniToken(val, instantInvitePromptAction);
                 else if (key == "ENABLEPHONEAPP")            enablePhoneApp            = parseBool(val, enablePhoneApp);
+                else if (key == "HIDEWORLDPROMPTSINSCENE")   hideWorldPromptsInScene   = parseBool(val, hideWorldPromptsInScene);
             } else if (section == "GAMEPAD") {
                 if      (key == "GAMEPADENABLED")          gamepadEnabled          = parseBool(val, gamepadEnabled);
                 else if (key == "GAMEPADBLOCKGAMEINMENU")  gamepadBlockGameInMenu  = parseBool(val, gamepadBlockGameInMenu);
@@ -1050,8 +1068,9 @@ struct OStimConfig {
         f << "vsuMode="           << std::clamp(vsuMode, 0, 2) << " ; 0=Off (classic), 1=Staged (Outerwear->Underwear->Nude), 2=BottomOnly (Quickie)\n";
         f << "enableUndressAnim=" << bstr(enableUndressAnim) << "\n";
         f << "applyAnatomy="      << bstr(applyAnatomy)      << "\n";
-        f << "redressOnEnd="      << bstr(redressOnEnd)      << "\n";
-        f << "noDirt="            << bstr(noDirt)            << " ; keep scene actors clean (wash ground dirt + blood; tattoos/makeup/wetness untouched)\n\n";
+        f << "redressOnEnd="         << bstr(redressOnEnd)         << "\n";
+        f << "keepJewelryOnUndress=" << bstr(keepJewelryOnUndress) << " ; keep necklaces, rings, bracelets, watches, piercings & anklets\n";
+        f << "noDirt="               << bstr(noDirt)               << " ; keep scene actors clean (wash ground dirt + blood; tattoos/makeup/wetness untouched)\n\n";
 
         f << "[Physiology]\n";
         f << "enableCumEffects=" << bstr(enableCumEffects) << "\n";
@@ -1081,6 +1100,8 @@ struct OStimConfig {
         f << "cumSpurtCount="    << std::clamp(cumSpurtCount, 0, 15) << " ; 0=Auto, 1..15=explicit spurt count per climax\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.1f", (cumDurationSec <= 0.5f) ? 0.0f : std::clamp(cumDurationSec, 30.0f, 7200.0f));
         f << "cumDurationSec="   << fbuf << " ; 0=Never dry, 30..7200=seconds\n";
+        std::snprintf(fbuf, sizeof(fbuf), "%.1f", (cumDripDurationSec <= 0.5f) ? 0.0f : std::clamp(cumDripDurationSec, 5.0f, 7200.0f));
+        f << "cumDripDurationSec=" << fbuf << " ; 0=Never stop dripping, 5..7200=seconds\n";
         f << "enableSweat="      << bstr(enableSweat)      << "\n";
         f << "sweatStyle="       << std::clamp(sweatStyle, 0, 1) << " ; 0=Classic (dewy pores), 1=Glossy (smooth latex)\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(sweatStrength, 0.0f, 3.0f));
@@ -1095,8 +1116,8 @@ struct OStimConfig {
         f << "enableInflation="  << bstr(enableInflation)  << "\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(inflationStrength, 0.0f, 2.0f));
         f << "inflationStrength=" << fbuf << "\n";
-        std::snprintf(fbuf, sizeof(fbuf), "%.1f", std::clamp(inflationDurationSec, 20.0f, 600.0f));
-        f << "inflationDurationSec=" << fbuf << "\n";
+        std::snprintf(fbuf, sizeof(fbuf), "%.1f", (inflationDurationSec <= 0.5f) ? 0.0f : std::clamp(inflationDurationSec, 20.0f, 7200.0f));
+        f << "inflationDurationSec=" << fbuf << " ; 0=Never deflate, 20..7200=seconds\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(penisLengthScale, 0.50f, 2.00f));
         f << "penisLengthScale=" << fbuf << "\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(penisGirthScale, 0.50f, 2.00f));
@@ -1144,6 +1165,8 @@ struct OStimConfig {
         f << "autoNextLoops="         << std::clamp(autoNextLoops, 1, 10) << "\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(transitionBlendSec, 0.0f, 1.5f));
         f << "transitionBlendSec="    << fbuf << "\n";
+        std::snprintf(fbuf, sizeof(fbuf), "%.2f", std::clamp(playbackSpeedMult, 0.50f, 2.50f));
+        f << "playbackSpeedMult="     << fbuf << " ; 0.50..2.50 smooth animation playback speed multiplier\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.1f", std::clamp(autoModeAnimDurationSec, 5.0f, 90.0f));
         f << "autoModeAnimDurationSec="     << fbuf << "\n";
         std::snprintf(fbuf, sizeof(fbuf), "%.1f", std::clamp(autoModeForeplayThreshold, 10.0f, 90.0f));
@@ -1226,7 +1249,8 @@ struct OStimConfig {
         f << "showInstantInvitePrompt="   << bstr(showInstantInvitePrompt) << "\n";
         f << "instantInvitePromptAction=" << native_prompt::presetIniToken(instantInvitePromptAction)
           << " ; DPAD_RIGHT | Y | RB | DPAD_LEFT | DPAD_DOWN\n";
-        f << "enablePhoneApp="            << bstr(enablePhoneApp) << "\n\n";
+        f << "enablePhoneApp="            << bstr(enablePhoneApp) << "\n";
+        f << "hideWorldPromptsInScene="   << bstr(hideWorldPromptsInScene) << "\n\n";
 
         f << "[Gamepad]\n";
         f << "gamepadEnabled="          << bstr(gamepadEnabled) << "\n";

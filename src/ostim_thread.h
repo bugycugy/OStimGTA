@@ -124,6 +124,8 @@ struct ThreadActorState {
     float            moanCooldown        = 2.0f;
     float            voiceVolumeOverride = -1.0f;  // <0 = Default (use global gender volume), 0..1 = manual per-actor override
     int8_t           erectionOverride    = 0;      // 0 = Auto (PPA), 1 = Force Erect, 2 = Force Flaccid
+    float            penisLengthOverride = -1.0f;  // <0 = Global, 0.50..2.00 = per-actor length scale
+    float            penisGirthOverride  = -1.0f;  // <0 = Global, 0.50..2.00 = per-actor girth scale
     bool             undressed           = false;
     bool             vsuAutoHold   = false;  // set on explicit redress so VSU doesn't immediately re-strip
     uint32_t         strippedMask  = 0;
@@ -190,6 +192,8 @@ struct ActorSnapshot {
     bool             undressed           = false;
     float            voiceVolumeOverride = -1.0f;  // <0 = Default (global gender volume), 0..1 = per-actor override
     int8_t           erectionOverride    = 0;      // 0 = Auto (PPA), 1 = Force Erect, 2 = Force Flaccid
+    float            penisLengthOverride = -1.0f;  // <0 = Global, 0.50..2.00 = per-actor length scale
+    float            penisGirthOverride  = -1.0f;  // <0 = Global, 0.50..2.00 = per-actor girth scale
     uint8_t          vsuStage      = 0;
     ActorAlign       align{};
     int              effectiveSosBend = 0;
@@ -216,9 +220,10 @@ struct ThreadSnapshot {
     int                        speedCount     = 1;
     int                        rolePermIndex  = 0;
     int                        rolePermTotal  = 1;
-    float                      displaySpeed   = 1.0f;
-    float                      playbackSpeed  = 1.0f;
-    float                      phaseSec       = 0.0f;
+    float                      displaySpeed      = 1.0f;
+    float                      playbackSpeed     = 1.0f;
+    float                      playbackSpeedMult = 1.0f;
+    float                      phaseSec          = 0.0f;
     float                      durationSec    = 2.0f;
     bool                       isTransition   = false;
     bool                       autoMode       = false;
@@ -386,6 +391,33 @@ public:
         autoModePulloutThreshold_    = std::clamp(cfg.autoModePulloutThreshold, 50.0f, 98.0f);
         moanIntervalScale_           = std::clamp(cfg.moanIntervalScale, 0.3f, 3.0f);
         enableStrokeFoley_           = cfg.enableStrokeFoley;
+        const float newMult = clampPlaybackSpeedMult(cfg.playbackSpeedMult);
+        if (std::fabs(newMult - playbackSpeedMult_) > 1e-4f) {
+            playbackSpeedMult_ = newMult;
+            if (active_ && cb_.onSetPlaybackSpeed) {
+                cb_.onSetPlaybackSpeed(currentPlaybackSpeed());
+            }
+        }
+    }
+
+    static float clampPlaybackSpeedMult(float mult) {
+        if (!std::isfinite(mult)) return 1.0f;
+        return std::clamp(mult, 0.50f, 2.50f);
+    }
+
+    static float scalePlaybackSpeed(float baseSpeed, float mult) {
+        if (!std::isfinite(baseSpeed) || baseSpeed <= 0.0f) baseSpeed = 1.0f;
+        return std::max(0.05f, baseSpeed * clampPlaybackSpeedMult(mult));
+    }
+
+    float playbackSpeedMult() const { return playbackSpeedMult_; }
+
+    void setPlaybackSpeedMult(float mult) {
+        playbackSpeedMult_ = clampPlaybackSpeedMult(mult);
+        if (active_ && cb_.onSetPlaybackSpeed) {
+            cb_.onSetPlaybackSpeed(currentPlaybackSpeed());
+        }
+        publishSnapshot();
     }
 
     bool setActorVoiceVolume(int slotIndex, float vol) {
@@ -399,6 +431,22 @@ public:
         if (slotIndex < 0 || slotIndex >= static_cast<int>(actors_.size())) return false;
         const int m = ((static_cast<int>(mode) % 3) + 3) % 3;
         actors_[static_cast<size_t>(slotIndex)].erectionOverride = static_cast<int8_t>(m);
+        publishSnapshot();
+        return true;
+    }
+
+    bool setActorPenisLengthOverride(int slotIndex, float lengthScale) {
+        if (slotIndex < 0 || slotIndex >= static_cast<int>(actors_.size())) return false;
+        actors_[static_cast<size_t>(slotIndex)].penisLengthOverride =
+            (lengthScale < 0.0f) ? -1.0f : std::clamp(lengthScale, 0.50f, 2.00f);
+        publishSnapshot();
+        return true;
+    }
+
+    bool setActorPenisGirthOverride(int slotIndex, float girthScale) {
+        if (slotIndex < 0 || slotIndex >= static_cast<int>(actors_.size())) return false;
+        actors_[static_cast<size_t>(slotIndex)].penisGirthOverride =
+            (girthScale < 0.0f) ? -1.0f : std::clamp(girthScale, 0.50f, 2.00f);
         publishSnapshot();
         return true;
     }
@@ -1775,6 +1823,7 @@ private:
     bool                          endOnPlayerOrgasm_           = false;
     bool                          endOnAllOrgasm_              = false;
     bool                          autoSpeedControl_            = true;
+    float                         playbackSpeedMult_           = 1.0f;
     bool                          autoNextStage_               = false;
     int                           autoNextLoops_               = 1;
     int                           stageLoopCount_              = 0;
@@ -1931,7 +1980,7 @@ private:
     }
 
     float currentPlaybackSpeed() const {
-        if (!currentNode_ || currentNode_->speeds.empty()) return 1.0f;
+        if (!currentNode_ || currentNode_->speeds.empty()) return scalePlaybackSpeed(1.0f, playbackSpeedMult_);
         const int idx = std::clamp(speedIdx_, 0, static_cast<int>(currentNode_->speeds.size()) - 1);
         float base = std::max(0.1f, currentNode_->speeds[static_cast<size_t>(idx)].playbackSpeed);
         if (enableClimaxSlowMo_ && climaxDurationSec_ > 0.25f) {
@@ -1953,7 +2002,7 @@ private:
             }
             base = std::max(0.15f, base * strongestDilation);
         }
-        return base;
+        return scalePlaybackSpeed(base, playbackSpeedMult_);
     }
 
     float currentDisplaySpeed() const {
@@ -3641,9 +3690,10 @@ private:
         snap.speedCount     = speedCount();
         snap.rolePermIndex  = rolePermIndex_;
         snap.rolePermTotal  = rolePermTotal_;
-        snap.displaySpeed   = currentDisplaySpeed();
-        snap.playbackSpeed  = currentPlaybackSpeed();
-        snap.phaseSec       = phaseSec_;
+        snap.displaySpeed      = currentDisplaySpeed();
+        snap.playbackSpeed     = currentPlaybackSpeed();
+        snap.playbackSpeedMult = playbackSpeedMult_;
+        snap.phaseSec          = phaseSec_;
         snap.durationSec    = sceneDurationSec_;
         snap.autoMode         = autoMode_;
         snap.autoStage        = autoStage_;
@@ -3709,6 +3759,8 @@ private:
             as.undressed           = a.undressed;
             as.voiceVolumeOverride = a.voiceVolumeOverride;
             as.erectionOverride    = a.erectionOverride;
+            as.penisLengthOverride = a.penisLengthOverride;
+            as.penisGirthOverride  = a.penisGirthOverride;
             as.vsuStage      = static_cast<uint8_t>(a.vsu.currentStage);
             if (align_ && currentNode_) {
                 as.align = align_->get(comboKey_, currentNode_->id, i);

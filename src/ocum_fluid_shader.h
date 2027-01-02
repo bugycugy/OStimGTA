@@ -2321,13 +2321,14 @@ void evalSweatTrickleGrid(float2 p, uint salt, float occThresh, float timeSec, f
 float evalSweatBodySdf(float3 worldPos, uint swCnt,
                        out float outFlush, out float outArmW,
                        out float2 outLocP, out float outSeed, out float outDomGrp, out float outDewMask,
-                       out float3 outAxisT, out float3 outAxisB) {
+                       out float3 outAxisT, out float3 outAxisB, out float outBlush) {
     float dMin    = 10.0;
     float wAcc    = 0.0;
     float wetAcc  = 0.0;
     float flAcc   = 0.0;
     float armAcc  = 0.0;
     float dewAcc  = 0.0;
+    float blushAcc = 0.0;
     float faceKeepAcc = 0.0;
     float faceW   = 0.0;
 
@@ -2345,8 +2346,9 @@ float evalSweatBodySdf(float3 worldPos, uint swCnt,
         float  rA = pk.posRadius.w;
         float3 b  = pk.rightKind.xyz;
         float  rB = pk.upAge.x;
-        float  wet = pk.upAge.y;
-        if (wet <= 0.015) continue;
+        float  wet   = pk.upAge.y;
+        float  blush = pk.extra2.w;
+        if (wet <= 0.015 && blush <= 0.015) continue;
 
         float  h = 0.0;
         float  d = evalSweatCapsuleSD(worldPos, a, b, rA, rB, h);
@@ -2372,6 +2374,7 @@ float evalSweatBodySdf(float3 worldPos, uint swCnt,
             faceKeepAcc += wk * fk;
             faceW       += wk;
             flAcc       += wk * fLocal * 0.95;
+            blushAcc    += wk * fLocal * blush;
             float fwdDist = (pk.extra.w > 0.02) ? pk.extra.w : 0.072;
             float3 faceC  = a + cUp * 0.030 + cFwd * fwdDist;
             float3 fRel   = worldPos - faceC;
@@ -2430,6 +2433,7 @@ float evalSweatBodySdf(float3 worldPos, uint swCnt,
         outDewMask = 0.0;
         outAxisT   = float3(1.0, 0.0, 0.0);
         outAxisB   = float3(0.0, 0.0, 1.0);
+        outBlush   = 0.0;
         return 0.0;
     }
 
@@ -2444,6 +2448,7 @@ float evalSweatBodySdf(float3 worldPos, uint swCnt,
     outDewMask = saturate(dewAcc * invW);
     outAxisT   = bestT;
     outAxisB   = bestB;
+    outBlush   = saturate((blushAcc * invW) * envAll);
     return saturate((wetAcc * invW) * envAll * faceFac);
 }
 )HLSL";
@@ -2700,10 +2705,11 @@ float4 PSSweatMain(VSOut i) : SV_TARGET {
     float  seed      = 1.0;
     float  domGrp    = 2.0;
     float  dewMask   = 0.0;
-    float3 domT      = float3(1.0, 0.0, 0.0);
-    float3 domB      = float3(0.0, 0.0, 1.0);
-    float  bodyWet   = evalSweatBodySdf(worldPos, swCnt, flushMask, armW, locP, seed, domGrp, dewMask, domT, domB);
-    if (bodyWet <= 0.012) discard;
+    float3 domT       = float3(1.0, 0.0, 0.0);
+    float3 domB       = float3(0.0, 0.0, 1.0);
+    float  blushField = 0.0;
+    float  bodyWet    = evalSweatBodySdf(worldPos, swCnt, flushMask, armW, locP, seed, domGrp, dewMask, domT, domB, blushField);
+    if (bodyWet <= 0.012 && blushField <= 0.012) discard;
 
     // 3. Smooth 16-ray Wendland C^2 surface normal (exact projection px size, macro-safe!)
     float3 V        = normalize(gCamPosCount.xyz - worldPos);
@@ -2716,8 +2722,9 @@ float4 PSSweatMain(VSOut i) : SV_TARGET {
     reconstructSmoothWetNormalV4(scrUV, dDim, dPix, dMaxP, invDDim, worldPos, V, dPxSizeM, surfN, depthAO, hairRidge);
 
     float sweatEdgeGuard = 1.0 - smoothstep(0.28, 0.80, hairRidge);
-    float wetMask = saturate(smoothstep(0.04, 0.68, bodyWet) * skinMask * sweatEdgeGuard * mouthFade);
-    if (wetMask <= 0.010) discard;
+    float wetMask   = saturate(smoothstep(0.04, 0.68, bodyWet) * skinMask * sweatEdgeGuard * mouthFade);
+    float blushMask = saturate(blushField * skinMask * sweatEdgeGuard * mouthFade);
+    if (wetMask <= 0.010 && blushMask <= 0.010) discard;
 
     float gainEff   = (gSweatInfo.z > 0.001) ? clamp(gSweatInfo.z, 0.0, 3.0) : 1.0;
     float gainSub   = saturate(gainEff);
@@ -2894,11 +2901,14 @@ static constexpr const char* kFluidHlslSweatPart3 = R"HLSL(
     float fresF    = (0.040 + 0.960 * pow(1.0 - ndvF, lerp(4.6, 3.6, gainHi))) * fresSil;
 
     // Restored warm rosy mottled vasodilation flush (active in BOTH Classic and Glossy styles!)
-    float3 flushTint = lerp(float3(1.0, 1.0, 1.0), float3(1.18, 0.88, 0.83), flushAmt * 0.65 * envVis);
-    float  darkMix   = isGlossy
-                     ? saturate(wetMask * envVis * (0.18 * gainSub + 0.56 * gainHi) * lerp(1.0, 0.88, armW))
-                     : saturate(wetMask * envVis * (0.03 * gainSub + 0.10 * gainHi) * lerp(1.0, 0.88, armW));
-    float3 skinTint  = flushTint * lerp(float3(1.0, 1.0, 1.0), float3(0.58, 0.49, 0.43), darkMix);
+    float3 flushTint  = lerp(float3(1.0, 1.0, 1.0), float3(1.18, 0.88, 0.83), flushAmt * 0.65 * envVis);
+    // Dedicated D3D12 OBlush cheek + nose-bridge warmth (works even when OSweat is disabled!)
+    float  cheekBlush = saturate(blushMask * (0.84 + 0.16 * flushMottle));
+    float3 blushTint  = lerp(float3(1.0, 1.0, 1.0), float3(1.24, 0.72, 0.70), cheekBlush * 0.78 * lerp(0.55, 1.0, envVis));
+    float  darkMix    = isGlossy
+                      ? saturate(wetMask * envVis * (0.18 * gainSub + 0.56 * gainHi) * lerp(1.0, 0.88, armW))
+                      : saturate(wetMask * envVis * (0.03 * gainSub + 0.10 * gainHi) * lerp(1.0, 0.88, armW));
+    float3 skinTint   = flushTint * blushTint * lerp(float3(1.0, 1.0, 1.0), float3(0.58, 0.49, 0.43), darkMix);
 
     float  creaseAO = lerp(0.72, 1.0, depthAO);
     float3 Lkey     = normalize(V * 0.68 + gCamUpTime.xyz * 0.60 + gCamRightFov.xyz * 0.32);

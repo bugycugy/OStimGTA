@@ -331,6 +331,35 @@ inline constexpr uint32_t kBodyGearCats[] = {
     0xC612EE21u, 0xDBD1BC65u, 0x70D18ACEu, // anklets
 };
 
+// Verified GTA VI MetaPed jewelry category hashes (subset of kBodyGearCats).
+// Kept equipped during undress when keepJewelryOnUndress == true; holsters, bags, straps, belts,
+// aprons, badges, goggles, headphones, bandanas, etc. remain strippable.
+inline constexpr uint32_t kJewelryCats[] = {
+    0x284F1925u, 0xC9789984u, 0x357638EAu, // necklaces
+    0x7939AA29u, 0x804BC50Du, 0x7B434C9Au, // rings
+    0xE42FA6F7u,                           // bracelets
+    0x7FE84E9Eu, 0xFA35111Fu, 0x5B72184Au, // watches
+    0x1B2AE76Cu, 0x0F334493u, 0x4835F342u, // piercings / earrings
+    0xC612EE21u, 0xDBD1BC65u, 0x70D18ACEu, // anklets
+};
+
+inline std::atomic<bool> g_keepJewelryOnUndress{false};
+
+inline bool isJewelryCat(uint32_t cat) {
+    for (uint32_t j : kJewelryCats) {
+        if (j == cat) return true;
+    }
+    return false;
+}
+
+inline bool isStrippableBodyGearCat(uint32_t cat, bool keepJewelry) {
+    if (keepJewelry && isJewelryCat(cat)) return false;
+    for (uint32_t bg : kBodyGearCats) {
+        if (bg == cat) return true;
+    }
+    return false;
+}
+
 // Stripped ONLY when base skin (bodyuppers 0x3817131D + bodylowers 0x44925BFD) is present!
 inline constexpr uint32_t kSkinBackedFullCats[] = {
     0xAC82AD6Bu, 0x20AAFA4Du, 0x5E03C64Bu, // fullbody
@@ -3041,7 +3070,8 @@ inline int undressPed(Ped ped, uint32_t skyrimSlotMask, bool fullStrip, bool app
         if (stripHands && inList(kHandsCats, std::size(kHandsCats), x.cat)) {
             take = true;
         }
-        if ((fullStrip || stripLower) && inList(kBodyGearCats, std::size(kBodyGearCats), x.cat)) {
+        if ((fullStrip || stripLower) &&
+            isStrippableBodyGearCat(x.cat, g_keepJewelryOnUndress.load(std::memory_order_relaxed))) {
             take = true;
         }
         if (stripFeet && inList(kFeetCats, std::size(kFeetCats), x.cat)) {
@@ -3281,7 +3311,8 @@ inline int undressPedVsuStage(Ped ped, vsu::UndressStage stage, bool bottomOnly,
         bool take = false;
         if (fl.stripHeadgear && inList(kHeadgearCats, std::size(kHeadgearCats), x.cat)) take = true;
         if (fl.stripHands && inList(kHandsCats, std::size(kHandsCats), x.cat)) take = true;
-        if (fl.stripBodyGear && inList(kBodyGearCats, std::size(kBodyGearCats), x.cat)) take = true;
+        if (fl.stripBodyGear &&
+            isStrippableBodyGearCat(x.cat, g_keepJewelryOnUndress.load(std::memory_order_relaxed))) take = true;
         if (fl.stripShoes && inList(kShoesCats, std::size(kShoesCats), x.cat)) take = true;
         if (fl.stripSocks && inList(kSocksCats, std::size(kSocksCats), x.cat)) take = true;
 
@@ -3456,6 +3487,22 @@ inline int undressPedVsuStage(Ped ped, vsu::UndressStage stage, bool bottomOnly,
         logLine(logBuf);
     }
     return strippedCount;
+}
+
+inline bool isJewelryCat(uint32_t cat) {
+    return metaped_detail::isJewelryCat(cat);
+}
+
+inline bool isStrippableBodyGearCat(uint32_t cat, bool keepJewelry) {
+    return metaped_detail::isStrippableBodyGearCat(cat, keepJewelry);
+}
+
+inline void setKeepJewelryOnUndress(bool keep) {
+    metaped_detail::g_keepJewelryOnUndress.store(keep, std::memory_order_relaxed);
+}
+
+inline bool keepJewelryOnUndress() {
+    return metaped_detail::g_keepJewelryOnUndress.load(std::memory_order_relaxed);
 }
 
 // Maps a MetaPed clothing category hash to its logical ClothSlot (type-based, never item ID).
@@ -3913,7 +3960,7 @@ inline void tickUndressEnforcement(bool sceneActive) {
             for (const auto& x : worn) {
                 if (fl.stripHeadgear && inList(kHeadgearCats, std::size(kHeadgearCats), x.cat)) { ++reappeared; continue; }
                 if (fl.stripHands && inList(kHandsCats, std::size(kHandsCats), x.cat)) { ++reappeared; continue; }
-                if (fl.stripBodyGear && inList(kBodyGearCats, std::size(kBodyGearCats), x.cat)) { ++reappeared; continue; }
+                if (fl.stripBodyGear && ostim::isStrippableBodyGearCat(x.cat, g_keepJewelryOnUndress.load(std::memory_order_relaxed))) { ++reappeared; continue; }
                 if (fl.stripShoes && inList(kShoesCats, std::size(kShoesCats), x.cat)) { ++reappeared; continue; }
                 if (fl.stripSocks && inList(kSocksCats, std::size(kSocksCats), x.cat)) { ++reappeared; continue; }
                 if (bodySafe) {
@@ -3942,7 +3989,7 @@ inline void tickUndressEnforcement(bool sceneActive) {
             for (const auto& x : worn) {
                 if (stripHead && inList(kHeadgearCats, std::size(kHeadgearCats), x.cat)) { ++reappeared; continue; }
                 if (stripHands && inList(kHandsCats, std::size(kHandsCats), x.cat)) { ++reappeared; continue; }
-                if ((full || stripLower) && inList(kBodyGearCats, std::size(kBodyGearCats), x.cat)) { ++reappeared; continue; }
+                if ((full || stripLower) && ostim::isStrippableBodyGearCat(x.cat, g_keepJewelryOnUndress.load(std::memory_order_relaxed))) { ++reappeared; continue; }
                 if (stripFeet && inList(kFeetCats, std::size(kFeetCats), x.cat)) { ++reappeared; continue; }
                 if (bodySafe) {
                     if (stripTorso && inList(kTorsoCats, std::size(kTorsoCats), x.cat)) { ++reappeared; continue; }

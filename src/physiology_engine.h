@@ -627,6 +627,16 @@ inline void stepSweatBlush(SweatBlushState& st, const SweatBlushInput& in, float
     }
 }
 
+// Computes GPU blush intensity packed into the Head/Face capsule (`extra2[3]`).
+// Returns 0 when disabled or below visibility threshold; scales blush01 with blushStrength
+// so live slider adjustments stay visibly responsive even near climax saturation.
+inline float computeGpuBlushIntensity(bool enableBlush, float blushStrength, float blush01) {
+    if (!enableBlush || blushStrength <= 0.01f || blush01 <= 0.02f) return 0.0f;
+    const float b    = std::clamp(blush01, 0.0f, 1.0f);
+    const float gain = std::clamp(0.70f + 0.35f * std::clamp(blushStrength, 0.0f, 2.0f), 0.70f, 1.40f);
+    return std::clamp(b * gain, 0.0f, 1.40f);
+}
+
 // Maps sweat01 (0..1) into RAGE SET_PED_WETNESS_HEIGHT (-0.80 dry -> +1.05 glossy full body).
 inline float computeWetnessHeight(float sweat01) {
     const float u = std::clamp(sweat01, 0.0f, 1.0f);
@@ -659,6 +669,56 @@ struct InflationState {
     }
 };
 
+// Clamps OInflation duration: <= 0.5s means Never deflate (0.0f), otherwise 20..7200s.
+inline float clampInflationDurationSec(float durationSec) {
+    if (!(durationSec == durationSec)) return 120.0f; // NaN -> default
+    return (durationSec <= 0.5f) ? 0.0f : std::clamp(durationSec, 20.0f, 7200.0f);
+}
+
+// Clamps OCum post-orgasm drip duration: <= 0.5s means Never stop (0.0f), otherwise 5..7200s.
+inline float clampCumDripDurationSec(float durationSec) {
+    if (!(durationSec == durationSec)) return 25.0f; // NaN -> default
+    return (durationSec <= 0.5f) ? 0.0f : std::clamp(durationSec, 5.0f, 7200.0f);
+}
+
+// Returns whether a vaginal/anal creampie drip state should stay active.
+// Respects overall cumDurationSec (if > 0), then dripDurationSec (0 = Never stop dripping),
+// and gracefully drains once dripDurationSec elapses.
+inline bool shouldContinueCreampieDrip(float elapsedSec,
+                                       float reservoirVol,
+                                       bool  hangVisible,
+                                       float dripDurationSec,
+                                       float cumDurationSec) {
+    if (cumDurationSec > 0.5f && elapsedSec > cumDurationSec) return false;
+    const float dripDur = clampCumDripDurationSec(dripDurationSec);
+    if (dripDur <= 0.5f) return true;
+    if (elapsedSec < dripDur) return true;
+    return (reservoirVol > 0.01f || hangVisible);
+}
+
+// Updates creampie reservoir volume after a drip wave or hanging-drop pinch-off.
+// Sustains reservoir floor while dripDurationSec == Never (0) or while elapsedSec < dripDurationSec.
+inline float effectiveCreampieReservoirAfterPinch(float currentVol,
+                                                  float pinchCost,
+                                                  float elapsedSec,
+                                                  float dripDurationSec) {
+    const float cost    = std::max(0.0f, pinchCost);
+    const float dripDur = clampCumDripDurationSec(dripDurationSec);
+    if (dripDur <= 0.5f) {
+        return std::max(0.35f, currentVol - cost * 0.25f);
+    }
+    if (elapsedSec < dripDur) {
+        return std::max(0.25f, currentVol - cost * 0.35f);
+    }
+    return std::max(0.0f, currentVol - cost);
+}
+
+// Returns deflation rate (units/sec): 0.0f when durationSec == Never (<= 0.5s), else exact 1 / durationSec.
+inline float computeInflationDeflateRate(float durationSec) {
+    const float d = clampInflationDurationSec(durationSec);
+    return (d <= 0.5f) ? 0.0f : (1.0f / d);
+}
+
 // Adds an internal climax inflation impulse (stacks across multiple orgasms up to a safe cap).
 inline void triggerInflation(InflationState& st, float strength, float durationSec) {
     const float str = std::clamp(strength, 0.0f, 2.0f);
@@ -668,10 +728,10 @@ inline void triggerInflation(InflationState& st, float strength, float durationS
     const float cap = std::clamp(1.35f * str, 0.35f, 1.75f);
     st.targetAmount = std::min(cap, std::max(st.currentAmount, st.targetAmount) + add);
     st.holdTimerSec = 10.0f;  // hold peak fullness for 10s before gradual deflation
-    st.durationSec  = std::clamp(durationSec, 20.0f, 600.0f);
+    st.durationSec  = clampInflationDurationSec(durationSec);
 }
 
-// Steps inflation ease-in (2.8s) -> brief peak hold -> gradual smooth deflation back to 0.
+// Steps inflation ease-in (2.8s) -> brief peak hold -> gradual smooth deflation back to 0 (or Never if durationSec == 0).
 inline void stepInflation(InflationState& st, float dtSec) {
     if (dtSec <= 0.0f) return;
     const float dt = std::min(dtSec, 0.25f);
@@ -691,9 +751,11 @@ inline void stepInflation(InflationState& st, float dtSec) {
         return;
     }
 
+    // durationSec <= 0.5f means Never auto-deflate: hold peak fullness until manual wash/reset.
+    const float rate = computeInflationDeflateRate(st.durationSec);
+    if (rate <= 0.0f) return;
+
     if (st.currentAmount > 0.0f) {
-        const float dur = std::max(20.0f, st.durationSec);
-        const float rate = std::max(0.003f, 1.0f / dur);
         st.currentAmount = std::max(0.0f, st.currentAmount - rate * dt);
         st.targetAmount  = st.currentAmount;
         if (st.currentAmount <= 0.004f) {
@@ -1115,6 +1177,7 @@ public:
         cfgCumViscosity_         = std::clamp(cfg.cumViscosity, 0.25f, 4.0f);
         cfgCumSpurtCount_        = std::clamp(cfg.cumSpurtCount, 0, 15);
         cfgCumDurationSec_       = (cfg.cumDurationSec <= 0.5f) ? 0.0f : std::clamp(cfg.cumDurationSec, 30.0f, 7200.0f);
+        cfgCumDripDurationSec_   = phys::clampCumDripDurationSec(cfg.cumDripDurationSec);
         // Sync active deposits/splats/puddles immediately when switching to Never Dry or extending duration
         for (auto& kv : records_) {
             auto& rec = kv.second;
@@ -1137,7 +1200,13 @@ public:
         cfgBlushStrength_        = std::clamp(cfg.blushStrength, 0.0f, 2.0f);
         cfgEnableInflation_      = cfg.enableInflation;
         cfgInflationStrength_    = std::clamp(cfg.inflationStrength, 0.0f, 2.0f);
-        cfgInflationDurationSec_ = std::clamp(cfg.inflationDurationSec, 20.0f, 600.0f);
+        cfgInflationDurationSec_ = phys::clampInflationDurationSec(cfg.inflationDurationSec);
+        for (auto& kv : records_) {
+            auto& rec = kv.second;
+            if (rec.infl.isActive()) {
+                rec.infl.durationSec = cfgInflationDurationSec_;
+            }
+        }
     }
 
     // Called on scriptMain when an actor triggers climax in OStimThread.
@@ -3829,6 +3898,9 @@ private:
             if (cfgEnableSweat_ && cfgSweatStrength_ > 0.01f && kv.second.sb.sweat01 > 0.05f) {
                 return true;
             }
+            if (phys::computeGpuBlushIntensity(cfgEnableBlush_, cfgBlushStrength_, kv.second.sb.blush01) > 0.02f) {
+                return true;
+            }
         }
         if (skel::stcp::hasActiveContactSeams()) {
             return true;
@@ -4429,19 +4501,29 @@ private:
 
         int count = 0;
 
-        // 0. Pack OSweat v4.0 Zero-OBB Continuous Skeleton Capsules (`kind = 3.0`, single fullscreen pass UNDER OCum!)
-        if (cfgEnableSweat_ && cfgSweatStrength_ > 0.01f) {
+        // 0. Pack OSweat v4.0 + OBlush Zero-OBB Continuous Skeleton Capsules (`kind = 3.0`, single fullscreen pass UNDER OCum!)
+        const bool wantSweat = (cfgEnableSweat_ && cfgSweatStrength_ > 0.01f);
+        const bool wantBlush = (cfgEnableBlush_ && cfgBlushStrength_ > 0.01f);
+        if (wantSweat || wantBlush) {
             int actorId = 0;
             for (const auto& kv : records_) {
                 const auto& rec = kv.second;
-                if (rec.sb.sweat01 <= 0.05f || !rec.pedExistsCached || !rec.ped.valid()) continue;
-                if (count + 13 > 64 || count + 13 > ocum_gfx::kMaxFluidPrimitives) break;
+                const bool  actorSweat = wantSweat && (rec.sb.sweat01 > 0.05f);
+                const float blushVal   = phys::computeGpuBlushIntensity(cfgEnableBlush_, cfgBlushStrength_, rec.sb.blush01);
+                const bool  actorBlush = (blushVal > 0.02f);
+                if ((!actorSweat && !actorBlush) || !rec.pedExistsCached || !rec.ped.valid()) continue;
+                const int maxCapsNeeded = actorSweat ? 13 : 1;
+                if (count + maxCapsNeeded > 64 || count + maxCapsNeeded > ocum_gfx::kMaxFluidPrimitives) break;
 
                 ZonePoseInfo zp[static_cast<size_t>(phys::CumZone::COUNT)]{};
                 bool hasZ[static_cast<size_t>(phys::CumZone::COUNT)]{};
-                static constexpr int kNeedZones[] = {0, 1, 2, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19};
-                for (int zi : kNeedZones) {
-                    hasZ[zi] = queryZone(rec.ped, zi, zp[zi]);
+                if (actorSweat) {
+                    static constexpr int kNeedZones[] = {0, 1, 2, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19};
+                    for (int zi : kNeedZones) {
+                        hasZ[zi] = queryZone(rec.ped, zi, zp[zi]);
+                    }
+                } else {
+                    hasZ[0] = queryZone(rec.ped, 0, zp[0]);
                 }
                 if (hasZ[0] && zp[0].mouthOpenRadM > 0.002f && cb.faceMouth[3] <= 0.0f) {
                     cb.faceMouth[0] = zp[0].mouthWorldPos.x;
@@ -4450,15 +4532,15 @@ private:
                     cb.faceMouth[3] = zp[0].mouthOpenRadM;
                 }
 
-                const float swBase = std::clamp(rec.sb.sweat01, 0.0f, 1.0f);
+                const float swBase = actorSweat ? std::clamp(rec.sb.sweat01, 0.0f, 1.0f) : 0.0f;
                 const float fActor = static_cast<float>(actorId++);
                 const bool showUpper = rec.upperUndressed;
                 const bool showArms  = rec.outerStripped || rec.upperUndressed;
                 const bool showLower = rec.lowerUndressed;
 
                 auto pushCap = [&](const float a[3], const float b[3], float rA, float rB,
-                                   float wet, float zoneGroup, const ZonePoseInfo* zoneBasis) {
-                    if (count >= 64 || count >= ocum_gfx::kMaxFluidPrimitives || wet <= 0.04f) return;
+                                   float wet, float zoneGroup, const ZonePoseInfo* zoneBasis, float blush = 0.0f) {
+                    if (count >= 64 || count >= ocum_gfx::kMaxFluidPrimitives || (wet <= 0.04f && blush <= 0.02f)) return;
                     const float mx = 0.5f * (a[0] + b[0]), my = 0.5f * (a[1] + b[1]), mz = 0.5f * (a[2] + b[2]);
                     const float ddx = mx - cam.pos[0], ddy = my - cam.pos[1], ddz = mz - cam.pos[2];
                     const float dist = std::sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
@@ -4471,11 +4553,11 @@ private:
                     if (zoneBasis) {
                         g.normAlpha[0] = zoneBasis->fwd.x;   g.normAlpha[1] = zoneBasis->fwd.y;   g.normAlpha[2] = zoneBasis->fwd.z;   g.normAlpha[3] = 1.0f;
                         g.extra[0]     = zoneBasis->right.x; g.extra[1]     = zoneBasis->right.y; g.extra[2]     = zoneBasis->right.z; g.extra[3]     = zoneBasis->faceFwdDist;
-                        g.extra2[0]    = zoneBasis->up.x;    g.extra2[1]    = zoneBasis->up.y;    g.extra2[2]    = zoneBasis->up.z;    g.extra2[3]    = 0.0f;
+                        g.extra2[0]    = zoneBasis->up.x;    g.extra2[1]    = zoneBasis->up.y;    g.extra2[2]    = zoneBasis->up.z;    g.extra2[3]    = blush;
                     } else {
                         g.normAlpha[0] = 0.0f; g.normAlpha[1] = 1.0f; g.normAlpha[2] = 0.0f; g.normAlpha[3] = 0.0f;
                         g.extra[0] = 1.0f; g.extra[1] = 0.0f; g.extra[2] = 0.0f; g.extra[3] = 0.0f;
-                        g.extra2[0] = 0.0f; g.extra2[1] = 0.0f; g.extra2[2] = 1.0f; g.extra2[3] = 0.0f;
+                        g.extra2[0] = 0.0f; g.extra2[1] = 0.0f; g.extra2[2] = 1.0f; g.extra2[3] = blush;
                     }
                     g.params[0] = wet;
                     g.params[1] = zoneGroup;
@@ -4488,13 +4570,14 @@ private:
                     }
                 };
 
-                // 0: Head / Face (exact bone-locked eye/brow/lip keepout in shader!)
+                // 0: Head / Face (exact bone-locked eye/brow/lip keepout + procedural OBlush cheek flush in shader!)
                 if (hasZ[0]) {
                     const auto& z = zp[0];
                     const float a[3] = {z.pos.x - z.up.x * 0.030f, z.pos.y - z.up.y * 0.030f, z.pos.z - z.up.z * 0.030f};
                     const float b[3] = {z.pos.x + z.up.x * 0.085f, z.pos.y + z.up.y * 0.085f, z.pos.z + z.up.z * 0.085f};
-                    pushCap(a, b, 0.108f, 0.102f, swBase * 0.94f, 0.0f, &z);
+                    pushCap(a, b, 0.108f, 0.102f, swBase * 0.94f, 0.0f, &z, blushVal);
                 }
+                if (!actorSweat) continue;
                 // 1: Neck
                 if (hasZ[6]) {
                     const auto& z = zp[6];
@@ -4587,7 +4670,7 @@ private:
         }
         const int sweatPrimCount = count;
         cb.sweatInfo[0] = static_cast<float>(sweatPrimCount);
-        cb.sweatInfo[2] = cfgSweatStrength_;
+        cb.sweatInfo[2] = wantSweat ? cfgSweatStrength_ : 0.0f;
         cb.sweatStyleParams[0] = static_cast<float>(cfgSweatStyle_);
         cb.sweatStyleParams[1] = cfgSweatDropsStrength_;
         cb.sweatStyleParams[2] = cfgSweatPoreScale_;
@@ -5217,6 +5300,7 @@ private:
     float cfgCumViscosity_         = 1.0f;
     int   cfgCumSpurtCount_        = 0;
     float cfgCumDurationSec_       = 180.0f;
+    float cfgCumDripDurationSec_   = 25.0f;
     bool  cfgEnableSweat_          = true;
     int   cfgSweatStyle_           = 0;
     float cfgSweatStrength_        = 2.0f;
@@ -5467,7 +5551,8 @@ private:
         if (!cp.active) return;
 
         cp.elapsedSec += dt;
-        if ((cfgCumDurationSec_ > 0.5f && cp.elapsedSec > cfgCumDurationSec_) || (cp.reservoirVol <= 0.01f && !cp.hangVisible && cp.elapsedSec > 25.0f)) {
+        if (!phys::shouldContinueCreampieDrip(cp.elapsedSec, cp.reservoirVol, cp.hangVisible,
+                                              cfgCumDripDurationSec_, cfgCumDurationSec_)) {
             cp.active      = false;
             cp.hangVisible = false;
             return;
@@ -5599,7 +5684,7 @@ private:
                     logThighDiag(firstThigh, antT, 0.085f, tlt);
                     rec.cum.addDeposit(firstThigh, 0.50f * str, cfgCumDurationSec_);
                 }
-                cp.reservoirVol = std::max(0.0f, cp.reservoirVol - 0.22f);
+                cp.reservoirVol = phys::effectiveCreampieReservoirAfterPinch(cp.reservoirVol, 0.22f, cp.elapsedSec, cfgCumDripDurationSec_);
                 cp.nextWaveSec  = cp.elapsedSec + (isPlugged ? 1.65f : 0.95f);
             } else if (cp.wavesSpawned == 2) {
                 // Wave 2: Secondary pose-aware stream (Secondary Perineum wrap in Supine / Opposite inner thigh in Standing & Doggy)
@@ -5630,7 +5715,7 @@ private:
                     addCreampieFlowSplat(rec, lowThigh, -0.010f * tSign, 0.082f, 0.0f,
                                          -0.20f * tSign, -1.0f, 0.0064f, 1.65f * str, 1.00f, -0.18f * tSign);
                 }
-                cp.reservoirVol = std::max(0.0f, cp.reservoirVol - 0.20f);
+                cp.reservoirVol = phys::effectiveCreampieReservoirAfterPinch(cp.reservoirVol, 0.20f, cp.elapsedSec, cfgCumDripDurationSec_);
                 cp.nextWaveSec  = cp.elapsedSec + (isPlugged ? 2.40f : 1.75f);
             } else {
                 // Wave 3..4: Late lingering secondary bead / withdrawal overflow trickle
@@ -5649,7 +5734,7 @@ private:
                     addCreampieFlowSplat(rec, tz, tOff, bOff, 0.0f,
                                          0.0f, -1.0f, 0.0056f, 1.40f * str, 1.15f, 0.14f * tSign);
                 }
-                cp.reservoirVol = std::max(0.0f, cp.reservoirVol - 0.16f);
+                cp.reservoirVol = phys::effectiveCreampieReservoirAfterPinch(cp.reservoirVol, 0.16f, cp.elapsedSec, cfgCumDripDurationSec_);
                 cp.nextWaveSec  = cp.elapsedSec + 3.00f;
             }
             ++cp.wavesSpawned;
@@ -5798,7 +5883,7 @@ private:
                     cp.hangPhase           = HangRecoiling;
                     cp.hangPhaseT          = 0.0f;
                     cp.dropsPinched       += 1;
-                    cp.reservoirVol        = std::max(0.0f, cp.reservoirVol - 0.11f);
+                    cp.reservoirVol        = phys::effectiveCreampieReservoirAfterPinch(cp.reservoirVol, 0.11f, cp.elapsedSec, cfgCumDripDurationSec_);
                 }
             } else if (cp.hangPhase == HangRecoiling) {
                 // Stage 3: Viscoelastic upper-strand recoil snapping back into vulva over ~0.38s!
@@ -5839,7 +5924,8 @@ private:
         if (!cp.active) return;
 
         cp.elapsedSec += dt;
-        if ((cfgCumDurationSec_ > 0.5f && cp.elapsedSec > cfgCumDurationSec_) || (cp.reservoirVol <= 0.01f && !cp.hangVisible && cp.elapsedSec > 25.0f)) {
+        if (!phys::shouldContinueCreampieDrip(cp.elapsedSec, cp.reservoirVol, cp.hangVisible,
+                                              cfgCumDripDurationSec_, cfgCumDurationSec_)) {
             cp.active      = false;
             cp.hangVisible = false;
             return;
@@ -5912,7 +5998,7 @@ private:
                 addCreampieFlowSplat(rec, phys::CumZone::Perineum, sideU, kAnalAnchorB + dirB * 0.004f, 0.0f,
                                      gSide * 0.30f, dirB, 0.0068f, 1.65f * str, 0.85f);
                 rec.cum.addDeposit(phys::CumZone::Perineum, 0.50f * str, cfgCumDurationSec_);
-                cp.reservoirVol = std::max(0.0f, cp.reservoirVol - 0.22f);
+                cp.reservoirVol = phys::effectiveCreampieReservoirAfterPinch(cp.reservoirVol, 0.22f, cp.elapsedSec, cfgCumDripDurationSec_);
                 cp.nextWaveSec  = cp.elapsedSec + (isPlugged ? 1.65f : 0.95f);
             } else if (cp.wavesSpawned == 2) {
                 // Wave 2: Secondary trickle (gluteal cleft flank in Supine, or rear-medial inner thigh in Standing/Doggy)
@@ -5928,14 +6014,14 @@ private:
                                          0.0f, -1.0f, 0.0062f, 1.55f * str, 1.00f, -0.18f * tSign);
                     rec.cum.addDeposit(tz, 0.42f * str, cfgCumDurationSec_);
                 }
-                cp.reservoirVol = std::max(0.0f, cp.reservoirVol - 0.18f);
+                cp.reservoirVol = phys::effectiveCreampieReservoirAfterPinch(cp.reservoirVol, 0.18f, cp.elapsedSec, cfgCumDripDurationSec_);
                 cp.nextWaveSec  = cp.elapsedSec + (isPlugged ? 2.40f : 1.75f);
             } else {
                 const float sideU = (nextRng01() > 0.5f ? 0.010f : -0.010f);
                 const float dirB  = isSupine ? -1.0f : +1.0f;
                 addCreampieFlowSplat(rec, phys::CumZone::Perineum, sideU, kAnalAnchorB + dirB * 0.006f, 0.0f,
                                      sideU * 6.0f, dirB, 0.0054f, 1.20f * str, 1.15f);
-                cp.reservoirVol = std::max(0.0f, cp.reservoirVol - 0.15f);
+                cp.reservoirVol = phys::effectiveCreampieReservoirAfterPinch(cp.reservoirVol, 0.15f, cp.elapsedSec, cfgCumDripDurationSec_);
                 cp.nextWaveSec  = cp.elapsedSec + 3.00f;
             }
             ++cp.wavesSpawned;
@@ -6078,7 +6164,7 @@ private:
                     cp.hangPhase           = HangRecoiling;
                     cp.hangPhaseT          = 0.0f;
                     cp.dropsPinched       += 1;
-                    cp.reservoirVol        = std::max(0.0f, cp.reservoirVol - 0.11f);
+                    cp.reservoirVol        = phys::effectiveCreampieReservoirAfterPinch(cp.reservoirVol, 0.11f, cp.elapsedSec, cfgCumDripDurationSec_);
                 }
             } else if (cp.hangPhase == HangRecoiling) {
                 cp.hangVisible = true;

@@ -1758,6 +1758,164 @@ inline bool disableMenuNavConflictActions(int padIndex = 0) {
     return true;
 }
 
+// Suppresses world contextual interaction inputs during an active scene (Close Door, Sit, Talk, Enter Vehicle).
+inline bool disableWorldInteractPromptsActions(int padIndex = 0) {
+    static const uint64_t hOne = phys_nat_detail::resolveOne(nid::DISABLE_CONTROL_ACTION_VI,
+                                                             nid::DISABLE_CONTROL_ACTION_V);
+    if (!hOne) return false;
+    static constexpr uint32_t kWorldInteractActions[] = {
+        0xD51B784Fu, // INPUT_CONTEXT_Y (F / Y: Close Door, Sit, Freshen Up)
+        0xB73BCA77u, // INPUT_CONTEXT (E / Right)
+        0xF19BE385u, // INPUT_CONTEXT_SECONDARY
+        0xF6BB7378u, // world interact A
+        0x424BD2D2u, // world interact B
+        0xCEFD9220u, // INPUT_ENTER (enter vehicle / seat)
+        0x7DCA9C75u, // INPUT_TALK (NPC greeting prompt)
+    };
+    for (uint32_t actionHash : kWorldInteractActions) {
+        vh::invoke<void>(hOne, padIndex, actionHash, TRUE);
+    }
+    return true;
+}
+
+// Cleanly suppresses GTA VI world interaction HUD prompts ("F: Close Door", "E: Sit", etc.) during an
+// active scene and guarantees full restoration on scene end, live setting toggle-off, or mod unload.
+// Verified in game_scarlett_master.exe 1.0.2.1: PromptMgr_WriteHudDataModel (RVA 0x006FB270) checks
+// DWORD g_promptDisplayMode (RVA 0x074F7468); 0 clears the prompt HUD data model, 1..3 renders prompts.
+struct WorldPromptSuppressor {
+    int32_t* pMode_      = nullptr;
+    int32_t  savedMode_  = 0;
+    bool     resolved_   = false;
+    bool     suppressed_ = false;
+    bool     faulted_    = false;
+
+#if !defined(OSTIM_PENGVIN)
+    static int32_t* findPromptDisplayModePtrSEH() {
+        __try {
+            HMODULE hMod = GetModuleHandleA(nullptr);
+            if (!hMod) return nullptr;
+            const auto* base = reinterpret_cast<const uint8_t*>(hMod);
+            const auto* dos  = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+            if (dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
+            const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+            if (nt->Signature != IMAGE_NT_SIGNATURE) return nullptr;
+            const uint32_t imgSize = nt->OptionalHeader.SizeOfImage;
+            if (imgSize < 0x100000u) return nullptr;
+
+            // Unique prologue of PromptMgr_WriteHudDataModel:
+            //   41 57 41 56 56 55 53 48 83 EC 30 C5 F8 29 74 24 20 8B 1D ?? ?? ?? ?? 85 DB 75 16
+            //   disp32 at +19, instruction end at +23 -> RIP-relative int32_t g_promptDisplayMode
+            static constexpr uint8_t kHead[19] = {
+                0x41, 0x57, 0x41, 0x56, 0x56, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x30,
+                0xC5, 0xF8, 0x29, 0x74, 0x24, 0x20, 0x8B, 0x1D
+            };
+            static constexpr uint8_t kTail[4] = {0x85, 0xDB, 0x75, 0x16};
+
+            auto checkAt = [&](uint32_t rva) -> int32_t* {
+                if (rva + 27u >= imgSize) return nullptr;
+                const uint8_t* p = base + rva;
+                if (std::memcmp(p, kHead, sizeof(kHead)) != 0) return nullptr;
+                if (std::memcmp(p + 23, kTail, sizeof(kTail)) != 0) return nullptr;
+                int32_t disp = 0;
+                std::memcpy(&disp, p + 19, sizeof(disp));
+                const int64_t targetRva = static_cast<int64_t>(rva) + 23 + static_cast<int64_t>(disp);
+                if (targetRva <= 0x1000 || targetRva + 4 >= static_cast<int64_t>(imgSize)) return nullptr;
+                return reinterpret_cast<int32_t*>(const_cast<uint8_t*>(base + static_cast<uint32_t>(targetRva)));
+            };
+
+            // Fast-path check at known 1.0.2.1 RVA 0x006FB270
+            if (int32_t* fast = checkAt(0x006FB270u)) return fast;
+
+            // General .text scan for future builds
+            const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+            const uint16_t nSec = nt->FileHeader.NumberOfSections;
+            for (uint16_t si = 0; si < nSec; ++si) {
+                if ((sec[si].Characteristics & IMAGE_SCN_MEM_EXECUTE) == 0) continue;
+                const uint32_t start = sec[si].VirtualAddress;
+                const uint32_t len   = sec[si].Misc.VirtualSize;
+                if (len < 32u || start + len > imgSize) continue;
+                const uint32_t end = start + len - 28u;
+                for (uint32_t rva = start; rva < end; ++rva) {
+                    if (base[rva] != 0x41 || base[rva + 1] != 0x57) continue;
+                    if (int32_t* found = checkAt(rva)) return found;
+                }
+            }
+            return nullptr;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return nullptr;
+        }
+    }
+
+    static bool writeModeSEH(int32_t* ptr, int32_t newVal, int32_t* outPrev) {
+        __try {
+            const int32_t cur = *ptr;
+            if (outPrev) *outPrev = cur;
+            *ptr = newVal;
+            return true;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return false;
+        }
+    }
+
+    static bool readModeSEH(int32_t* ptr, int32_t& outCur) {
+        __try {
+            outCur = *ptr;
+            return true;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return false;
+        }
+    }
+#endif
+
+    void suppressFrame() {
+        disableWorldInteractPromptsActions(0);
+#if !defined(OSTIM_PENGVIN)
+        if (faulted_) return;
+        if (!resolved_) {
+            resolved_ = true;
+            pMode_    = findPromptDisplayModePtrSEH();
+        }
+        if (!pMode_) return;
+        int32_t cur = 0;
+        if (!readModeSEH(pMode_, cur)) {
+            faulted_ = true;
+            return;
+        }
+        if (cur >= 1 && cur <= 3) {
+            if (!suppressed_) {
+                savedMode_ = cur;
+            }
+            if (!writeModeSEH(pMode_, 0, nullptr)) {
+                faulted_ = true;
+                return;
+            }
+            suppressed_ = true;
+        }
+#else
+        suppressed_ = true;
+#endif
+    }
+
+    void restore() {
+        if (!suppressed_) return;
+        suppressed_ = false;
+#if !defined(OSTIM_PENGVIN)
+        if (faulted_ || !pMode_ || savedMode_ < 1 || savedMode_ > 3) return;
+        int32_t cur = 0;
+        if (!readModeSEH(pMode_, cur)) {
+            faulted_ = true;
+            return;
+        }
+        if (cur == 0) {
+            if (!writeModeSEH(pMode_, savedMode_, nullptr)) {
+                faulted_ = true;
+            }
+        }
+        savedMode_ = 0;
+#endif
+    }
+};
+
 inline bool disableAllControlActions(int padIndex = 0) {
     static const uint64_t hAll = phys_nat_detail::resolveOne(nid::DISABLE_ALL_CONTROL_ACTIONS_VI,
                                                              nid::DISABLE_ALL_CONTROL_ACTIONS_V);
